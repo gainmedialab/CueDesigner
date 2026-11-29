@@ -372,7 +372,8 @@ button.mode-toggle.edit {
 
 .shell-toggle.active-sync,
 .shell-toggle.active-gen,
-.shell-toggle.active-loop {
+.shell-toggle.active-loop,
+.shell-toggle.active-osc {
   color: var(--text);
 }
 
@@ -382,6 +383,10 @@ button.mode-toggle.edit {
 
 .shell-toggle.active-gen {
   border-color: rgba(232, 93, 93, 0.4);
+}
+
+.shell-toggle.active-osc {
+  border-color: rgba(62, 207, 142, 0.4);
 }
 
 .shell-toggle.tempo-toggle {
@@ -407,7 +412,8 @@ button.mode-toggle.edit {
 .shell-toggle.open .shell-toggle-meta,
 .shell-toggle.active-sync .shell-toggle-meta,
 .shell-toggle.active-gen .shell-toggle-meta,
-.shell-toggle.active-loop .shell-toggle-meta {
+.shell-toggle.active-loop .shell-toggle-meta,
+.shell-toggle.active-osc .shell-toggle-meta {
   color: var(--text);
 }
 
@@ -649,7 +655,8 @@ button.mode-toggle.edit {
 .shell-drawer.sync-block,
 .shell-drawer.generate-block,
 .shell-drawer.rehearsal-bar,
-.shell-drawer.grid-bar {
+.shell-drawer.grid-bar,
+.shell-drawer.osc-block {
   margin: 0;
   border-bottom: none;
   padding-left: var(--chrome-pad-x);
@@ -668,6 +675,45 @@ button.mode-toggle.edit {
 
 .shell-toggle-led.generate-emitting .sync-lock-dot {
   background: #3ecf8e;
+}
+
+.shell-toggle-led.osc-listening .sync-lock-dot,
+.osc-status.osc-listening .sync-lock-dot {
+  background: #3ecf8e;
+}
+
+.osc-port-input {
+  width: 4.5rem;
+  font-family: var(--mono);
+}
+
+.osc-host-input {
+  width: 7.5rem;
+  font-family: var(--mono);
+}
+
+.osc-path-hint {
+  font-family: var(--mono);
+  font-size: 0.72rem;
+  color: var(--text-muted);
+  max-width: 14rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.osc-last-event {
+  font-size: 0.72rem;
+  color: var(--text-muted);
+  max-width: 18rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.osc-send-go {
+  font-size: 0.8rem;
+  padding: 0.25rem 0.55rem;
 }
 
 /* Primary clock / Next read larger than secondary shell chips (HIG hierarchy). */

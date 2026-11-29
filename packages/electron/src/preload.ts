@@ -125,6 +125,18 @@ function isFilePayload(value: unknown): value is CueDesktopFilePayload {
   return true;
 }
 
+export type CueDesktopOscPacket = {
+  packetBase64: string;
+  fromAddress: string;
+  fromPort: number;
+};
+
+export type CueDesktopOscStatus = {
+  listening: boolean;
+  port: number;
+  lastError: string | null;
+};
+
 contextBridge.exposeInMainWorld("cueDesktop", {
   isDesktop: true,
   /** Node platform string — renderer shows in-app File on win32 when native bar fails. */
@@ -160,5 +172,51 @@ contextBridge.exposeInMainWorld("cueDesktop", {
     data: ArrayBuffer;
   }): Promise<{ ok: true; filePath: string } | { ok: false; reason?: string }> {
     return ipcRenderer.invoke("cue:save-file", opts);
+  },
+  /** Live OSC — UDP listen status (desktop only). */
+  getOscStatus(): Promise<CueDesktopOscStatus> {
+    return ipcRenderer.invoke("cue:osc-get-status");
+  },
+  /** Start/stop UDP OSC listen. */
+  setOscListen(opts: {
+    enabled: boolean;
+    port: number;
+  }): Promise<{ ok: true; port: number } | { ok: false; error: string }> {
+    return ipcRenderer.invoke("cue:osc-set-listen", opts);
+  },
+  /** Send a pre-encoded OSC packet (renderer encodes via core). */
+  sendOsc(opts: {
+    host: string;
+    port: number;
+    packetBase64: string;
+  }): Promise<{ ok: true } | { ok: false; error: string }> {
+    return ipcRenderer.invoke("cue:osc-send", opts);
+  },
+  /** Inbound OSC packets from the main-process UDP socket. */
+  onOscPacket(cb: (packet: CueDesktopOscPacket) => void): () => void {
+    const listener = (_event: unknown, payload: unknown) => {
+      if (!payload || typeof payload !== "object") return;
+      const obj = payload as {
+        packetBase64?: unknown;
+        fromAddress?: unknown;
+        fromPort?: unknown;
+      };
+      if (
+        typeof obj.packetBase64 !== "string" ||
+        typeof obj.fromAddress !== "string" ||
+        typeof obj.fromPort !== "number"
+      ) {
+        return;
+      }
+      cb({
+        packetBase64: obj.packetBase64,
+        fromAddress: obj.fromAddress,
+        fromPort: obj.fromPort,
+      });
+    };
+    ipcRenderer.on("cue:osc-packet", listener);
+    return () => {
+      ipcRenderer.removeListener("cue:osc-packet", listener);
+    };
   },
 });

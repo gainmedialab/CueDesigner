@@ -101,7 +101,7 @@ npm run typecheck
 
 ## Shell chrome (transport hierarchy)
 
-The default Edit / Show Mode shell keeps **Play · clock · scrub · Next countdown · Cue at playhead** on the primary transport row. Secondary controls use progressive disclosure (macOS HIG–aligned) via trailing chips — **Sync**, **Gen**, **Loop**, **Grid** — each opening one exclusive drawer. Armed / locked / generating states stay visible on the chips when drawers are closed. Keyboard shortcuts live in a **?** help popover (also **?** / Shift+/); **Esc** dismisses drawers and help. Intended for desktop / Electron at ~1280px+; not a mobile layout pass.
+The default Edit / Show Mode shell keeps **Play · clock · scrub · Next countdown · Cue at playhead** on the primary transport row. Secondary controls use progressive disclosure (macOS HIG–aligned) via trailing chips — **Sync**, **Gen**, **Loop**, **Grid**, **OSC** — each opening one exclusive drawer. Armed / locked / generating / listening states stay visible on the chips when drawers are closed. Keyboard shortcuts live in a **?** help popover (also **?** / Shift+/); **Esc** dismisses drawers and help. Intended for desktop / Electron at ~1280px+; not a mobile layout pass.
 
 **File menu (HIG):** New / Open / Open Shared / Save / Share / Export live under **File** — native application menu in Electron (with ⌘/Ctrl accelerators), in-app **File** dropdown on web. Topbar chrome keeps **Edit Mode / Show Mode** and primary **Import audio**.
 
@@ -207,9 +207,26 @@ Open the **Gen** drawer (chip shows Disarmed / Armed / Generating). **Generate**
 
 **Safety:** Generate stays **disarmed** by default. LTC uses its own AudioContext (not the show-media path) — prefer a dedicated TC feed (BlackHole, Dante, interface card) and **never** route LTC into FOH or cue monitors (**LTC ≠ FOH**). MTC targets only the selected MIDI out (**MTC → MIDI**). When Sync is LTC/MTC chase, file Play is disabled so generate is silent (still transport-locked).
 
-## Show exports (export-only)
+## Live OSC (desk GO / record-from-console)
 
-Use the top-bar **Export** button. Downloads stay on the machine (browser download / Electron). No bidirectional sync and no live desk GO.
+Open the **OSC** drawer (desktop Electron — Mac first; Windows packaging unchanged). CueDesigner listens for Companion-ready UDP OSC and places cues at the playhead (same path as **N** / Cue). Show Mode still blocks record (edits locked). Plain web shows the path docs but cannot bind UDP.
+
+| Direction | Address | Role |
+|-----------|---------|------|
+| **In** | `/cuedesigner/record` | Place cue(s) at playhead (active / Place-on departments) |
+| **In** | `/cuedesigner/cue/record` | Alias for record |
+| **In** | `/cuedesigner/go` | Desk GO → record when **Record from GO** is on (default) |
+| **In** | `/cuedesigner/record/free` | Place without snap |
+| **In** | `/cuedesigner/transport/play` · `pause` · `stop` · `toggle` | Companion transport |
+| **Out** | `/cuedesigner/desk/go` | Optional **Desk GO** button → Companion / console GO |
+
+**Companion setup:** UDP target = show machine IP, port **9000** (Listen). Button press → `/cuedesigner/go` or `/cuedesigner/record`. To drive the desk from CueDesigner, enable **Send**, point Host/Out at Companion (default `127.0.0.1:9001`), map `/cuedesigner/desk/go` to the console GO. No pyro arm/fire paths.
+
+**Web test hook:** `window.dispatchEvent(new CustomEvent('cuedesigner-osc', { detail: { address: '/cuedesigner/record' } }))`.
+
+## Show exports (export-only timings)
+
+Use the top-bar **Export** button. Downloads stay on the machine (browser download / Electron). Live desk GO uses the **OSC** drawer above; exports remain one-way cue lists.
 
 | Format | File | Console / controller ingest |
 |--------|------|------------------------------|
