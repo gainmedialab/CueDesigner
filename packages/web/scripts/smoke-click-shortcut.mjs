@@ -116,7 +116,25 @@ try {
   const cdp = cdpSession(wsUrl);
   await cdp.send("Runtime.enable");
   await cdp.send("Page.enable");
-  // Wait for React mount + Click checkbox.
+  // Wait for React mount, then open Grid drawer (Click lives there).
+  for (let i = 0; i < 40; i++) {
+    const probe = await cdp.send("Runtime.evaluate", {
+      expression: `!!document.querySelector('.shell-toggles')`,
+      returnByValue: true,
+    });
+    if (probe.result?.value) break;
+    await new Promise((r) => setTimeout(r, 100));
+  }
+  await cdp.send("Runtime.evaluate", {
+    expression: `(() => {
+      const btn = [...document.querySelectorAll('.shell-toggle')]
+        .find((el) => el.textContent?.includes('Grid'));
+      btn?.click();
+      document.body.focus();
+      return !!btn;
+    })()`,
+    returnByValue: true,
+  });
   for (let i = 0; i < 40; i++) {
     const probe = await cdp.send("Runtime.evaluate", {
       expression:
@@ -126,10 +144,6 @@ try {
     if (probe.result?.value) break;
     await new Promise((r) => setTimeout(r, 100));
   }
-  await cdp.send("Runtime.evaluate", {
-    expression: `document.body.focus(); document.body.click();`,
-    returnByValue: true,
-  });
 
   const readChecked = async () => {
     const r = await cdp.send("Runtime.evaluate", {

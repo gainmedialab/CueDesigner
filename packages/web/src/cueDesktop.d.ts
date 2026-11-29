@@ -2,7 +2,20 @@
 type CueDesktopShortcutAction =
   | "toggle-click"
   | "place-cue"
-  | "place-cue-free";
+  | "place-cue-free"
+  | "play"
+  | "follow"
+  | "zoomOut"
+  | "zoomIn"
+  | "snap"
+  | "home"
+  | "click"
+  | "placeCue"
+  | "placeCueFree"
+  | "setLoopIn"
+  | "setLoopOut"
+  | "toggleLoop"
+  | "help";
 
 /** Native application File menu → renderer (Electron). */
 type CueDesktopFileAction =
@@ -22,10 +35,18 @@ type CueDesktopFileOpenPayload = {
 
 type CueDesktopFilePayload = CueDesktopFileAction | CueDesktopFileOpenPayload;
 
+type CueDesktopBridgedBinding = {
+  action: string;
+  code: string;
+  key: string;
+};
+
 interface CueDesktopBridge {
   /** True when running inside the Electron shell (prefer native File menu). */
   isDesktop?: boolean;
   onShortcut(cb: (action: CueDesktopShortcutAction) => void): () => void;
+  /** Sync remapped bare-letter keys for the macOS before-input bridge. */
+  setShortcutBindings?(bindings: CueDesktopBridgedBinding[]): void;
   onFileAction?(cb: (payload: CueDesktopFilePayload) => void): () => void;
   /** Native Save dialog write (Save / Share). */
   saveFile?(opts: {

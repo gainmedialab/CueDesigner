@@ -291,36 +291,88 @@ function installApplicationMenu(): void {
   Menu.setApplicationMenu(Menu.buildFromTemplate(template));
 }
 
-type BridgedDesktopAction =
-  | "toggle-click"
-  | "place-cue"
-  | "place-cue-free";
-
 /**
- * Bare letter keys must reach the page (Click = C, cue = N). While ⌘/Ctrl is
- * held, keep menu accelerators (Copy etc.). IPC-nudge claimed keys so macOS
- * menu handling cannot silently drop renderer keydown.
+ * Desktop shortcut nudge ids. Legacy toggle-click / place-cue* kept so a
+ * stale renderer still understands C/N; modern renderer prefers action ids
+ * (click, placeCue, placeCueFree, …) that track remapped bindings.
  */
-function bridgedDesktopAction(input: {
+type BridgedDesktopAction = string;
+
+type BridgedBinding = {
+  action: string;
   code: string;
   key: string;
-  control: boolean;
-  meta: boolean;
-  alt: boolean;
-}): BridgedDesktopAction | null {
+};
+
+/** Defaults match stock Click=C / cue=N until the renderer pushes prefs. */
+const DEFAULT_BRIDGED_BINDINGS: BridgedBinding[] = [
+  { action: "click", code: "KeyC", key: "c" },
+  { action: "placeCue", code: "KeyN", key: "n" },
+];
+
+/** Per-window remapped letter keys claimed via before-input-event. */
+const bridgedByWebContents = new WeakMap<
+  Electron.WebContents,
+  BridgedBinding[]
+>();
+
+function normalizeBridgeBindings(raw: unknown): BridgedBinding[] {
+  if (!Array.isArray(raw)) return DEFAULT_BRIDGED_BINDINGS.slice();
+  const out: BridgedBinding[] = [];
+  for (const item of raw) {
+    if (!item || typeof item !== "object") continue;
+    const obj = item as { action?: unknown; code?: unknown; key?: unknown };
+    if (
+      typeof obj.action !== "string" ||
+      typeof obj.code !== "string" ||
+      typeof obj.key !== "string"
+    ) {
+      continue;
+    }
+    // Only bare letter keys need the macOS menu bridge.
+    if (!obj.code.startsWith("Key") && !/^[a-z]$/i.test(obj.key)) continue;
+    out.push({
+      action: obj.action,
+      code: obj.code,
+      key: obj.key.toLowerCase(),
+    });
+  }
+  return out.length > 0 ? out : DEFAULT_BRIDGED_BINDINGS.slice();
+}
+
+/**
+ * Bare letter keys must reach the page (defaults: Click = C, cue = N; user
+ * remaps sync from the renderer). While ⌘/Ctrl is held, keep menu accelerators
+ * (Copy etc.). IPC-nudge claimed keys so macOS menu handling cannot silently
+ * drop renderer keydown.
+ */
+function bridgedDesktopAction(
+  input: {
+    code: string;
+    key: string;
+    control: boolean;
+    meta: boolean;
+    alt: boolean;
+  },
+  bindings: BridgedBinding[],
+): BridgedDesktopAction | null {
   if (input.control || input.meta) return null;
   const code = input.code || "";
   const key = (input.key || "").toLowerCase();
-  // N allows Alt (free / unsnapped cue).
-  if (code === "KeyN" || key === "n") {
-    return input.alt ? "place-cue-free" : "place-cue";
+  for (const binding of bindings) {
+    if (code !== binding.code && key !== binding.key) continue;
+    if (binding.action === "placeCue") {
+      return input.alt ? "placeCueFree" : "placeCue";
+    }
+    if (input.alt) return null;
+    return binding.action;
   }
-  if (input.alt) return null;
-  if (code === "KeyC" || key === "c") return "toggle-click";
   return null;
 }
 
 function wireShortcutBridge(win: BrowserWindow): void {
+  bridgedByWebContents.set(win.webContents, DEFAULT_BRIDGED_BINDINGS.slice());
+
   win.webContents.on("before-input-event", (event, input) => {
     const cmdCtrl = input.control || input.meta;
     // Electron docs: ignore menu shortcuts when typing without ⌘/Ctrl.
@@ -328,7 +380,9 @@ function wireShortcutBridge(win: BrowserWindow): void {
 
     if (input.type !== "keyDown" || input.isAutoRepeat) return;
 
-    const action = bridgedDesktopAction(input);
+    const bindings =
+      bridgedByWebContents.get(win.webContents) ?? DEFAULT_BRIDGED_BINDINGS;
+    const action = bridgedDesktopAction(input, bindings);
     if (!action) return;
 
     // Claim the key — blocks menu from swallowing it. Renderer listens on
@@ -341,6 +395,18 @@ function wireShortcutBridge(win: BrowserWindow): void {
         `window.dispatchEvent(new CustomEvent('cuedesigner-shortcut',{detail:{action:${JSON.stringify(action)}}}))`,
       )
       .catch(() => undefined);
+  });
+}
+
+function wireShortcutBindingIpc(): void {
+  ipcMain.on("cue:set-shortcut-bindings", (event, raw) => {
+    const bindings = normalizeBridgeBindings(raw);
+    bridgedByWebContents.set(event.sender, bindings);
+    console.log(
+      `[CueDesigner] shortcut bridge updated (${bindings
+        .map((b) => `${b.key}→${b.action}`)
+        .join(", ")})`,
+    );
   });
 }
 
@@ -447,7 +513,7 @@ function createWindow(): void {
       `[CueDesigner] loading ${app.isPackaged ? "packaged" : "unpackaged"} UI from ${index}`,
     );
     console.log(
-      "[CueDesigner] shortcut bridge: bare C → Click, N → cue at playhead (⌘C stays Copy)",
+      "[CueDesigner] shortcut bridge: remappable bare letters (default C→click, N→placeCue; ⌘C stays Copy)",
     );
     console.log(
       "[CueDesigner] File menu → cue:file IPC (+ cuedesigner-file for New/Save/Share/Export)",
@@ -470,6 +536,7 @@ if (!gotLock) {
   app.whenReady().then(() => {
     app.setName("CueDesigner");
     wireFileIpc();
+    wireShortcutBindingIpc();
     installApplicationMenu();
 
     if (process.platform === "darwin") {
