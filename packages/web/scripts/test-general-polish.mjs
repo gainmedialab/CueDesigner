@@ -99,6 +99,18 @@ assert.match(appSrc, /null \| "loop" \| "grid" \| "osc"/);
 assert.match(appSrc, /if \(!timecodePanelOpen\) return;/);
 assert.doesNotMatch(appSrc, /shellDrawer !== "generate"/);
 
+// Loop drawer: one UI typeface/size/weight (no mono mix on times/kbd).
+assert.match(cssSrc, /\.rehearsal-bar \{[^}]*font-family:\s*var\(--font\)/s);
+assert.match(cssSrc, /\.rehearsal-bar \{[^}]*font-size:\s*0\.8rem/s);
+assert.match(
+  cssSrc,
+  /\.rehearsal-bar[\s\S]*?\.loop-point-val,\s*\n\.rehearsal-bar kbd \{[^}]*font-family:\s*inherit/s,
+);
+assert.doesNotMatch(
+  cssSrc,
+  /\.loop-point-val \{[^}]*font-family:\s*var\(--mono\)/s,
+);
+
 console.log(
   JSON.stringify({
     ok: true,

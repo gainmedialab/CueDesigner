@@ -1055,25 +1055,38 @@ button.mode-toggle.edit {
   background: var(--bg);
 }
 
+/* Loop drawer: one UI stack + shared size/weight (no mono mix). */
 .rehearsal-bar {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 0.55rem 0.75rem;
   background: transparent;
+  font-family: var(--font);
+  font-size: 0.8rem;
+  font-weight: 500;
+  line-height: 1.25;
+}
+
+.rehearsal-bar .rehearsal-title,
+.rehearsal-bar .mode-btn,
+.rehearsal-bar > button,
+.rehearsal-bar .loop-arm,
+.rehearsal-bar .rehearsal-hint,
+.rehearsal-bar .loop-point-val,
+.rehearsal-bar kbd {
+  font-family: inherit;
+  font-size: inherit;
+  font-weight: inherit;
+  letter-spacing: normal;
+  text-transform: none;
 }
 
 .rehearsal-title {
-  font-size: 0.72rem;
-  font-weight: 700;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
   color: var(--text-muted);
 }
 
 .loop-point-val {
-  font-family: var(--mono);
-  font-size: 0.72rem;
   color: var(--text-muted);
   font-variant-numeric: tabular-nums;
 }
@@ -1082,7 +1095,6 @@ button.mode-toggle.edit {
   display: inline-flex;
   align-items: center;
   gap: 0.3rem;
-  font-size: 0.8rem;
   color: var(--text-muted);
   user-select: none;
   padding: 0.25rem 0.5rem;
@@ -1106,9 +1118,15 @@ button.mode-toggle.edit {
 }
 
 .rehearsal-hint {
-  font-size: 0.75rem;
   color: var(--text-muted);
   min-width: 0;
+}
+
+.rehearsal-bar kbd {
+  border: 1px solid var(--border);
+  border-radius: 3px;
+  padding: 0.05rem 0.3rem;
+  background: var(--bg);
 }
 
 .loop-region {
