@@ -143,6 +143,8 @@ import { buildZipBlob, downloadBlob, readZipEntries } from "./zipDownload";
 
 const ACCEPT_AUDIO = ".wav,.aiff,.aif,.mp3,.m4a,.ogg,audio/*";
 const ACCEPT_MIDI = ".mid,.midi,audio/midi,audio/x-midi,application/x-midi";
+/** Dense MIDI imports stay collapsed in Grid — Tempo Track is the primary editor. */
+const TEMPO_MAP_DENSE_THRESHOLD = 8;
 /** Matches `.track` label column / ruler gutter width. */
 const TRACK_LABEL_W = 100;
 const ZOOM_STEP = 1.25;
@@ -215,6 +217,8 @@ export function App() {
     index: number;
     text: string;
   } | null>(null);
+  /** Dense tempo maps stay collapsed in Grid until the user expands the list. */
+  const [tempoMapListExpanded, setTempoMapListExpanded] = useState(false);
   /** Scrollport scrollLeft — drives viewport waveform redraw. */
   const [timelineScrollLeft, setTimelineScrollLeft] = useState(0);
   /** User Follow preference — only the checkbox toggles this (latches across play/pause). */
@@ -1620,9 +1624,11 @@ export function App() {
         const priorTempoMap = tempoMapFromSettings(project.settings);
         const unchanged = sameTempoMap(priorTempoMap, imported.tempoMap);
         setTempoMapBpmDraft(null);
+        // Tempo Track is the primary view after MIDI import — never force-open
+        // the Grid drawer (dense Logic/Cubase maps would fill the window).
         setTempoTrackVisible(true);
         saveTempoTrackVisible(true);
-        setShellDrawer("grid");
+        setTempoMapListExpanded(false);
         setHelpOpen(false);
         setProject((p) =>
           updateSettings(p, {
@@ -1647,8 +1653,12 @@ export function App() {
           );
           return;
         }
+        const trackNote =
+          imported.tempoMap.length > TEMPO_MAP_DENSE_THRESHOLD
+            ? " Tempo Track shown — dense maps stay collapsed in Grid."
+            : " Tempo Track shown.";
         setStatus(
-          `Imported ${imported.sourceEventCount} MIDI tempo event${imported.sourceEventCount === 1 ? "" : "s"} from ${file.name} into ${imported.importedEventCount} CueDesigner tempo point${imported.importedEventCount === 1 ? "" : "s"}.${rampNote}${startNote}${visibleNote}`,
+          `Imported ${imported.sourceEventCount} MIDI tempo event${imported.sourceEventCount === 1 ? "" : "s"} from ${file.name} into ${imported.importedEventCount} CueDesigner tempo point${imported.importedEventCount === 1 ? "" : "s"}.${rampNote}${startNote}${visibleNote}${trackNote}`,
         );
       } catch (err) {
         setStatus(
@@ -3502,8 +3512,14 @@ export function App() {
           aria-label="Tempo map"
           data-testid="tempo-map"
         >
-          <span title="Tempo points + Jump/Ramp segments. The visual Tempo Track lane is available from the Tempo chip above.">
+          <span title="Tempo points + Jump/Ramp segments. The visual Tempo Track lane is the primary editor for dense MIDI imports.">
             Tempo map
+          </span>
+          <span
+            className="tempo-map-count"
+            title={`${tempoEvents.length} tempo point${tempoEvents.length === 1 ? "" : "s"}`}
+          >
+            {tempoEvents.length} pt{tempoEvents.length === 1 ? "" : "s"}
           </span>
           <button
             type="button"
@@ -3517,166 +3533,192 @@ export function App() {
           >
             {tempoTrackVisible ? "Hide track" : "Show track"}
           </button>
-          <ul className="tempo-map-list">
-            {tempoEvents.map((ev, idx) => {
-              const curve = normalizeTempoCurve(ev.curve);
-              const isLast = idx === tempoEvents.length - 1;
-              return (
-              <li key={`${ev.tAbs}-${idx}`} className="tempo-map-row">
-                <input
-                  type="number"
-                  className="tempo-map-t"
-                  min={0}
-                  step={0.001}
-                  value={ev.tAbs}
-                  disabled={editsLocked}
-                  title={
-                    editsLocked
-                      ? SHOW_MODE_BANNER
-                      : "Absolute time (s) where this BPM starts"
-                  }
-                  aria-label={`Tempo change ${idx + 1} time`}
-                  onChange={(e) => {
-                    if (editsLocked) return;
-                    const tAbs = Number(e.target.value);
-                    if (!Number.isFinite(tAbs)) return;
-                    setProject((p) => {
-                      const map = tempoMapFromSettings(p.settings).map(
-                        (x, i) =>
-                          i === idx
-                            ? {
-                                tAbs: Math.max(0, tAbs),
-                                bpm: x.bpm,
-                                ...(normalizeTempoCurve(x.curve) === "ramp"
-                                  ? { curve: "ramp" as const }
-                                  : {}),
-                              }
-                            : { ...x },
-                      );
-                      return updateSettings(p, { tempoMap: map });
-                    });
-                  }}
-                />
-                <span className="unit">s</span>
-                <input
-                  className="tempo-map-bpm"
-                  type="text"
-                  inputMode="numeric"
-                  pattern="[0-9]*"
-                  maxLength={3}
-                  size={3}
-                  value={
-                    tempoMapBpmDraft?.index === idx
-                      ? tempoMapBpmDraft.text
-                      : String(ev.bpm)
-                  }
-                  readOnly={editsLocked}
-                  disabled={editsLocked}
-                  title={
-                    editsLocked
-                      ? SHOW_MODE_BANNER
-                      : "Whole BPM only. Clear and type, then Enter or blur to apply."
-                  }
-                  aria-label={`Tempo change ${idx + 1} BPM`}
-                  onChange={(e) => {
-                    if (editsLocked) return;
-                    const v = e.target.value;
-                    if (v !== "" && !/^\d+$/.test(v)) return;
-                    setTempoMapBpmDraft({ index: idx, text: v });
-                  }}
-                  onBlur={() => {
-                    if (tempoMapBpmDraft == null || tempoMapBpmDraft.index !== idx) {
-                      return;
+          {tempoEvents.length > TEMPO_MAP_DENSE_THRESHOLD ? (
+            <button
+              type="button"
+              className={`tempo-map-list-toggle${tempoMapListExpanded ? " on" : ""}`}
+              title={
+                tempoMapListExpanded
+                  ? "Hide the dense tempo-map list — prefer the Tempo Track"
+                  : "Show a capped scrollable tempo-map list"
+              }
+              aria-expanded={tempoMapListExpanded}
+              onClick={() => setTempoMapListExpanded((prev) => !prev)}
+            >
+              {tempoMapListExpanded ? "Hide list" : "Show list"}
+            </button>
+          ) : null}
+          {tempoEvents.length <= TEMPO_MAP_DENSE_THRESHOLD ||
+          tempoMapListExpanded ? (
+            <ul
+              className={`tempo-map-list${
+                tempoEvents.length > TEMPO_MAP_DENSE_THRESHOLD ? " dense" : ""
+              }`}
+            >
+              {tempoEvents.map((ev, idx) => {
+                const curve = normalizeTempoCurve(ev.curve);
+                const isLast = idx === tempoEvents.length - 1;
+                return (
+                <li key={`${ev.tAbs}-${idx}`} className="tempo-map-row">
+                  <input
+                    type="number"
+                    className="tempo-map-t"
+                    min={0}
+                    step={0.001}
+                    value={ev.tAbs}
+                    disabled={editsLocked}
+                    title={
+                      editsLocked
+                        ? SHOW_MODE_BANNER
+                        : "Absolute time (s) where this BPM starts"
                     }
-                    const trimmed = tempoMapBpmDraft.text.trim();
-                    setTempoMapBpmDraft(null);
-                    if (editsLocked || trimmed === "") return;
-                    const raw = Number(trimmed);
-                    if (!Number.isFinite(raw)) return;
-                    setProject((p) => {
-                      const map = tempoMapFromSettings(p.settings).map(
-                        (x, i) =>
-                          i === idx
-                            ? {
-                                tAbs: x.tAbs,
-                                bpm: clampBpm(raw),
-                                ...(normalizeTempoCurve(x.curve) === "ramp"
-                                  ? { curve: "ramp" as const }
-                                  : {}),
-                              }
-                            : { ...x },
-                      );
-                      return updateSettings(p, { tempoMap: map });
-                    });
-                  }}
-                  onKeyDown={(e) => {
-                    if (e.key !== "Enter") return;
-                    e.preventDefault();
-                    (e.target as HTMLInputElement).blur();
-                  }}
-                />
-                <span className="unit">BPM</span>
-                <button
-                  type="button"
-                  className={`tempo-map-curve${curve === "ramp" ? " ramp" : ""}`}
-                  disabled={editsLocked || isLast}
-                  title={
-                    editsLocked
-                      ? SHOW_MODE_BANNER
-                      : isLast
-                        ? "Last point has no outgoing segment"
-                        : curve === "ramp"
-                          ? "Ramp to next — click for Jump"
-                          : "Jump to next — click for Ramp"
-                  }
-                  aria-label={`Tempo change ${idx + 1} curve ${isLast ? "n/a" : curve}`}
-                  onClick={() => {
-                    if (editsLocked || isLast) return;
-                    if (!allowShowEdit("projectSettings", "tempo map")) return;
-                    setProject((p) => {
-                      const next = setTempoEventCurve(
-                        p.settings,
-                        idx,
-                        curve === "ramp" ? "jump" : "ramp",
-                      );
-                      return updateSettings(p, {
-                        tempoMap: next.tempoMap,
-                        bpm: next.bpm,
+                    aria-label={`Tempo change ${idx + 1} time`}
+                    onChange={(e) => {
+                      if (editsLocked) return;
+                      const tAbs = Number(e.target.value);
+                      if (!Number.isFinite(tAbs)) return;
+                      setProject((p) => {
+                        const map = tempoMapFromSettings(p.settings).map(
+                          (x, i) =>
+                            i === idx
+                              ? {
+                                  tAbs: Math.max(0, tAbs),
+                                  bpm: x.bpm,
+                                  ...(normalizeTempoCurve(x.curve) === "ramp"
+                                    ? { curve: "ramp" as const }
+                                    : {}),
+                                }
+                              : { ...x },
+                        );
+                        return updateSettings(p, { tempoMap: map });
                       });
-                    });
-                  }}
-                >
-                  {isLast ? "—" : curve === "ramp" ? "R" : "J"}
-                </button>
-                <button
-                  type="button"
-                  className="tempo-map-remove"
-                  disabled={editsLocked || tempoEvents.length <= 1}
-                  title={
-                    editsLocked
-                      ? SHOW_MODE_BANNER
-                      : "Remove this tempo change"
-                  }
-                  aria-label={`Remove tempo change ${idx + 1}`}
-                  onClick={() => {
-                    if (editsLocked) return;
-                    if (!allowShowEdit("projectSettings", "tempo map")) return;
-                    setTempoMapBpmDraft(null);
-                    setProject((p) => {
-                      const next = removeTempoEventAt(p.settings, idx);
-                      return updateSettings(p, {
-                        tempoMap: next.tempoMap,
-                        bpm: next.bpm,
+                    }}
+                  />
+                  <span className="unit">s</span>
+                  <input
+                    className="tempo-map-bpm"
+                    type="text"
+                    inputMode="numeric"
+                    pattern="[0-9]*"
+                    maxLength={3}
+                    size={3}
+                    value={
+                      tempoMapBpmDraft?.index === idx
+                        ? tempoMapBpmDraft.text
+                        : String(ev.bpm)
+                    }
+                    readOnly={editsLocked}
+                    disabled={editsLocked}
+                    title={
+                      editsLocked
+                        ? SHOW_MODE_BANNER
+                        : "Whole BPM only. Clear and type, then Enter or blur to apply."
+                    }
+                    aria-label={`Tempo change ${idx + 1} BPM`}
+                    onChange={(e) => {
+                      if (editsLocked) return;
+                      const v = e.target.value;
+                      if (v !== "" && !/^\d+$/.test(v)) return;
+                      setTempoMapBpmDraft({ index: idx, text: v });
+                    }}
+                    onBlur={() => {
+                      if (tempoMapBpmDraft == null || tempoMapBpmDraft.index !== idx) {
+                        return;
+                      }
+                      const trimmed = tempoMapBpmDraft.text.trim();
+                      setTempoMapBpmDraft(null);
+                      if (editsLocked || trimmed === "") return;
+                      const raw = Number(trimmed);
+                      if (!Number.isFinite(raw)) return;
+                      setProject((p) => {
+                        const map = tempoMapFromSettings(p.settings).map(
+                          (x, i) =>
+                            i === idx
+                              ? {
+                                  tAbs: x.tAbs,
+                                  bpm: clampBpm(raw),
+                                  ...(normalizeTempoCurve(x.curve) === "ramp"
+                                    ? { curve: "ramp" as const }
+                                    : {}),
+                                }
+                              : { ...x },
+                        );
+                        return updateSettings(p, { tempoMap: map });
                       });
-                    });
-                  }}
-                >
-                  ×
-                </button>
-              </li>
-              );
-            })}
-          </ul>
+                    }}
+                    onKeyDown={(e) => {
+                      if (e.key !== "Enter") return;
+                      e.preventDefault();
+                      (e.target as HTMLInputElement).blur();
+                    }}
+                  />
+                  <span className="unit">BPM</span>
+                  <button
+                    type="button"
+                    className={`tempo-map-curve${curve === "ramp" ? " ramp" : ""}`}
+                    disabled={editsLocked || isLast}
+                    title={
+                      editsLocked
+                        ? SHOW_MODE_BANNER
+                        : isLast
+                          ? "Last point has no outgoing segment"
+                          : curve === "ramp"
+                            ? "Ramp to next — click for Jump"
+                            : "Jump to next — click for Ramp"
+                    }
+                    aria-label={`Tempo change ${idx + 1} curve ${isLast ? "n/a" : curve}`}
+                    onClick={() => {
+                      if (editsLocked || isLast) return;
+                      if (!allowShowEdit("projectSettings", "tempo map")) return;
+                      setProject((p) => {
+                        const next = setTempoEventCurve(
+                          p.settings,
+                          idx,
+                          curve === "ramp" ? "jump" : "ramp",
+                        );
+                        return updateSettings(p, {
+                          tempoMap: next.tempoMap,
+                          bpm: next.bpm,
+                        });
+                      });
+                    }}
+                  >
+                    {isLast ? "—" : curve === "ramp" ? "R" : "J"}
+                  </button>
+                  <button
+                    type="button"
+                    className="tempo-map-remove"
+                    disabled={editsLocked || tempoEvents.length <= 1}
+                    title={
+                      editsLocked
+                        ? SHOW_MODE_BANNER
+                        : "Remove this tempo change"
+                    }
+                    aria-label={`Remove tempo change ${idx + 1}`}
+                    onClick={() => {
+                      if (editsLocked) return;
+                      if (!allowShowEdit("projectSettings", "tempo map")) return;
+                      setTempoMapBpmDraft(null);
+                      setProject((p) => {
+                        const next = removeTempoEventAt(p.settings, idx);
+                        return updateSettings(p, {
+                          tempoMap: next.tempoMap,
+                          bpm: next.bpm,
+                        });
+                      });
+                    }}
+                  >
+                    ×
+                  </button>
+                </li>
+                );
+              })}
+            </ul>
+          ) : (
+            <span className="tempo-map-dense-hint">
+              Dense map — edit on Tempo Track
+            </span>
+          )}
           <button
             type="button"
             className="tempo-map-add"
