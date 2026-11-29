@@ -10,6 +10,12 @@ import {
 import * as fs from "node:fs";
 import * as fsp from "node:fs/promises";
 import * as path from "node:path";
+import {
+  getOscListenState,
+  sendOscPacket,
+  setOscListen,
+  shutdownOscUdp,
+} from "./oscUdp";
 
 const isDev = !app.isPackaged;
 const DEV_URL = process.env.CUEDESIGNER_DEV_URL?.trim() || "";
@@ -241,6 +247,45 @@ function wireFileIpc(): void {
           : Buffer.from(opts.data);
       await fsp.writeFile(result.filePath, bytes);
       return { ok: true as const, filePath: result.filePath };
+    },
+  );
+}
+
+/** Live OSC desk GO / record — UDP listen + send (Mac/Win; no native addons). */
+function wireOscIpc(): void {
+  ipcMain.handle("cue:osc-get-status", () => getOscListenState());
+  ipcMain.handle(
+    "cue:osc-set-listen",
+    async (_event, raw: { enabled?: unknown; port?: unknown }) => {
+      const enabled = Boolean(raw?.enabled);
+      const port =
+        typeof raw?.port === "number"
+          ? raw.port
+          : Number.parseInt(String(raw?.port ?? ""), 10);
+      return setOscListen({
+        enabled,
+        port: Number.isFinite(port) ? port : 9000,
+      });
+    },
+  );
+  ipcMain.handle(
+    "cue:osc-send",
+    async (
+      _event,
+      raw: { host?: unknown; port?: unknown; packetBase64?: unknown },
+    ) => {
+      if (typeof raw?.packetBase64 !== "string") {
+        return { ok: false as const, error: "Missing packet" };
+      }
+      const port =
+        typeof raw.port === "number"
+          ? raw.port
+          : Number.parseInt(String(raw.port ?? ""), 10);
+      return sendOscPacket({
+        host: typeof raw.host === "string" ? raw.host : "127.0.0.1",
+        port: Number.isFinite(port) ? port : 9001,
+        packetBase64: raw.packetBase64,
+      });
     },
   );
 }
@@ -713,6 +758,7 @@ if (!gotLock) {
   app.whenReady().then(() => {
     app.setName("CueDesigner");
     wireFileIpc();
+    wireOscIpc();
     wireShortcutBindingIpc();
     installApplicationMenu();
 
@@ -745,5 +791,10 @@ if (!gotLock) {
 }
 
 app.on("window-all-closed", () => {
+  shutdownOscUdp();
   if (process.platform !== "darwin") app.quit();
+});
+
+app.on("before-quit", () => {
+  shutdownOscUdp();
 });

@@ -11,4 +11,5 @@ export * from "./tempoMap.js";
 export * from "./midiTempoImport.js";
 export * from "./rehearsal.js";
 export * from "./showMode.js";
+export * from "./osc.js";
 export * from "./export/index.js";

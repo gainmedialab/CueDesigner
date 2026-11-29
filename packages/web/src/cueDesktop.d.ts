@@ -50,6 +50,18 @@ type CueDesktopBridgedBinding = {
   key: string;
 };
 
+type CueDesktopOscPacket = {
+  packetBase64: string;
+  fromAddress: string;
+  fromPort: number;
+};
+
+type CueDesktopOscStatus = {
+  listening: boolean;
+  port: number;
+  lastError: string | null;
+};
+
 interface CueDesktopBridge {
   /** True when running inside the Electron shell (prefer native File menu). */
   isDesktop?: boolean;
@@ -68,6 +80,18 @@ interface CueDesktopBridge {
     defaultPath: string;
     data: ArrayBuffer;
   }): Promise<{ ok: true; filePath: string } | { ok: false; reason?: string }>;
+  /** Live OSC UDP status (desktop only). */
+  getOscStatus?(): Promise<CueDesktopOscStatus>;
+  setOscListen?(opts: {
+    enabled: boolean;
+    port: number;
+  }): Promise<{ ok: true; port: number } | { ok: false; error: string }>;
+  sendOsc?(opts: {
+    host: string;
+    port: number;
+    packetBase64: string;
+  }): Promise<{ ok: true } | { ok: false; error: string }>;
+  onOscPacket?(cb: (packet: CueDesktopOscPacket) => void): () => void;
 }
 
 interface Window {

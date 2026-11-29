@@ -54,6 +54,12 @@ import {
   showModeBlockedStatus,
   snapToGrid,
   SYNC_CLOCK_SOURCES,
+  OSC_PATHS,
+  clampOscPort,
+  decodeOscPacket,
+  encodeOscMessage,
+  oscCompanionHelpText,
+  resolveOscAddress,
   tempoMapFromSettings,
   tempoSegmentKind,
   TIME_DISPLAY_MODES,
@@ -121,6 +127,13 @@ import {
   loadTempoTrackVisible,
   saveTempoTrackVisible,
 } from "./tempoTrackPrefs";
+import {
+  base64ToUint8Array,
+  loadOscPrefs,
+  saveOscPrefs,
+  uint8ArrayToBase64,
+  type OscPrefs,
+} from "./oscPrefs";
 import {
   TC_SEEK_DRIFT_SEC,
   TimecodeSync,
@@ -271,8 +284,13 @@ export function App() {
    * transport + Next countdown stay primary. Exclusive: one open at a time.
    */
   const [shellDrawer, setShellDrawer] = useState<
-    null | "sync" | "generate" | "loop" | "grid"
+    null | "sync" | "generate" | "loop" | "grid" | "osc"
   >(null);
+  /** Live OSC desk GO / record — prefs persist; UDP listen is desktop-only. */
+  const [oscPrefs, setOscPrefs] = useState<OscPrefs>(() => loadOscPrefs());
+  const [oscListening, setOscListening] = useState(false);
+  const [oscListenError, setOscListenError] = useState<string | null>(null);
+  const [oscLastEvent, setOscLastEvent] = useState<string | null>(null);
   /** Advanced visual tempo lane — hidden by default; persisted per device. */
   const [tempoTrackVisible, setTempoTrackVisible] = useState<boolean>(() =>
     loadTempoTrackVisible(),
@@ -1149,10 +1167,14 @@ export function App() {
 
   const togglePlayRef = useRef(togglePlay);
   togglePlayRef.current = togglePlay;
+  const playingRef = useRef(playing);
+  playingRef.current = playing;
   const zoomAroundPlayheadRef = useRef(zoomAroundPlayhead);
   zoomAroundPlayheadRef.current = zoomAroundPlayhead;
   const seekRef = useRef(seek);
   seekRef.current = seek;
+  const oscPrefsRef = useRef(oscPrefs);
+  oscPrefsRef.current = oscPrefs;
   const exportOpenRef = useRef(exportOpen);
   exportOpenRef.current = exportOpen;
   const chaseOnlyRef = useRef(chaseOnly);
@@ -2225,12 +2247,172 @@ export function App() {
   const loopArmed = loopEnabled && loopRegionValid;
 
   const toggleShellDrawer = useCallback(
-    (id: "sync" | "generate" | "loop" | "grid") => {
+    (id: "sync" | "generate" | "loop" | "grid" | "osc") => {
       setShellDrawer((prev) => (prev === id ? null : id));
       setHelpOpen(false);
     },
     [],
   );
+
+  const patchOscPrefs = useCallback((patch: Partial<OscPrefs>) => {
+    setOscPrefs((prev) => {
+      const next: OscPrefs = {
+        ...prev,
+        ...patch,
+        listenPort: clampOscPort(
+          patch.listenPort ?? prev.listenPort,
+          prev.listenPort,
+        ),
+        sendPort: clampOscPort(patch.sendPort ?? prev.sendPort, prev.sendPort),
+        sendHost: (patch.sendHost ?? prev.sendHost).trim() || "127.0.0.1",
+      };
+      saveOscPrefs(next);
+      return next;
+    });
+  }, []);
+
+  /** Handle one inbound OSC action (desktop UDP or web CustomEvent test). */
+  const handleOscAction = useCallback(
+    (address: string, sourceLabel: string) => {
+      const action = resolveOscAddress(address, {
+        recordFromGo: oscPrefsRef.current.recordFromGo,
+      });
+      if (action.type === "unknown") {
+        setOscLastEvent(`Ignored ${action.address} (${sourceLabel})`);
+        return;
+      }
+      if (action.type === "recordCue") {
+        if (editModeRef.current === "show") {
+          setStatus(showModeBlockedStatus("create cue"));
+          setOscLastEvent(`Show Mode blocked record (${sourceLabel})`);
+          return;
+        }
+        placeAtPlayheadRef.current(action.bypassSnap);
+        setOscLastEvent(`Record @ playhead ← ${address} (${sourceLabel})`);
+        return;
+      }
+      if (action.type === "transport") {
+        if (chaseOnlyRef.current) {
+          setOscLastEvent(`Transport ignored (chase) ← ${address}`);
+          return;
+        }
+        if (action.command === "toggle") {
+          void togglePlayRef.current();
+        } else if (action.command === "play") {
+          if (!playingRef.current) void togglePlayRef.current();
+        } else if (action.command === "pause") {
+          if (playingRef.current) void togglePlayRef.current();
+        } else if (action.command === "stop") {
+          if (playingRef.current) void togglePlayRef.current();
+          seekRef.current(0);
+        }
+        setOscLastEvent(`Transport ${action.command} ← ${address}`);
+        return;
+      }
+      if (action.type === "deskGo") {
+        // Inbound deskGo is a no-op locally (outbound-only path).
+        setOscLastEvent(`deskGo received (no local action)`);
+      }
+    },
+    [],
+  );
+
+  const handleOscPacketBytes = useCallback(
+    (bytes: Uint8Array, sourceLabel: string) => {
+      const msg = decodeOscPacket(bytes);
+      if (!msg) {
+        setOscLastEvent(`Bad OSC packet (${sourceLabel})`);
+        return;
+      }
+      handleOscAction(msg.address, sourceLabel);
+    },
+    [handleOscAction],
+  );
+
+  const sendDeskGo = useCallback(async () => {
+    const prefs = oscPrefsRef.current;
+    if (!prefs.sendEnabled) {
+      setStatus("Enable OSC Send first (OSC drawer).");
+      return;
+    }
+    const desktop = window.cueDesktop;
+    if (!desktop?.sendOsc) {
+      setStatus("OSC Send needs the desktop app (Electron).");
+      return;
+    }
+    const packet = encodeOscMessage(OSC_PATHS.deskGo);
+    const result = await desktop.sendOsc({
+      host: prefs.sendHost,
+      port: prefs.sendPort,
+      packetBase64: uint8ArrayToBase64(packet),
+    });
+    if (!result.ok) {
+      setStatus(`OSC Send failed: ${result.error}`);
+      setOscLastEvent(`Send failed: ${result.error}`);
+      return;
+    }
+    setStatus(`Sent ${OSC_PATHS.deskGo} → ${prefs.sendHost}:${prefs.sendPort}`);
+    setOscLastEvent(`Sent desk GO → ${prefs.sendHost}:${prefs.sendPort}`);
+  }, []);
+
+  // Apply OSC listen enable/port to Electron main (no-op on plain web).
+  useEffect(() => {
+    const desktop = window.cueDesktop;
+    if (!desktop?.setOscListen) {
+      setOscListening(false);
+      return;
+    }
+    let cancelled = false;
+    void (async () => {
+      const result = await desktop.setOscListen!({
+        enabled: oscPrefs.listenEnabled,
+        port: oscPrefs.listenPort,
+      });
+      if (cancelled) return;
+      if (result.ok) {
+        setOscListening(oscPrefs.listenEnabled);
+        setOscListenError(null);
+        if (oscPrefs.listenEnabled) {
+          setStatus(`OSC listening UDP ${result.port}`);
+        }
+      } else {
+        setOscListening(false);
+        setOscListenError(result.error);
+        setStatus(`OSC listen failed: ${result.error}`);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [oscPrefs.listenEnabled, oscPrefs.listenPort]);
+
+  // Desktop UDP packets + web test CustomEvent (`cuedesigner-osc`).
+  useEffect(() => {
+    const desktop = window.cueDesktop;
+    const unsub = desktop?.onOscPacket?.((pkt) => {
+      handleOscPacketBytes(
+        base64ToUint8Array(pkt.packetBase64),
+        `${pkt.fromAddress}:${pkt.fromPort}`,
+      );
+    });
+    const onTest = (ev: Event) => {
+      const detail = (ev as CustomEvent<{ address?: string; packetBase64?: string }>)
+        .detail;
+      if (!detail) return;
+      if (typeof detail.packetBase64 === "string") {
+        handleOscPacketBytes(base64ToUint8Array(detail.packetBase64), "test");
+        return;
+      }
+      if (typeof detail.address === "string") {
+        handleOscAction(detail.address, "test");
+      }
+    };
+    window.addEventListener("cuedesigner-osc", onTest);
+    return () => {
+      unsub?.();
+      window.removeEventListener("cuedesigner-osc", onTest);
+    };
+  }, [handleOscAction, handleOscPacketBytes]);
 
   const toggleTempoTrackVisible = useCallback(() => {
     setTempoTrackVisible((prev) => {
@@ -2569,8 +2751,8 @@ export function App() {
         >
           <span className="show-mode-banner-text">{SHOW_MODE_BANNER}</span>
           <span className="show-mode-banner-hint">
-            Transport, Follow, zoom, Sync, Generate, loop, countdown, Click, and
-            Export stay available.
+            Transport, Follow, zoom, Sync, Generate, OSC listen, loop, countdown,
+            Click, and Export stay available. Record-from-OSC stays locked.
           </span>
           <button
             type="button"
@@ -2792,6 +2974,31 @@ export function App() {
             Grid
             <span className="shell-toggle-meta">
               {tempoChip} · {zoomLabel}
+            </span>
+          </button>
+          <button
+            type="button"
+            className={`shell-toggle${shellDrawer === "osc" ? " open" : ""}${
+              oscListening ? " active-osc" : ""
+            }`}
+            aria-expanded={shellDrawer === "osc"}
+            aria-controls="shell-drawer-osc"
+            title="Live OSC desk GO / record-from-console (Companion-ready)"
+            onClick={() => toggleShellDrawer("osc")}
+          >
+            <span
+              className={`shell-toggle-led${oscListening ? " osc-listening" : ""}`}
+              aria-hidden
+            >
+              <span className="sync-lock-dot" />
+            </span>
+            OSC
+            <span className="shell-toggle-meta">
+              {oscListening
+                ? `UDP ${oscPrefs.listenPort}`
+                : window.cueDesktop?.setOscListen
+                  ? "Off"
+                  : "Desktop"}
             </span>
           </button>
           <button
@@ -3984,6 +4191,133 @@ export function App() {
           ) : null}
         </label>
       </div>
+      ) : null}
+
+      {shellDrawer === "osc" ? (
+        <div
+          id="shell-drawer-osc"
+          className="shell-drawer osc-block"
+          aria-label="Live OSC desk GO / record"
+        >
+          <label
+            className="grid-field osc-arm"
+            title={
+              window.cueDesktop?.setOscListen
+                ? "Bind UDP listen for Companion / desk GO → record at playhead"
+                : "UDP listen requires the desktop (Electron) app"
+            }
+          >
+            <input
+              type="checkbox"
+              checked={oscPrefs.listenEnabled}
+              disabled={!window.cueDesktop?.setOscListen}
+              onChange={(e) =>
+                patchOscPrefs({ listenEnabled: e.target.checked })
+              }
+            />
+            Listen
+          </label>
+          <label className="grid-field">
+            Port
+            <input
+              className="osc-port-input"
+              type="number"
+              min={1}
+              max={65535}
+              value={oscPrefs.listenPort}
+              disabled={!window.cueDesktop?.setOscListen}
+              onChange={(e) =>
+                patchOscPrefs({
+                  listenPort: Number(e.target.value) || oscPrefs.listenPort,
+                })
+              }
+            />
+          </label>
+          <label
+            className="grid-field"
+            title={`Map desk GO / Companion button to ${OSC_PATHS.go}`}
+          >
+            <input
+              type="checkbox"
+              checked={oscPrefs.recordFromGo}
+              onChange={(e) =>
+                patchOscPrefs({ recordFromGo: e.target.checked })
+              }
+            />
+            Record from GO
+          </label>
+          <span
+            className={`sync-status osc-status${oscListening ? " osc-listening" : ""}`}
+            title={oscListenError ?? (oscListening ? "Listening" : "Off")}
+          >
+            <span className="sync-lock-dot" aria-hidden />
+            {oscListening
+              ? `UDP ${oscPrefs.listenPort}`
+              : window.cueDesktop?.setOscListen
+                ? oscListenError
+                  ? "Error"
+                  : "Off"
+                : "Desktop only"}
+          </span>
+          <span className="osc-path-hint" title={oscCompanionHelpText()}>
+            {OSC_PATHS.record}
+          </span>
+          <label
+            className="grid-field osc-arm"
+            title="Send optional desk GO to Companion / console"
+          >
+            <input
+              type="checkbox"
+              checked={oscPrefs.sendEnabled}
+              disabled={!window.cueDesktop?.sendOsc}
+              onChange={(e) =>
+                patchOscPrefs({ sendEnabled: e.target.checked })
+              }
+            />
+            Send
+          </label>
+          <label className="grid-field">
+            Host
+            <input
+              className="osc-host-input"
+              type="text"
+              value={oscPrefs.sendHost}
+              disabled={!window.cueDesktop?.sendOsc}
+              spellCheck={false}
+              onChange={(e) => patchOscPrefs({ sendHost: e.target.value })}
+            />
+          </label>
+          <label className="grid-field">
+            Out
+            <input
+              className="osc-port-input"
+              type="number"
+              min={1}
+              max={65535}
+              value={oscPrefs.sendPort}
+              disabled={!window.cueDesktop?.sendOsc}
+              onChange={(e) =>
+                patchOscPrefs({
+                  sendPort: Number(e.target.value) || oscPrefs.sendPort,
+                })
+              }
+            />
+          </label>
+          <button
+            type="button"
+            className="osc-send-go"
+            disabled={!oscPrefs.sendEnabled || !window.cueDesktop?.sendOsc}
+            title={`Send ${OSC_PATHS.deskGo} (Companion maps to console GO)`}
+            onClick={() => void sendDeskGo()}
+          >
+            Desk GO
+          </button>
+          {oscLastEvent ? (
+            <span className="osc-last-event" title={oscLastEvent}>
+              {oscLastEvent}
+            </span>
+          ) : null}
+        </div>
       ) : null}
       </div>
 
