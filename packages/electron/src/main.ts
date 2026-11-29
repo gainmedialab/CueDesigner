@@ -34,7 +34,13 @@ type BridgedFileAction =
   | "share"
   | "export"
   /** Window → Timecode… (same IPC channel as File actions). */
-  | "timecode";
+  | "timecode"
+  /** Help → CueDesigner Help… */
+  | "help"
+  /** Help → Keyboard Shortcuts… (deep-link to ? popover). */
+  | "shortcuts"
+  /** Help → Alpha Testing… (Help panel → alpha section). */
+  | "help-alpha";
 
 /** Optional sibling audio found next to a .cueproj.json (desktop Open). */
 type SiblingMediaPayload = {
@@ -432,6 +438,33 @@ function installApplicationMenu(): Electron.Menu {
           : [{ role: "close" as const }]),
       ],
     },
+    {
+      label: isMac ? "Help" : "&Help",
+      submenu: [
+        {
+          label: "CueDesigner Help…",
+          click: (_item, browserWindow) =>
+            sendFileAction("help", browserWindow),
+        },
+        {
+          label: "Keyboard Shortcuts…",
+          accelerator: "CmdOrControl+/",
+          click: (_item, browserWindow) =>
+            sendFileAction("shortcuts", browserWindow),
+        },
+        {
+          label: "Alpha Testing…",
+          click: (_item, browserWindow) =>
+            sendFileAction("help-alpha", browserWindow),
+        },
+        ...(!isMac
+          ? [
+              { type: "separator" as const },
+              { role: "about" as const },
+            ]
+          : []),
+      ],
+    },
   ];
   const fileMenuItem = template.find(
     (item) => item.label === (isMac ? "File" : "&File"),
@@ -563,6 +596,7 @@ function fileActionFromAccelerator(input: {
   if (is("KeyS", "s") && !input.shift) return "save";
   if (is("KeyE", "e") && !input.shift) return "export";
   if (is("KeyT", "t") && !input.shift) return "timecode";
+  if ((code === "Slash" || key === "/") && !input.shift) return "shortcuts";
   return null;
 }
 
@@ -776,10 +810,10 @@ if (!gotLock) {
       app.setAboutPanelOptions({
         applicationName: "CueDesigner",
         applicationVersion: app.getVersion(),
-        version: app.getVersion(),
+        version: `${app.getVersion()} (macOS alpha)`,
         copyright: "Copyright © gainmedialab",
         credits:
-          "Planning and export only. This software does not arm, enable, or fire pyrotechnic or SFX hardware.",
+          "macOS alpha — unsigned / not notarized. Planning and export only. This software does not arm, enable, or fire pyrotechnic or SFX hardware. See Help → Alpha Testing…",
       });
     }
 

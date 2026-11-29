@@ -19,7 +19,7 @@ type CueDesktopShortcutAction =
 
 /**
  * Native application menu → renderer (Electron).
- * Document actions come from File; `timecode` comes from Window → Timecode….
+ * Document actions come from File; `timecode` from Window; Help menu actions below.
  */
 type CueDesktopFileAction =
   | "new"
@@ -29,7 +29,10 @@ type CueDesktopFileAction =
   | "save"
   | "share"
   | "export"
-  | "timecode";
+  | "timecode"
+  | "help"
+  | "shortcuts"
+  | "help-alpha";
 
 /** Sibling audio attached by desktop Open when found next to the project JSON. */
 type CueDesktopSiblingMedia = {

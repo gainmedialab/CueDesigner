@@ -1,6 +1,7 @@
 # CueDesigner — desktop packaging (macOS + Windows).
-# Unsigned local builds work for show-floor testing; set CSC_LINK /
-# APPLE_ID env vars on a packaging host when you are ready to sign.
+# Alpha packages are unsigned (identity: null) — not notarized. Testers:
+# right-click Open or `xattr -cr` (see ALPHA.md). Set CSC_LINK / APPLE_ID
+# on a packaging Mac when ready for Developer ID + notarization.
 
 appId: com.gainmedialab.cuedesigner
 productName: CueDesigner

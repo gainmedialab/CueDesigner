@@ -1,0 +1,213 @@
+/**
+ * In-app Help sections for alpha operators (match post–#32 UI).
+ * Keep in sync with repo ALPHA.md / docs/alpha-testing.md for install/limits.
+ */
+
+export type HelpSectionId =
+  | "overview"
+  | "project"
+  | "time"
+  | "grid"
+  | "tempo"
+  | "timecode"
+  | "loop"
+  | "osc"
+  | "cues"
+  | "show-mode"
+  | "export"
+  | "shortcuts"
+  | "alpha";
+
+export type HelpSection = {
+  id: HelpSectionId;
+  title: string;
+  paragraphs: string[];
+  bullets?: string[];
+};
+
+export const HELP_SECTIONS: HelpSection[] = [
+  {
+    id: "overview",
+    title: "Overview",
+    paragraphs: [
+      "CueDesigner is a timecode-controlled live-show cue programmer. Import show audio, place cues on department tracks, snap to a BPM grid, chase or generate LTC/MTC on desktop, and export cue lists to desks and firing systems.",
+      "Planning and export only. This software does not arm, enable, or fire pyrotechnic or SFX hardware.",
+    ],
+    bullets: [
+      "Primary transport: Play · clock · scrub · Next countdown · Cue at playhead",
+      "Trailing chips: Loop · Grid · OSC (Sync/Gen open via Window → Timecode…)",
+      "File menu owns New / Open / Save / Share / Export (native on Electron)",
+      "Help menu: this panel, Keyboard Shortcuts…, Alpha testing notes",
+    ],
+  },
+  {
+    id: "project",
+    title: "Project · Open / Save / Share",
+    paragraphs: [
+      "Everything stays on the machine — no upload. Use File (or the in-app File menu on web / Windows).",
+    ],
+    bullets: [
+      "New — empty show; clears session media",
+      "Import audio — WAV / AIFF / MP3 (and browser-decodable formats); primary Import audio button",
+      "Save — .cueproj.json; media ≤ 8 MiB embeds as mediaDataUrl; larger files stay in IndexedDB for same-profile reopen",
+      "Open — restores cues + embedded or cached media; desktop Open also loads same-folder sibling audio when referenced by name",
+      "Share… — portable .cueproj.zip with project.json + media + README (USB / NAS / Drive)",
+      "Open Shared… — opens the zip; defaults to Show Mode",
+      "Import Tempo MIDI… — File menu; builds / replaces the tempo map from Logic/Cubase MIDI",
+      "Handoff: one show master; do not edit the same cloud-synced file from two machines at once",
+    ],
+  },
+  {
+    id: "time",
+    title: "Abs · TC · Mus",
+    paragraphs: [
+      "Transport Abs / TC / Mus switches the clock, timeline ruler, cue list, and inspector together. Canonical storage is always file-relative absolute seconds (tAbs).",
+    ],
+    bullets: [
+      "Absolute — mm:ss.mmm file-relative",
+      "Show TC — HH:MM:SS:FF (;FF when drop-frame) from project FPS + TC offset",
+      "Musical — bar.beat(.sub) from tempo map, time signature, and downbeat",
+      "Editing in any mode writes back to absolute time",
+    ],
+  },
+  {
+    id: "grid",
+    title: "Grid · Snap · Click · Zoom",
+    paragraphs: [
+      "Open the Grid drawer from the transport chip. The lean default row is Snap, Magnetic, Click/Vol, Zoom/Follow, and Timing ▾.",
+    ],
+    bullets: [
+      "Snap — Bar / Beat / 1/4 / 1/8 / 1/16 / 1/32; Magnetic snap toggles place/drag magnet (S)",
+      "Click — metronome on the beat grid while playing (C); Vol sets level",
+      "Zoom / Follow — − / slider / + or G / H; Follow (F) keeps the playhead in view",
+      "Timing ▾ — BPM, time signature, downbeat, FPS, TC offset (Show Mode locks edits)",
+      "Hold Alt / Option while placing or dragging to bypass snap",
+      "Ctrl/⌘ + wheel zooms toward the cursor",
+    ],
+  },
+  {
+    id: "tempo",
+    title: "Tempo track",
+    paragraphs: [
+      "The Tempo track chip toggles the Cubase-style tempo lane under the ruler. Different timestamps = ramp; same timestamp = jump. Edit Jump/Ramp on the lane; + playhead inserts at the playhead.",
+    ],
+    bullets: [
+      "Grid, snap, musical position, and Click follow jump holds and linear BPM ramps",
+      "First point stays on the downbeat; Show Mode locks tempo edits",
+      "Import Tempo MIDI… (File) for Logic/Cubase maps",
+      "No dense Grid point list — the lane is the primary editor",
+    ],
+  },
+  {
+    id: "timecode",
+    title: "Timecode window (Sync / Gen)",
+    paragraphs: [
+      "Window → Timecode… (⌘/Ctrl+T) opens the floating Timecode panel. Sync and Gen chips also open it. Sync chooses the show clock; Generate is independent outgoing TC.",
+    ],
+    bullets: [
+      "Sync Internal — file clock; Play / Space / scrub work",
+      "Sync LTC / MTC — chase-only; Play/Space disabled; Locked / Freewheel / FPS≠ on the chip",
+      "Gen LTC out / MTC out — Arm / Disarm; emits only while Internal plays and Armed",
+      "Prefer a dedicated TC path — never route LTC into FOH",
+      "Mic / MIDI permissions required for device pickers",
+    ],
+  },
+  {
+    id: "loop",
+    title: "Rehearsal Loop",
+    paragraphs: [
+      "Loop drawer (Internal Sync only — chase does not wrap file audio).",
+    ],
+    bullets: [
+      "I / O — set In (A) / Out (B) at the playhead",
+      "L — arm loop (wrap B→A while playing)",
+      "Pause loop — pause captures play-start → pause as A–B and arms",
+      "Clear — clears points and disarms",
+      "Countdown to next cue in the transport row; scope All depts / Active / Place on",
+    ],
+  },
+  {
+    id: "osc",
+    title: "OSC (desktop)",
+    paragraphs: [
+      "OSC drawer: Companion-ready UDP on the desktop Electron app. Web keeps prefs for parity but Listen/Send stay off (no UDP in the browser).",
+    ],
+    bullets: [
+      "In: /cuedesigner/record, /cue/record, /go (when Record from GO), /record/free, transport play/pause/stop/toggle",
+      "Out: /cuedesigner/desk/go when Send is enabled",
+      "Default listen port 9000; send often 9001 to Companion",
+      "Show Mode still blocks record (edits locked)",
+      "No pyro arm/fire OSC paths",
+    ],
+  },
+  {
+    id: "cues",
+    title: "Departments & cues",
+    paragraphs: [
+      "Seeded departments (Pyro/SFX, Lighting, Audio, Cameras) plus add / rename / recolour / delete. Per-department cue numbers are primary; global ordinal is show-order index.",
+    ],
+    bullets: [
+      "N / Cue at playhead — one cue per checked Place on department",
+      "Double-click a track to place; drag to move (Show Mode blocks)",
+      "Copy to… — duplicate selected cue(s) onto other departments",
+      "⌘/Ctrl-click multi-select",
+      "Pyro/SFX department shows planning-only safety copy",
+    ],
+  },
+  {
+    id: "show-mode",
+    title: "Show Mode",
+    paragraphs: [
+      "Floor / SM / desk: lock destructive programming while transport and operate tools stay live.",
+    ],
+    bullets: [
+      "Blocks create/move/delete cues, dept edits, BPM/grid/FPS/TC edits, New, Import audio",
+      "Still allowed: transport, Follow, zoom, time mode, Sync, Gen, Loop, Click, Save / Share / Export, Open",
+      "Toggle Edit Mode / Show Mode in the top bar; exit asks for confirm",
+      "Open Shared defaults to Show Mode",
+    ],
+  },
+  {
+    id: "export",
+    title: "Export + pyro notice",
+    paragraphs: [
+      "File → Export… (or ⌘/Ctrl+E). One-way cue lists — live desk GO is OSC, not export.",
+    ],
+    bullets: [
+      "MagicQ CSV, grandMA3 macro/TC, grandMA2 TC CSV, Eos ASCII, Hog 4, Avolites, SFX/Finale, FireOne, Generic CSV/TAB",
+      "Multi-format select downloads a zip; pyro/SFX formats require first-time acknowledgement",
+      "Prefire / module / pin are planning data for the firing system",
+      "Locked copy: Planning and export only — does not arm, enable, or fire hardware",
+    ],
+  },
+  {
+    id: "shortcuts",
+    title: "Keyboard shortcuts",
+    paragraphs: [
+      "Open Help → Keyboard Shortcuts… or press ? for the live list with your remaps. Customize… persists in local prefs; Reset to Defaults restores factory bindings.",
+    ],
+    bullets: [
+      "Space Play/pause · F Follow · G/H Zoom · S Snap · J Home · C Click · N Cue · I/O/L Loop · ? Help",
+      "File: ⌘/Ctrl+N/O/S/E · Shift variants for Open Shared / Share · ⌘/Ctrl+T Timecode",
+      "Desktop claims bare letters in the shell (no double-toggle)",
+      "Ignored while typing in inputs",
+    ],
+  },
+  {
+    id: "alpha",
+    title: "Alpha install & limits",
+    paragraphs: [
+      "macOS alpha packages are unsigned and not notarized. Build with npm run package:mac on a Mac; share the DMG or zip under packages/electron/release/.",
+      "Full tester notes: ALPHA.md (repo root) and docs/alpha-testing.md.",
+    ],
+    bullets: [
+      "Install: open DMG → drag to Applications → right-click Open (or xattr -cr once)",
+      "Known limits: no auto-update; web has no UDP OSC; TC needs real/virtual devices; licensing not in alpha",
+      "Report bugs with macOS version, app version (About), repro steps, Sync mode, Show Mode on/off",
+    ],
+  },
+];
+
+export function helpSectionById(id: HelpSectionId): HelpSection {
+  return HELP_SECTIONS.find((s) => s.id === id) ?? HELP_SECTIONS[0]!;
+}

@@ -1,0 +1,133 @@
+/**
+ * Source checks for macOS alpha packaging + Help menu / docs panel.
+ *   node packages/web/scripts/test-mac-alpha-help.mjs
+ */
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const root = path.join(__dirname, "../../..");
+
+const appSrc = fs.readFileSync(path.join(__dirname, "../src/App.tsx"), "utf8");
+const cssSrc = fs.readFileSync(
+  path.join(__dirname, "../src/styles.css"),
+  "utf8",
+);
+const helpContent = fs.readFileSync(
+  path.join(__dirname, "../src/helpContent.ts"),
+  "utf8",
+);
+const helpPanel = fs.readFileSync(
+  path.join(__dirname, "../src/HelpPanel.tsx"),
+  "utf8",
+);
+const desktopDts = fs.readFileSync(
+  path.join(__dirname, "../src/cueDesktop.d.ts"),
+  "utf8",
+);
+const mainSrc = fs.readFileSync(
+  path.join(__dirname, "../../electron/src/main.ts"),
+  "utf8",
+);
+const preloadSrc = fs.readFileSync(
+  path.join(__dirname, "../../electron/src/preload.ts"),
+  "utf8",
+);
+const builderYml = fs.readFileSync(
+  path.join(__dirname, "../../electron/electron-builder.yml"),
+  "utf8",
+);
+const electronPkg = JSON.parse(
+  fs.readFileSync(
+    path.join(__dirname, "../../electron/package.json"),
+    "utf8",
+  ),
+);
+const rootPkg = JSON.parse(
+  fs.readFileSync(path.join(root, "package.json"), "utf8"),
+);
+const alphaMd = fs.readFileSync(path.join(root, "ALPHA.md"), "utf8");
+const alphaDocs = fs.readFileSync(
+  path.join(root, "docs/alpha-testing.md"),
+  "utf8",
+);
+
+assert.match(String(electronPkg.version), /alpha/i);
+assert.match(String(rootPkg.version), /alpha/i);
+assert.match(rootPkg.scripts["package:mac"] ?? "", /package:mac/);
+assert.match(rootPkg.scripts["test:mac-alpha-help"] ?? "", /test-mac-alpha-help/);
+
+assert.match(builderYml, /identity:\s*null/);
+assert.match(builderYml, /dmg/);
+assert.match(builderYml, /zip/);
+assert.match(builderYml, /not notarized|Unsigned|alpha/i);
+
+assert.match(alphaMd, /right-click/i);
+assert.match(alphaMd, /xattr -cr/);
+assert.match(alphaMd, /npm run package:mac/);
+assert.match(alphaMd, /Gatekeeper|not notarized/i);
+assert.match(alphaDocs, /npm run package:mac/);
+
+const requiredTopics = [
+  "project",
+  "time",
+  "grid",
+  "tempo",
+  "timecode",
+  "loop",
+  "osc",
+  "cues",
+  "show-mode",
+  "export",
+  "shortcuts",
+  "alpha",
+];
+for (const id of requiredTopics) {
+  assert.match(helpContent, new RegExp(`id:\\s*"${id}"`));
+}
+assert.match(helpContent, /Tempo track/);
+assert.match(helpContent, /Timing ▾|Timing/);
+assert.match(helpContent, /Planning and export only/);
+assert.match(helpPanel, /data-testid="help-docs-panel"/);
+assert.match(helpPanel, /Open Keyboard Shortcuts/);
+
+assert.match(appSrc, /openDocsHelp/);
+assert.match(appSrc, /openShortcutsHelp/);
+assert.match(appSrc, /docsHelpOpen/);
+assert.match(appSrc, /showInAppHelpMenu/);
+assert.match(appSrc, /case "help"/);
+assert.match(appSrc, /case "shortcuts"/);
+assert.match(appSrc, /case "help-alpha"/);
+assert.match(appSrc, /CueDesigner Help…/);
+assert.match(appSrc, /Alpha Testing…/);
+assert.match(appSrc, /<HelpPanel/);
+assert.match(cssSrc, /\.help-docs-panel\b/);
+
+assert.match(desktopDts, /\|\s*"help"/);
+assert.match(desktopDts, /\|\s*"shortcuts"/);
+assert.match(desktopDts, /\|\s*"help-alpha"/);
+assert.match(mainSrc, /label: "CueDesigner Help…"/);
+assert.match(mainSrc, /label: "Keyboard Shortcuts…"/);
+assert.match(mainSrc, /label: "Alpha Testing…"/);
+assert.match(mainSrc, /sendFileAction\("help"/);
+assert.match(mainSrc, /sendFileAction\("shortcuts"/);
+assert.match(mainSrc, /sendFileAction\("help-alpha"/);
+assert.match(mainSrc, /\|\s*"help"/);
+assert.match(mainSrc, /macOS alpha/);
+assert.match(preloadSrc, /"help"/);
+assert.match(preloadSrc, /"shortcuts"/);
+assert.match(preloadSrc, /"help-alpha"/);
+assert.match(appSrc, /dualPathFileActions/);
+
+console.log(
+  JSON.stringify({
+    ok: true,
+    version: electronPkg.version,
+    helpTopics: requiredTopics.length,
+    alphaDocs: true,
+    helpMenu: true,
+    unsignedMac: true,
+  }),
+);

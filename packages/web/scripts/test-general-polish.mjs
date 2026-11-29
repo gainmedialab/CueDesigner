@@ -88,7 +88,8 @@ assert.match(
   preloadSrc,
   /FILE_ACTIONS = new Set<CueDesktopFileAction>\(\[[^\]]*"[^"]*timecode"/s,
 );
-assert.match(appSrc, /detail !== "timecode"/);
+assert.match(appSrc, /dualPathFileActions/);
+assert.match(appSrc, /"timecode"/);
 // Sync/Gen are chips → panel, not chrome drawers.
 assert.doesNotMatch(appSrc, /shellDrawer === "sync"/);
 assert.doesNotMatch(appSrc, /shellDrawer === "generate"/);

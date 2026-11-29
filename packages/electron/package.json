@@ -1,8 +1,8 @@
 {
   "name": "@cuedesigner/electron",
-  "version": "0.1.0",
+  "version": "0.1.0-alpha.1",
   "private": true,
-  "description": "CueDesigner desktop shell (macOS + Windows Electron)",
+  "description": "CueDesigner desktop shell (macOS + Windows Electron) — alpha",
   "author": "gainmedialab",
   "main": "dist/main.js",
   "scripts": {

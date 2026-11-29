@@ -114,6 +114,8 @@ import {
   type ShortcutBindings,
 } from "./shortcuts";
 import { ShortcutSettings } from "./ShortcutSettings";
+import { HelpPanel } from "./HelpPanel";
+import type { HelpSectionId } from "./helpContent";
 import {
   MEDIA_EMBED_MAX_BYTES,
   blobToDataUrl,
@@ -309,10 +311,14 @@ export function App() {
   const [tempoTrackVisible, setTempoTrackVisible] = useState<boolean>(() =>
     loadTempoTrackVisible(),
   );
-  /** Keyboard shortcut / help popover (?). */
+  /** Keyboard shortcut popover (? / Help → Keyboard Shortcuts…). */
   const [helpOpen, setHelpOpen] = useState(false);
-  /** Customize shortcuts panel (progressive disclosure from Help). */
+  /** Customize shortcuts panel (progressive disclosure from shortcuts popover). */
   const [shortcutSettingsOpen, setShortcutSettingsOpen] = useState(false);
+  /** Full operator Help panel (Help → CueDesigner Help…). */
+  const [docsHelpOpen, setDocsHelpOpen] = useState(false);
+  const [helpSectionId, setHelpSectionId] =
+    useState<HelpSectionId>("overview");
   /** Durable app prefs — remapped keys survive reopen (localStorage). */
   const [shortcutBindings, setShortcutBindings] = useState<ShortcutBindings>(
     () => loadShortcutBindings(),
@@ -326,6 +332,9 @@ export function App() {
   /** In-app Window menu — web / Win-Linux backup; Timecode… lives here (not File). */
   const [windowMenuOpen, setWindowMenuOpen] = useState(false);
   const windowMenuRef = useRef<HTMLDivElement | null>(null);
+  /** In-app Help menu — web / Win-Linux backup; native Help on macOS Electron. */
+  const [helpMenuOpen, setHelpMenuOpen] = useState(false);
+  const helpMenuRef = useRef<HTMLDivElement | null>(null);
   const isDesktopShell = Boolean(
     window.cueDesktop?.isDesktop ?? window.cueDesktop,
   );
@@ -351,6 +360,8 @@ export function App() {
   shellDrawerRef.current = shellDrawer;
   const helpOpenRef = useRef(helpOpen);
   helpOpenRef.current = helpOpen;
+  const docsHelpOpenRef = useRef(docsHelpOpen);
+  docsHelpOpenRef.current = docsHelpOpen;
   const gridTimingMenuOpenRef = useRef(gridTimingMenuOpen);
   gridTimingMenuOpenRef.current = gridTimingMenuOpen;
   const shortcutSettingsOpenRef = useRef(shortcutSettingsOpen);
@@ -359,18 +370,44 @@ export function App() {
   fileMenuOpenRef.current = fileMenuOpen;
   const windowMenuOpenRef = useRef(windowMenuOpen);
   windowMenuOpenRef.current = windowMenuOpen;
+  const helpMenuOpenRef = useRef(helpMenuOpen);
+  helpMenuOpenRef.current = helpMenuOpen;
   const timecodePanelOpenRef = useRef(timecodePanelOpen);
   timecodePanelOpenRef.current = timecodePanelOpen;
-  /** Same visibility rule as File — native Window menu on macOS Electron. */
+  /** Same visibility rule as File — native Window / Help menus on macOS Electron. */
   const showInAppWindowMenu = showInAppFileMenu;
+  const showInAppHelpMenu = showInAppFileMenu;
 
   const openTimecodePanel = useCallback((focus: "sync" | "generate" = "sync") => {
     setTimecodeFocus(focus);
     setTimecodePanelOpen(true);
     setShellDrawer(null);
     setHelpOpen(false);
+    setDocsHelpOpen(false);
     setFileMenuOpen(false);
     setWindowMenuOpen(false);
+    setHelpMenuOpen(false);
+  }, []);
+
+  const openDocsHelp = useCallback((section: HelpSectionId = "overview") => {
+    setHelpSectionId(section);
+    setDocsHelpOpen(true);
+    setHelpOpen(false);
+    setShortcutSettingsOpen(false);
+    setShellDrawer(null);
+    setFileMenuOpen(false);
+    setWindowMenuOpen(false);
+    setHelpMenuOpen(false);
+  }, []);
+
+  const openShortcutsHelp = useCallback(() => {
+    setHelpOpen(true);
+    setShortcutSettingsOpen(false);
+    setDocsHelpOpen(false);
+    setShellDrawer(null);
+    setFileMenuOpen(false);
+    setWindowMenuOpen(false);
+    setHelpMenuOpen(false);
   }, []);
 
   const shortcutLabel = useCallback(
@@ -1364,10 +1401,18 @@ export function App() {
       freePlace = false,
     ) => {
       if (action === "help") {
-        setHelpOpen((prev) => !prev);
+        setHelpOpen((prev) => {
+          const next = !prev;
+          if (next) {
+            setDocsHelpOpen(false);
+            setShellDrawer(null);
+            setFileMenuOpen(false);
+            setWindowMenuOpen(false);
+            setHelpMenuOpen(false);
+          }
+          return next;
+        });
         setShortcutSettingsOpen(false);
-        setShellDrawer(null);
-        setFileMenuOpen(false);
         return;
       }
       if (action === "play") {
@@ -1452,8 +1497,14 @@ export function App() {
       }
       if (isTextEntryTarget(e.target)) return;
 
-      // Escape closes Timecode / File / drawers / help / Timing ▾ first.
+      // Escape closes Help docs / Timecode / File / drawers / shortcuts / Timing ▾ first.
       if (e.code === "Escape" || e.key === "Escape") {
+        if (docsHelpOpenRef.current) {
+          e.preventDefault();
+          e.stopPropagation();
+          setDocsHelpOpen(false);
+          return;
+        }
         if (timecodePanelOpenRef.current) {
           e.preventDefault();
           e.stopPropagation();
@@ -1469,6 +1520,7 @@ export function App() {
         if (
           fileMenuOpenRef.current ||
           windowMenuOpenRef.current ||
+          helpMenuOpenRef.current ||
           helpOpenRef.current ||
           shortcutSettingsOpenRef.current ||
           shellDrawerRef.current
@@ -1477,6 +1529,7 @@ export function App() {
           e.stopPropagation();
           setFileMenuOpen(false);
           setWindowMenuOpen(false);
+          setHelpMenuOpen(false);
           setHelpOpen(false);
           setShortcutSettingsOpen(false);
           setShellDrawer(null);
@@ -1510,12 +1563,15 @@ export function App() {
                       ? "export"
                       : e.code === "KeyT" && !e.shiftKey
                         ? "timecode"
-                        : null;
+                        : e.code === "Slash" && !e.shiftKey
+                          ? "shortcuts"
+                          : null;
         if (fileAction) {
           e.preventDefault();
           e.stopPropagation();
           setFileMenuOpen(false);
           setWindowMenuOpen(false);
+          setHelpMenuOpen(false);
           runFileActionRef.current(fileAction as CueDesktopFileAction);
           return;
         }
@@ -1591,10 +1647,16 @@ export function App() {
     if (useShortcutCustomEvent) {
       window.addEventListener("cuedesigner-shortcut", onDesktopShortcut);
     }
-    // Prefer preload IPC for File actions. CustomEvent:
+    // Prefer preload IPC for File/Help actions. CustomEvent:
     // - full fallback when onFileAction is missing
-    // - Timecode-only dual-path when IPC is live (stale preloads may drop
-    //   "timecode" from FILE_ACTIONS while main still dual-dispatches it)
+    // - dual-path for Timecode / Help when IPC is live (stale preloads may drop
+    //   newer actions from FILE_ACTIONS while main still dual-dispatches them)
+    const dualPathFileActions = new Set([
+      "timecode",
+      "help",
+      "shortcuts",
+      "help-alpha",
+    ]);
     const unsubFile = window.cueDesktop?.onFileAction?.((payload) => {
       runFileActionRef.current(payload);
     });
@@ -1602,7 +1664,12 @@ export function App() {
     const onDesktopFile = (ev: Event) => {
       const detail = (ev as CustomEvent<CueDesktopFilePayload>).detail;
       if (detail == null) return;
-      if (hasFileIpc && detail !== "timecode") return;
+      if (
+        hasFileIpc &&
+        (typeof detail !== "string" || !dualPathFileActions.has(detail))
+      ) {
+        return;
+      }
       runFileActionRef.current(detail);
     };
     window.addEventListener("cuedesigner-file", onDesktopFile);
@@ -1659,6 +1726,18 @@ export function App() {
     document.addEventListener("pointerdown", onPointerDown, true);
     return () => document.removeEventListener("pointerdown", onPointerDown, true);
   }, [windowMenuOpen]);
+
+  useEffect(() => {
+    if (!helpMenuOpen) return;
+    const onPointerDown = (e: PointerEvent) => {
+      const root = helpMenuRef.current;
+      if (!root) return;
+      if (e.target instanceof Node && root.contains(e.target)) return;
+      setHelpMenuOpen(false);
+    };
+    document.addEventListener("pointerdown", onPointerDown, true);
+    return () => document.removeEventListener("pointerdown", onPointerDown, true);
+  }, [helpMenuOpen]);
 
   const clearPlaybackMedia = useCallback(() => {
     if (mediaUrl) URL.revokeObjectURL(mediaUrl);
@@ -2337,6 +2416,7 @@ export function App() {
     (id: "loop" | "grid" | "osc") => {
       setShellDrawer((prev) => (prev === id ? null : id));
       setHelpOpen(false);
+      setDocsHelpOpen(false);
       setGridTimingMenuOpen(false);
     },
     [],
@@ -2604,6 +2684,15 @@ export function App() {
       case "timecode":
         openTimecodePanel("sync");
         break;
+      case "help":
+        openDocsHelp("overview");
+        break;
+      case "shortcuts":
+        openShortcutsHelp();
+        break;
+      case "help-alpha":
+        openDocsHelp("alpha");
+        break;
       default:
         break;
     }
@@ -2672,6 +2761,7 @@ export function App() {
                 onClick={() => {
                   setFileMenuOpen((prev) => !prev);
                   setWindowMenuOpen(false);
+                  setHelpMenuOpen(false);
                   setHelpOpen(false);
                   setShellDrawer(null);
                 }}
@@ -2805,6 +2895,7 @@ export function App() {
                 onClick={() => {
                   setWindowMenuOpen((prev) => !prev);
                   setFileMenuOpen(false);
+                  setHelpMenuOpen(false);
                   setHelpOpen(false);
                   setShellDrawer(null);
                 }}
@@ -2832,6 +2923,68 @@ export function App() {
                     >
                       <span>Timecode…</span>
                       <kbd>{fileAccel("T")}</kbd>
+                    </button>
+                  </li>
+                </ul>
+              ) : null}
+            </div>
+          ) : null}
+          {showInAppHelpMenu ? (
+            <div className="file-menu-wrap" ref={helpMenuRef}>
+              <button
+                type="button"
+                className={`file-menu-trigger${helpMenuOpen ? " open" : ""}`}
+                aria-haspopup="menu"
+                aria-expanded={helpMenuOpen}
+                aria-controls="topbar-help-menu"
+                title="Help menu (docs, shortcuts, alpha)"
+                onClick={() => {
+                  setHelpMenuOpen((prev) => !prev);
+                  setFileMenuOpen(false);
+                  setWindowMenuOpen(false);
+                  setHelpOpen(false);
+                  setShellDrawer(null);
+                }}
+              >
+                Help
+                <span className="file-menu-caret" aria-hidden>
+                  ▾
+                </span>
+              </button>
+              {helpMenuOpen ? (
+                <ul
+                  id="topbar-help-menu"
+                  className="file-menu"
+                  role="menu"
+                  aria-label="Help"
+                >
+                  <li role="none">
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => openDocsHelp("overview")}
+                    >
+                      <span>CueDesigner Help…</span>
+                    </button>
+                  </li>
+                  <li role="none">
+                    <button
+                      type="button"
+                      role="menuitem"
+                      title={`${fileAccel("/")} or ${shortcutLabel("help")}`}
+                      onClick={() => openShortcutsHelp()}
+                    >
+                      <span>Keyboard Shortcuts…</span>
+                      <kbd>{shortcutLabel("help")}</kbd>
+                    </button>
+                  </li>
+                  <li role="none">
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => openDocsHelp("alpha")}
+                    >
+                      <span>Alpha Testing…</span>
                     </button>
                   </li>
                 </ul>
@@ -3170,9 +3323,12 @@ export function App() {
               aria-controls="shell-help-popover"
               title={`Keyboard shortcuts (${shortcutLabel("help")})`}
               onClick={() => {
-                setHelpOpen((prev) => !prev);
-                setShortcutSettingsOpen(false);
-                setShellDrawer(null);
+                if (helpOpen) {
+                  setHelpOpen(false);
+                  setShortcutSettingsOpen(false);
+                } else {
+                  openShortcutsHelp();
+                }
               }}
             >
               ?
@@ -3270,6 +3426,14 @@ export function App() {
           </div>
         </div>
       </div>
+
+      <HelpPanel
+        open={docsHelpOpen}
+        sectionId={helpSectionId}
+        onSectionChange={setHelpSectionId}
+        onClose={() => setDocsHelpOpen(false)}
+        onOpenShortcuts={() => openShortcutsHelp()}
+      />
 
       {timecodePanelOpen ? (
         <div
