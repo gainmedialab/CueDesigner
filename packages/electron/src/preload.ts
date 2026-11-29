@@ -91,6 +91,8 @@ function isFilePayload(value: unknown): value is CueDesktopFilePayload {
 
 contextBridge.exposeInMainWorld("cueDesktop", {
   isDesktop: true,
+  /** Node platform string — renderer shows in-app File on win32 when native bar fails. */
+  platform: process.platform,
   onShortcut(cb: (action: CueDesktopShortcut) => void): () => void {
     const listener = (_event: unknown, action: unknown) => {
       if (typeof action === "string" && SHORTCUT_ACTIONS.has(action)) {

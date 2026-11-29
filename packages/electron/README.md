@@ -131,13 +131,13 @@ Then re-run `npm run package:win` on a **Windows** host.
 
 ## Application menu
 
-The native **File** menu owns New / Open… / Open Shared… / Save / Share… / Export… (⌘ on macOS, Ctrl on Windows). On **Windows/Linux** the menu bar stays visible in the window (`autoHideMenuBar: false`). On **macOS** it lives in the system menu bar.
+The native **File** menu owns New / Open… / Open Shared… / Save / Share… / Export… (⌘ on macOS, Ctrl on Windows). On **Windows/Linux** the shell calls both `Menu.setApplicationMenu` and `win.setMenu(menu)` with `autoHideMenuBar: false` (Parallels smoke showed `setApplicationMenu` alone left no bar). On **macOS** the menu lives in the system menu bar.
 
-Delivery is `cue:file` IPC (preload `onFileAction`) plus a `cuedesigner-file` CustomEvent fallback for string actions. **Open** / **Open Shared** use `dialog.showOpenDialog` and send file bytes; **Save** / **Share** use `dialog.showSaveDialog` via `cue:save-file` so Chromium cannot block a gesture-less `<a download>`.
+Delivery is `cue:file` IPC (preload `onFileAction`) plus a `cuedesigner-file` CustomEvent fallback for string actions. **Open** / **Open Shared** use `dialog.showOpenDialog` and send file bytes; **Save** / **Share** use `dialog.showSaveDialog` via `cue:save-file`.
 
-On Windows, Ctrl+N/O/S/E (and Shift variants) are also handled in `before-input-event` so accelerators stay reliable under Parallels. The macOS bare-letter IPC bridge (Follow/Loop/Click/…) is **darwin-only** — on Windows those keys use normal DOM keydown (bridging both paths double-toggled Follow/Loop).
+On Windows/Linux, Ctrl+N/O/S/E are also handled in `before-input-event`. Bare-letter transport keys (F/S/C/N/…) use the IPC bridge on **all** desktops; the renderer dedupes against DOM keydown.
 
-The web UI hides its in-app File dropdown when `cueDesktop` is present and keeps **Edit Mode / Show Mode** + **Import audio** in the window chrome.
+On **Windows/Linux** the topbar still shows an in-app **File** dropdown as a backup (`cueDesktop.platform !== "darwin"`). macOS hides that dropdown and uses the system menu only.
 
 After pulling File-menu or packaging fixes, wipe a stale copied renderer before rebuild:
 

@@ -166,12 +166,18 @@ function wireFileIpc(): void {
   );
 }
 
+/** Built once; applied via setApplicationMenu and per-window setMenu on Win/Linux. */
+let applicationMenu: Electron.Menu | null = null;
+
 /**
  * Standard macOS/Win menu — File owns New/Open/Save/Share/Export (HIG).
  * Copy stays ⌘/Ctrl+C (never bare C).
+ * Returns the Menu so Windows windows can call `win.setMenu` (setApplicationMenu
+ * alone is not always enough for a visible bar under Parallels / Win11).
  */
-function installApplicationMenu(): void {
+function installApplicationMenu(): Electron.Menu {
   const isMac = process.platform === "darwin";
+  // `&` → Windows/Linux Alt mnemonic underline (not shown on macOS labels the same way).
   const template: Electron.MenuItemConstructorOptions[] = [
     ...(isMac
       ? [
@@ -192,7 +198,7 @@ function installApplicationMenu(): void {
         ]
       : []),
     {
-      label: "File",
+      label: isMac ? "File" : "&File",
       submenu: [
         {
           label: "New",
@@ -239,7 +245,7 @@ function installApplicationMenu(): void {
       ],
     },
     {
-      label: "Edit",
+      label: isMac ? "Edit" : "&Edit",
       submenu: [
         { role: "undo" },
         { role: "redo" },
@@ -261,7 +267,7 @@ function installApplicationMenu(): void {
       ],
     },
     {
-      label: "View",
+      label: isMac ? "View" : "&View",
       submenu: [
         { role: "reload" },
         { role: "forceReload" },
@@ -275,7 +281,7 @@ function installApplicationMenu(): void {
       ],
     },
     {
-      label: "Window",
+      label: isMac ? "Window" : "&Window",
       submenu: [
         { role: "minimize" },
         { role: "zoom" },
@@ -288,7 +294,25 @@ function installApplicationMenu(): void {
       ],
     },
   ];
-  Menu.setApplicationMenu(Menu.buildFromTemplate(template));
+  const menu = Menu.buildFromTemplate(template);
+  Menu.setApplicationMenu(menu);
+  applicationMenu = menu;
+  console.log(
+    `[CueDesigner] application menu installed (platform=${process.platform})`,
+  );
+  return menu;
+}
+
+/** Ensure this window shows the File/Edit/View bar (Windows/Linux). */
+function attachWindowMenu(win: BrowserWindow): void {
+  if (process.platform === "darwin") return;
+  const menu = applicationMenu ?? installApplicationMenu();
+  win.setAutoHideMenuBar(false);
+  win.setMenu(menu);
+  win.setMenuBarVisibility(true);
+  console.log(
+    `[CueDesigner] window menu attached (visible=${win.isMenuBarVisible()}, autoHide=${win.isMenuBarAutoHide()})`,
+  );
 }
 
 /**
@@ -400,18 +424,16 @@ function wireShortcutBridge(win: BrowserWindow): void {
   win.webContents.on("before-input-event", (event, input) => {
     const cmdCtrl = Boolean(input.control || input.meta);
 
-    // macOS only: ignore menu accelerators for bare keys so C/N reach the page.
-    // On Windows, setIgnoreMenuShortcuts(true) blocks Ctrl+N/O/S File items and
-    // is unnecessary — bare letters are not swallowed by the Win menu the same way.
+    // macOS: ignore menu accelerators for bare keys so C/N reach the page.
+    // Windows: never call setIgnoreMenuShortcuts — it blocks Ctrl+File items.
     if (isMac) {
       win.webContents.setIgnoreMenuShortcuts(!cmdCtrl);
     }
 
     if (input.type !== "keyDown" || input.isAutoRepeat) return;
 
-    // Windows: dispatch File accelerators from before-input so they work even
-    // when the menu bar / accelerator path is flaky (Parallels, auto-hide, etc.).
-    // preventDefault so the menu click does not double-fire New/Save.
+    // Windows/Linux: dispatch File accelerators here so Ctrl+N/O/S work even
+    // when the native menu bar path is flaky. preventDefault avoids double fire.
     if (!isMac && cmdCtrl) {
       const fileAction = fileActionFromAccelerator(input);
       if (fileAction) {
@@ -421,24 +443,17 @@ function wireShortcutBridge(win: BrowserWindow): void {
         } else {
           sendFileAction(fileAction, win);
         }
-        return;
       }
       return;
     }
 
-    // Bare-letter IPC bridge is macOS-oriented (application menu can eat keys).
-    // On Windows, DOM keydown already receives F/L/C/N — preventDefault + IPC
-    // here double-toggles Follow/Loop/Click and looks like "broken shortcuts".
-    if (!isMac) return;
-
+    // Bare-letter bridge on all desktops (Follow/Snap/Click/…). preventDefault +
+    // IPC is the authoritative path; renderer dedupes if DOM keydown also fires.
     const bindings =
       bridgedByWebContents.get(win.webContents) ?? DEFAULT_BRIDGED_BINDINGS;
     const action = bridgedDesktopAction(input, bindings);
     if (!action) return;
 
-    // Claim the key — blocks menu from swallowing it. Renderer listens on
-    // cue:shortcut (preload) and cuedesigner-shortcut (JS fallback); DOM
-    // keydown may not fire after preventDefault.
     event.preventDefault();
     win.webContents.send("cue:shortcut", action);
     void win.webContents
@@ -508,7 +523,6 @@ function allowPermission(permission: string): boolean {
 
 function createWindow(): void {
   const preload = path.join(__dirname, "preload.js");
-  const isMac = process.platform === "darwin";
   const win = new BrowserWindow({
     width: 1440,
     height: 900,
@@ -517,8 +531,8 @@ function createWindow(): void {
     title: "CueDesigner",
     backgroundColor: "#0e1218",
     show: false,
-    // Windows/Linux: keep File/Edit/View menu bar visible (auto-hide made File
-    // look "missing" and accelerators unreliable). macOS uses the system menu bar.
+    // Windows/Linux: never auto-hide — Parallels users saw zero File menu.
+    // macOS ignores this (system menu bar).
     autoHideMenuBar: false,
     webPreferences: {
       preload: fs.existsSync(preload) ? preload : undefined,
@@ -530,11 +544,20 @@ function createWindow(): void {
     },
   });
 
-  win.once("ready-to-show", () => win.show());
+  // Attach File/Edit/View to THIS window (Win/Linux). setApplicationMenu alone
+  // was insufficient in Parallels smoke tests — bar stayed missing.
+  attachWindowMenu(win);
+
+  win.once("ready-to-show", () => {
+    attachWindowMenu(win);
+    win.show();
+    if (process.platform !== "darwin") {
+      console.log(
+        `[CueDesigner] ready-to-show menuBarVisible=${win.isMenuBarVisible()}`,
+      );
+    }
+  });
   win.webContents.setBackgroundThrottling(false);
-  if (!isMac) {
-    win.setMenuBarVisibility(true);
-  }
   wireShortcutBridge(win);
 
   win.webContents.setWindowOpenHandler(({ url }) => {
@@ -612,6 +635,10 @@ if (!gotLock) {
       allowPermission(permission),
     );
 
+    console.log(
+      `[CueDesigner] ready v${app.getVersion()} platform=${process.platform} ` +
+        `packaged=${app.isPackaged} (win menu+shortcut fix)`,
+    );
     createWindow();
 
     app.on("activate", () => {

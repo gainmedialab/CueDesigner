@@ -44,8 +44,14 @@ type CueDesktopBridgedBinding = {
 interface CueDesktopBridge {
   /** True when running inside the Electron shell (prefer native File menu). */
   isDesktop?: boolean;
+  /**
+   * Electron `process.platform` (`darwin` | `win32` | `linux` | …).
+   * Win/Linux keep the in-app File dropdown as a backup when the native bar
+   * is missing; macOS hides it and uses the system menu bar.
+   */
+  platform?: string;
   onShortcut(cb: (action: CueDesktopShortcutAction) => void): () => void;
-  /** Sync remapped bare-letter keys for the macOS before-input bridge. */
+  /** Sync remapped bare-letter keys for the desktop before-input bridge. */
   setShortcutBindings?(bindings: CueDesktopBridgedBinding[]): void;
   onFileAction?(cb: (payload: CueDesktopFilePayload) => void): () => void;
   /** Native Save dialog write (Save / Share). */

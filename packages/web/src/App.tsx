@@ -247,12 +247,15 @@ export function App() {
   const helpPopoverRef = useRef<HTMLDivElement | null>(null);
   const shortcutBindingsRef = useRef(shortcutBindings);
   shortcutBindingsRef.current = shortcutBindings;
-  /** In-app File menu (web only — Electron uses the native application menu). */
+  /** In-app File menu — web always; Windows/Linux desktop as backup; hide on macOS. */
   const [fileMenuOpen, setFileMenuOpen] = useState(false);
   const fileMenuRef = useRef<HTMLDivElement | null>(null);
   const isDesktopShell = Boolean(
     window.cueDesktop?.isDesktop ?? window.cueDesktop,
   );
+  const desktopPlatform = window.cueDesktop?.platform;
+  /** macOS Electron: system menu bar only. Web + Win/Linux: show topbar File. */
+  const showInAppFileMenu = desktopPlatform !== "darwin";
   const shellDrawerRef = useRef(shellDrawer);
   shellDrawerRef.current = shellDrawer;
   const helpOpenRef = useRef(helpOpen);
@@ -1226,6 +1229,12 @@ export function App() {
         setFollowPlayhead((prev) => {
           const next = !prev;
           if (next) setFollowSuspended(false);
+          // Visible feedback — Follow has no effect at zoom 1× / no media.
+          setStatus(
+            next
+              ? "Follow playhead on (zoom in with media to see timeline track)."
+              : "Follow playhead off.",
+          );
           return next;
         });
         return;
@@ -1243,9 +1252,11 @@ export function App() {
           setStatus(showModeBlockedStatus("snap settings"));
           return;
         }
-        setProject((p) =>
-          updateSettings(p, { snapEnabled: !p.settings.snapEnabled }),
-        );
+        setProject((p) => {
+          const next = !p.settings.snapEnabled;
+          setStatus(next ? "Magnetic snap on." : "Magnetic snap off.");
+          return updateSettings(p, { snapEnabled: next });
+        });
         return;
       }
       if (action === "home") {
@@ -2157,7 +2168,7 @@ export function App() {
           {` · ${project.settings.bpm} BPM · ${sigNum}/${sigDen} · ${project.settings.fps}`}
         </div>
         <div className="actions">
-          {!isDesktopShell ? (
+          {showInAppFileMenu ? (
             <div className="file-menu-wrap" ref={fileMenuRef}>
               <button
                 type="button"
