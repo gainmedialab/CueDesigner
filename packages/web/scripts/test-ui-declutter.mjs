@@ -58,14 +58,23 @@ assert.match(appSrc, /shell-drawer-osc/);
 assert.match(cssSrc, /\.shell-toggles/);
 assert.match(cssSrc, /\.footer-safety/);
 
-// Grid drawer: explicit horizontal rows (not one wrapped scatter).
+// Grid drawer: primary rows + Tempo ▾ nested disclosure (collapsed by default).
 assert.match(appSrc, /grid-bar-row grid-bar-settings/);
 assert.match(appSrc, /grid-bar-row grid-bar-playback/);
-assert.match(appSrc, /grid-bar-row grid-bar-tempo/);
+assert.match(appSrc, /tempo-map-menu-toggle/);
+assert.match(appSrc, /tempoMapMenuOpen/);
+assert.match(appSrc, /grid-tempo-map-menu/);
+assert.match(appSrc, /data-testid="tempo-track-toggle"/);
 assert.match(cssSrc, /\.grid-bar-row/);
 assert.match(cssSrc, /flex-direction:\s*column/);
-assert.match(cssSrc, /\.grid-bar-tempo/);
+assert.match(cssSrc, /\.tempo-map-menu-toggle/);
+assert.match(cssSrc, /\.grid-tempo-map-menu/);
 assert.match(cssSrc, /\.grid-bar-playback/);
+// Permanent Tempo map row removed from default Grid chrome.
+assert.doesNotMatch(
+  appSrc,
+  /grid-bar-row grid-bar-tempo"\n\s*role="group"\n\s*aria-label="Tempo map"\n\s*data-testid="tempo-map"/,
+);
 
 console.log(
   JSON.stringify({

@@ -1176,10 +1176,65 @@ button.mode-toggle.edit {
   /* Timing / click-zoom rows — each one intentional line. */
 }
 
-.grid-bar-tempo {
+.grid-bar-playback {
+  /* Click / zoom row hosts the Tempo ▾ disclosure at the trailing edge. */
+}
+
+.tempo-map-menu-toggle {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  flex-shrink: 0;
+  border: 1px solid var(--border);
+  background: var(--bg);
+  color: var(--text-muted);
+  border-radius: 6px;
+  padding: 0.22rem 0.5rem;
+  font-size: 0.76rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.tempo-map-menu-toggle:hover {
+  color: var(--text);
+  border-color: #3d4d66;
+}
+
+.tempo-map-menu-toggle.open {
+  color: var(--text);
+  border-color: #3d4d66;
+  background: #1c2430;
+  box-shadow: inset 0 0 0 1px rgba(61, 139, 253, 0.35);
+}
+
+.tempo-map-menu-toggle.track-on:not(.open) {
+  border-color: rgba(61, 139, 253, 0.35);
+  color: var(--text);
+}
+
+.tempo-map-menu-caret {
+  font-size: 0.65rem;
+  opacity: 0.8;
+}
+
+.tempo-map-menu-toggle .tempo-map-count {
+  font-weight: 500;
+}
+
+.grid-tempo-map-menu {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
   border-top: 1px solid rgba(42, 52, 68, 0.65);
-  padding-top: 0.35rem;
+  padding-top: 0.4rem;
+  min-width: 0;
+}
+
+.grid-bar-tempo {
   gap: 0.4rem 0.65rem;
+  border-top: none;
+  padding-top: 0;
 }
 
 .grid-bar-tempo-list {
