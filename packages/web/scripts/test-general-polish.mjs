@@ -28,6 +28,10 @@ const desktopDts = fs.readFileSync(
   path.join(__dirname, "../src/cueDesktop.d.ts"),
   "utf8",
 );
+const tempoTrackSrc = fs.readFileSync(
+  path.join(__dirname, "../src/TempoTrack.tsx"),
+  "utf8",
+);
 
 assert.match(cssSrc, /button:focus-visible/);
 assert.match(cssSrc, /\.cue-list-empty/);
@@ -42,16 +46,21 @@ assert.match(appSrc, /Desktop only/);
 assert.doesNotMatch(appSrc, /UDP: desktop/);
 assert.match(capsSrc, /export function devicePickerEmptyLabel/);
 assert.match(appSrc, /No audio inputs/);
-assert.match(appSrc, /tempo-map-seg/);
-assert.match(cssSrc, /\.tempo-map-seg\.ramp/);
+assert.match(tempoTrackSrc, /tempo-track-curve-btn/);
+assert.match(tempoTrackSrc, /tempo-track-add-btn/);
 assert.doesNotMatch(cssSrc, /\.tempo-map-curve/);
+assert.doesNotMatch(cssSrc, /\.tempo-map-seg/);
 
-// Lean Grid: Snap primary; BPM/sig under Timing ▾; Tempo ▾ preserved.
+// Lean Grid: Snap primary; BPM/sig under Timing ▾; Tempo track chip toggles lane.
 assert.match(appSrc, /gridTimingMenuOpen/);
 assert.match(appSrc, /data-testid="grid-timing-menu-toggle"/);
 assert.match(appSrc, /id="grid-timing-menu"/);
-assert.match(appSrc, /tempo-map-menu-toggle/);
+assert.match(appSrc, /data-testid="tempo-track-toggle"/);
+assert.match(appSrc, /Tempo track/);
+assert.doesNotMatch(appSrc, /tempoMapMenuOpen/);
+assert.doesNotMatch(appSrc, /Tempo map/);
 assert.match(cssSrc, /\.grid-timing-menu-toggle/);
+assert.match(cssSrc, /\.tempo-track-toggle/);
 // BPM field lives inside Timing panel, not the always-visible settings row.
 assert.match(appSrc, /grid-bar-row grid-bar-timing/);
 assert.match(appSrc, /className="bpm-input"/);

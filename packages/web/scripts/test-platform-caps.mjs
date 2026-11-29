@@ -103,8 +103,9 @@ const cssSrc = fs.readFileSync(
 );
 assert.match(cssSrc, /:focus-visible/);
 assert.match(cssSrc, /\.cue-list-empty/);
-assert.match(cssSrc, /\.tempo-map-seg/);
+assert.match(cssSrc, /\.tempo-track-curve-btn/);
 assert.doesNotMatch(cssSrc, /\.tempo-map-curve/);
+assert.doesNotMatch(cssSrc, /\.tempo-map-seg/);
 
 const readme = fs.readFileSync(
   path.join(__dirname, "../../../README.md"),

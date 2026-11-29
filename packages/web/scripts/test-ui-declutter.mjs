@@ -44,7 +44,10 @@ assert.match(
 );
 assert.doesNotMatch(appSrc, /tempo-toggle/);
 assert.match(appSrc, /data-testid="tempo-track-toggle"/);
-assert.match(appSrc, /Show Tempo Track/);
+assert.match(appSrc, /Tempo track/);
+assert.doesNotMatch(appSrc, /Show Tempo Track/);
+assert.doesNotMatch(appSrc, /tempoMapMenuOpen/);
+assert.doesNotMatch(appSrc, /Tempo map/);
 
 // Redundant always-on chrome removed / demoted.
 assert.doesNotMatch(appSrc, /clock-mode-label/);
@@ -63,25 +66,23 @@ assert.match(appSrc, /shell-drawer-osc/);
 assert.match(cssSrc, /\.shell-toggles/);
 assert.match(cssSrc, /\.footer-safety/);
 
-// Grid drawer: lean Snap/Click rows + Timing ▾ / Tempo ▾ (collapsed by default).
+// Grid drawer: lean Snap/Click rows + Timing ▾ + Tempo track chip.
 assert.match(appSrc, /grid-bar-row grid-bar-settings/);
 assert.match(appSrc, /grid-bar-row grid-bar-playback/);
-assert.match(appSrc, /tempo-map-menu-toggle/);
-assert.match(appSrc, /tempoMapMenuOpen/);
-assert.match(appSrc, /grid-tempo-map-menu/);
+assert.match(appSrc, /tempo-track-toggle/);
+assert.match(appSrc, /toggleTempoTrackVisible/);
 assert.match(appSrc, /gridTimingMenuOpen/);
 assert.match(appSrc, /data-testid="grid-timing-menu-toggle"/);
 assert.match(appSrc, /data-testid="tempo-track-toggle"/);
 assert.match(cssSrc, /\.grid-bar-row/);
 assert.match(cssSrc, /flex-direction:\s*column/);
-assert.match(cssSrc, /\.tempo-map-menu-toggle/);
-assert.match(cssSrc, /\.grid-tempo-map-menu/);
+assert.match(cssSrc, /\.tempo-track-toggle/);
 assert.match(cssSrc, /\.grid-timing-menu-toggle/);
-// Permanent Tempo map row removed from default Grid chrome.
-assert.doesNotMatch(
-  appSrc,
-  /grid-bar-row grid-bar-tempo"\n\s*role="group"\n\s*aria-label="Tempo map"\n\s*data-testid="tempo-map"/,
-);
+assert.doesNotMatch(cssSrc, /\.tempo-map-menu-toggle/);
+assert.doesNotMatch(cssSrc, /\.grid-tempo-map-menu/);
+// Permanent Tempo map list removed from Grid chrome.
+assert.doesNotMatch(appSrc, /grid-bar-tempo/);
+assert.doesNotMatch(appSrc, /tempo-map-list/);
 assert.match(appSrc, /id="grid-timing-menu"/);
 assert.match(appSrc, /grid-bar-row grid-bar-timing/);
 // Sync/Gen moved to Timecode panel (not exclusive chrome drawers).

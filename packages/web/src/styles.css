@@ -1183,8 +1183,8 @@ button.mode-toggle.edit {
   padding-bottom: 0.05rem;
 }
 
-.tempo-map-menu-toggle,
-.grid-timing-menu-toggle {
+.grid-timing-menu-toggle,
+.tempo-track-toggle {
   margin-left: auto;
   display: inline-flex;
   align-items: center;
@@ -1200,44 +1200,42 @@ button.mode-toggle.edit {
   cursor: pointer;
 }
 
-.tempo-map-menu-toggle:hover,
-.grid-timing-menu-toggle:hover {
+.tempo-track-toggle {
+  margin-left: 0;
+}
+
+.grid-timing-menu-toggle:hover,
+.tempo-track-toggle:hover {
   color: var(--text);
   border-color: #3d4d66;
 }
 
-.tempo-map-menu-toggle.open,
-.grid-timing-menu-toggle.open {
+.grid-timing-menu-toggle.open,
+.tempo-track-toggle.on {
   color: var(--text);
   border-color: #3d4d66;
   background: #1c2430;
   box-shadow: inset 0 0 0 1px rgba(61, 139, 253, 0.35);
 }
 
-.tempo-map-menu-toggle.track-on:not(.open) {
-  border-color: rgba(61, 139, 253, 0.35);
-  color: var(--text);
-}
-
-.tempo-map-menu-caret,
 .grid-timing-menu-caret {
   font-size: 0.65rem;
   opacity: 0.8;
 }
 
-.tempo-map-menu-toggle .tempo-map-count,
-.grid-timing-menu-toggle .grid-timing-menu-meta {
+.grid-timing-menu-toggle .grid-timing-menu-meta,
+.tempo-track-toggle .tempo-track-toggle-meta {
   font-weight: 500;
   font-family: var(--mono);
   font-size: 0.68rem;
   color: var(--text-muted);
 }
 
-.grid-timing-menu-toggle.open .grid-timing-menu-meta {
+.grid-timing-menu-toggle.open .grid-timing-menu-meta,
+.tempo-track-toggle.on .tempo-track-toggle-meta {
   color: var(--text);
 }
 
-.grid-tempo-map-menu,
 .grid-timing-menu {
   display: flex;
   flex-direction: column;
@@ -1249,19 +1247,6 @@ button.mode-toggle.edit {
 
 .grid-bar-timing {
   gap: 0.45rem 0.75rem;
-}
-
-.grid-bar-tempo {
-  gap: 0.4rem 0.65rem;
-  border-top: none;
-  padding-top: 0;
-}
-
-.grid-bar-tempo-list {
-  flex-wrap: wrap;
-  overflow-x: visible;
-  padding-left: 0;
-  gap: 0.35rem 0.65rem;
 }
 
 .grid-bar .tc-offset-input {
@@ -1301,171 +1286,12 @@ button.mode-toggle.edit {
   font-variant-numeric: tabular-nums;
 }
 
-.tempo-map-label {
-  font-size: 0.8rem;
-  font-weight: 600;
-  color: var(--text-muted);
-  flex-shrink: 0;
-}
-
-.tempo-map-visibility {
-  border: 1px solid var(--border);
-  background: var(--bg);
-  color: var(--text-muted);
-  border-radius: 6px;
-  padding: 0.2rem 0.5rem;
-  font-size: 0.72rem;
-  font-weight: 600;
-}
-
-.tempo-map-visibility.on {
-  color: var(--text);
-  border-color: #3d4d66;
-  background: #1c2430;
-}
-
-.tempo-map-count {
-  font-family: var(--mono);
-  font-size: 0.72rem;
-  color: var(--text-muted);
-  font-variant-numeric: tabular-nums;
-}
-
-.tempo-map-list-toggle {
-  border: 1px solid var(--border);
-  background: var(--bg);
-  color: var(--text-muted);
-  border-radius: 6px;
-  padding: 0.2rem 0.5rem;
-  font-size: 0.72rem;
-  font-weight: 600;
-}
-
-.tempo-map-list-toggle.on {
-  color: var(--text);
-  border-color: #3d4d66;
-  background: #1c2430;
-}
-
-.tempo-map-dense-hint {
-  font-size: 0.72rem;
-  color: var(--text-muted);
-}
-
-.tempo-map-list {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: flex;
-  flex-direction: row;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.35rem 0.75rem;
-  width: 100%;
-  max-width: 100%;
-}
-
-.tempo-map-list.dense {
-  flex-direction: column;
-  align-items: flex-start;
-  max-height: 9.5rem;
-  overflow-y: auto;
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  padding: 0.35rem;
-  background: rgba(14, 18, 24, 0.35);
-}
-
-.tempo-map-row {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.3rem;
-  font-size: 0.8rem;
-  color: var(--text-muted);
-}
-
-.tempo-map-row .tempo-map-t {
-  width: 4.5rem;
-  padding: 0.25rem 0.35rem;
-  font-size: 0.8rem;
-}
-
-.tempo-map-row .tempo-map-bpm {
-  width: 5.5ch;
-  min-width: 5.5ch;
-  max-width: 6.5ch;
-  padding: 0.25rem 0.35rem;
-  text-align: center;
-  font-size: 0.8rem;
-  font-variant-numeric: tabular-nums;
-}
-
-.tempo-map-row .unit {
-  font-size: 0.75rem;
-}
-
-/* Read-only Jump / Ramp cue in Grid list (editors live on Tempo Track). */
-.tempo-map-seg {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 1.35rem;
-  height: 1.35rem;
-  padding: 0 0.2rem;
-  border: 1px solid var(--border);
-  border-radius: 4px;
-  background: var(--bg);
-  color: var(--text-muted);
-  font-size: 0.65rem;
-  font-family: var(--mono);
-  font-weight: 600;
-  line-height: 1;
-  user-select: none;
-}
-
-.tempo-map-seg.ramp {
-  color: var(--accent);
-  border-color: color-mix(in srgb, var(--accent) 55%, var(--border));
-}
-
-.tempo-map-remove {
-  border: 1px solid var(--border);
-  background: var(--bg);
-  color: var(--text-muted);
-  border-radius: 4px;
-  width: 1.5rem;
-  height: 1.5rem;
-  line-height: 1;
-  padding: 0;
-  cursor: pointer;
-}
-
-.tempo-map-remove:disabled {
-  opacity: 0.4;
-  cursor: not-allowed;
-}
-
-.tempo-map-add {
-  border: 1px solid var(--border);
-  background: var(--bg);
-  color: var(--text);
-  border-radius: 6px;
-  padding: 0.25rem 0.55rem;
-  font-size: 0.75rem;
-  cursor: pointer;
-}
-
-.tempo-map-add:disabled {
-  opacity: 0.45;
-  cursor: not-allowed;
-}
-
 /* Cubase-style tempo track (under ruler, above department tracks) */
 .tempo-track {
   display: grid;
   grid-template-columns: 100px 1fr;
   align-items: stretch;
-  height: 56px;
+  height: 72px;
   margin: 0.2rem 0 0.15rem;
 }
 
@@ -1497,15 +1323,16 @@ button.mode-toggle.edit {
   opacity: 0.75;
 }
 
+.tempo-track-add-btn,
 .tempo-track-curve-btn,
 .tempo-track-remove-btn {
   border: 1px solid var(--border);
   background: var(--bg);
   color: var(--text);
   border-radius: 4px;
-  font-size: 0.65rem;
+  font-size: 0.62rem;
   font-family: var(--mono);
-  padding: 0.1rem 0.35rem;
+  padding: 0.08rem 0.3rem;
   cursor: pointer;
   align-self: flex-start;
 }
@@ -1516,6 +1343,7 @@ button.mode-toggle.edit {
   color: var(--text-muted);
 }
 
+.tempo-track-add-btn:disabled,
 .tempo-track-curve-btn:disabled,
 .tempo-track-remove-btn:disabled {
   opacity: 0.4;
