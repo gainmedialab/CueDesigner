@@ -169,7 +169,7 @@ Same Chromium Web Audio + Web MIDI stack on both desktops. Documented difference
 |------|-------|---------|
 | Packaging | DMG + zip (Darwin host) | Portable `.exe` via Mac/Linux cross-compile; NSIS `-setup.exe` on Windows only |
 | Mic / MIDI OS prompts | Entitlements + TCC | Chromium permission prompts (no separate plist) |
-| About panel | Native About | Use File → Quit / app version in title; no `setAboutPanelOptions` |
+| About panel | Native About (includes pyro/SFX planning-only credits) | Use File → Quit / app version in title; no `setAboutPanelOptions` |
 | Free-place modifier | **Option** (Alt) | **Alt** |
 | LTC `setSinkId` / device enum | Works with aggregate / BlackHole / Dante | Works with WASAPI devices; prefer a dedicated TC interface, never FOH |
 | MTC Web MIDI | IAC / USB | USB MIDI / loopMIDI / similar virtual ports |
