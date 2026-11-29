@@ -17,5 +17,8 @@
   },
   "devDependencies": {
     "typescript": "^5.7.3"
+  },
+  "dependencies": {
+    "midi-file": "^1.2.4"
   }
 }

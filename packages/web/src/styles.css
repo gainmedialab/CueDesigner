@@ -1106,6 +1106,34 @@ button.mode-toggle.edit {
   background: #1c2430;
 }
 
+.tempo-map-count {
+  font-family: var(--mono);
+  font-size: 0.72rem;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.tempo-map-list-toggle {
+  border: 1px solid var(--border);
+  background: var(--bg);
+  color: var(--text-muted);
+  border-radius: 6px;
+  padding: 0.2rem 0.5rem;
+  font-size: 0.72rem;
+  font-weight: 600;
+}
+
+.tempo-map-list-toggle.on {
+  color: var(--text);
+  border-color: #3d4d66;
+  background: #1c2430;
+}
+
+.tempo-map-dense-hint {
+  font-size: 0.72rem;
+  color: var(--text-muted);
+}
+
 .tempo-map-list {
   list-style: none;
   margin: 0;
@@ -1113,6 +1141,18 @@ button.mode-toggle.edit {
   display: flex;
   flex-direction: column;
   gap: 0.3rem;
+  width: 100%;
+  max-width: min(100%, 28rem);
+}
+
+.tempo-map-list.dense {
+  max-height: 9.5rem;
+  overflow-y: auto;
+  padding-right: 0.2rem;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 0.35rem;
+  background: rgba(14, 18, 24, 0.35);
 }
 
 .tempo-map-row {

@@ -56,13 +56,14 @@ function approx(a, b, eps = 1e-6) {
   }
 }
 
-// --- Mid-track tempo change -------------------------------------------------
+// --- Mid-track tempo change (Cubase jump = coincident pair) -----------------
 {
-  // 120 BPM for 4 beats (2.0 s), then 60 BPM
+  // 120 BPM for 4 beats (2.0 s), then jump to 60 BPM
   const settings = {
     bpm: 120,
     tempoMap: [
       { tAbs: 0, bpm: 120 },
+      { tAbs: 2.0, bpm: 120 },
       { tAbs: 2.0, bpm: 60 },
     ],
     timeSignature: /** @type {[number, number]} */ ([4, 4]),
@@ -104,6 +105,7 @@ function approx(a, b, eps = 1e-6) {
     bpm: 100,
     tempoMap: [
       { tAbs: 1.0, bpm: 100 },
+      { tAbs: 3.4, bpm: 100 },
       { tAbs: 3.4, bpm: 150 },
     ],
     timeSignature: /** @type {[number, number]} */ ([4, 4]),

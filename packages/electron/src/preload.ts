@@ -28,6 +28,7 @@ export type CueDesktopFileAction =
   | "new"
   | "open"
   | "open-shared"
+  | "import-tempo-midi"
   | "save"
   | "share"
   | "export";
@@ -39,7 +40,7 @@ export type CueDesktopSiblingMedia = {
 };
 
 export type CueDesktopFileOpenPayload = {
-  action: "open" | "open-shared";
+  action: "open" | "open-shared" | "import-tempo-midi";
   name: string;
   base64: string;
   siblingMedia?: CueDesktopSiblingMedia;
@@ -78,6 +79,7 @@ const FILE_ACTIONS = new Set<CueDesktopFileAction>([
   "new",
   "open",
   "open-shared",
+  "import-tempo-midi",
   "save",
   "share",
   "export",
@@ -95,7 +97,11 @@ function isFilePayload(value: unknown): value is CueDesktopFilePayload {
     siblingMedia?: unknown;
   };
   if (
-    !(obj.action === "open" || obj.action === "open-shared") ||
+    !(
+      obj.action === "open" ||
+      obj.action === "open-shared" ||
+      obj.action === "import-tempo-midi"
+    ) ||
     typeof obj.name !== "string" ||
     typeof obj.base64 !== "string"
   ) {
