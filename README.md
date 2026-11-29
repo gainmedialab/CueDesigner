@@ -100,10 +100,10 @@ Open the **Grid** drawer from the transport trailing chips:
 
 **Bypass:** hold **Alt** (Option on macOS) while placing a cue or dragging to keep free timing. Timeline shows a visible grid. Settings persist in `.cueproj.json` under `project.settings` (`bpm`, `timeSignature`, `downbeatOffsetSec`, `gridResolution`, `snapEnabled`, `timelineZoom`, `metronomeEnabled`, `metronomeVolume`, `fps`, `showTcOffsetSec`).
 
-**Keyboard shortcuts** (ignored while typing in inputs; no Ctrl/⌘/Alt chords). Open **?** in the transport row for the same list:
+**Keyboard shortcuts** (ignored while typing in inputs; no Ctrl/⌘/Alt chords). Open **?** in the transport row for the list, or **Customize…** to remap any binding (persisted in local app prefs; **Reset to Defaults** restores the table below). Electron keeps the bare-letter bridge in sync so remapped keys still reach the page on macOS.
 
-| Key | Action |
-|-----|--------|
+| Default | Action |
+|---------|--------|
 | **Space** | Play / pause (same path as the transport button) |
 | **F** | Toggle Follow playhead (clears scroll suspension when turning on) |
 | **G** | Zoom out around playhead (same as −) |
@@ -111,12 +111,12 @@ Open the **Grid** drawer from the transport trailing chips:
 | **S** | Toggle Magnetic snap |
 | **J** | Home — seek playhead to start (same as transport ⇤) |
 | **C** | Toggle Click metronome (auditions a tick when turning on) |
-| **N** | Place cue at playhead on every **Place on** department (same as **Cue at playhead**; **Alt+N** = free / unsnapped) |
+| **N** | Place cue at playhead on every **Place on** department (same as **Cue at playhead**; **Alt**+binding = free / unsnapped) |
 | **I** | Set rehearsal loop **In (A)** at playhead |
 | **O** | Set rehearsal loop **Out (B)** at playhead |
 | **L** | Toggle rehearsal loop arm (wrap B→A while playing) |
 | **?** | Toggle shortcut help popover |
-| **Esc** | Close shell drawers / help popover |
+| **Esc** | Close shell drawers / help / customize |
 | ⌘/Ctrl-click | Multi-select cues (for **Copy to…** / multi-delete) |
 
 ## Rehearsal loop + countdown (Phase 1)

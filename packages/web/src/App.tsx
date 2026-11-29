@@ -90,7 +90,17 @@ import {
   loadWaveformData,
   type WaveformData,
 } from "./audio";
-import { matchTransportShortcut } from "./shortcuts";
+import {
+  bridgedLetterBindings,
+  formatBindingLabel,
+  loadShortcutBindings,
+  matchTransportShortcut,
+  resetShortcutBindings,
+  saveShortcutBindings,
+  type ShortcutAction,
+  type ShortcutBindings,
+} from "./shortcuts";
+import { ShortcutSettings } from "./ShortcutSettings";
 import {
   MEDIA_EMBED_MAX_BYTES,
   blobToDataUrl,
@@ -228,7 +238,15 @@ export function App() {
   >(null);
   /** Keyboard shortcut / help popover (?). */
   const [helpOpen, setHelpOpen] = useState(false);
+  /** Customize shortcuts panel (progressive disclosure from Help). */
+  const [shortcutSettingsOpen, setShortcutSettingsOpen] = useState(false);
+  /** Durable app prefs — remapped keys survive reopen (localStorage). */
+  const [shortcutBindings, setShortcutBindings] = useState<ShortcutBindings>(
+    () => loadShortcutBindings(),
+  );
   const helpPopoverRef = useRef<HTMLDivElement | null>(null);
+  const shortcutBindingsRef = useRef(shortcutBindings);
+  shortcutBindingsRef.current = shortcutBindings;
   /** In-app File menu (web only — Electron uses the native application menu). */
   const [fileMenuOpen, setFileMenuOpen] = useState(false);
   const fileMenuRef = useRef<HTMLDivElement | null>(null);
@@ -239,8 +257,37 @@ export function App() {
   shellDrawerRef.current = shellDrawer;
   const helpOpenRef = useRef(helpOpen);
   helpOpenRef.current = helpOpen;
+  const shortcutSettingsOpenRef = useRef(shortcutSettingsOpen);
+  shortcutSettingsOpenRef.current = shortcutSettingsOpen;
   const fileMenuOpenRef = useRef(fileMenuOpen);
   fileMenuOpenRef.current = fileMenuOpen;
+
+  const shortcutLabel = useCallback(
+    (action: ShortcutAction) => formatBindingLabel(shortcutBindings[action]),
+    [shortcutBindings],
+  );
+
+  const applyShortcutBindings = useCallback((next: ShortcutBindings) => {
+    setShortcutBindings(next);
+    saveShortcutBindings(next);
+    setStatus(
+      `Shortcuts updated — ${formatBindingLabel(next.click)} Click · ${formatBindingLabel(next.placeCue)} cue`,
+    );
+  }, []);
+
+  const resetShortcutsToDefaults = useCallback(() => {
+    const next = resetShortcutBindings();
+    setShortcutBindings(next);
+    saveShortcutBindings(next);
+    setStatus("Shortcuts reset to defaults.");
+  }, []);
+
+  // Persist remapped bare letters to Electron so macOS menu path claims them.
+  useEffect(() => {
+    window.cueDesktop?.setShortcutBindings?.(
+      bridgedLetterBindings(shortcutBindings),
+    );
+  }, [shortcutBindings]);
   /** Filled after New/Open/Save handlers are defined; used by keydown + desktop IPC. */
   const runFileActionRef = useRef<(payload: CueDesktopFilePayload) => void>(
     () => undefined,
@@ -1087,7 +1134,8 @@ export function App() {
     const on = !metronomeEnabledRef.current;
     if (on) metronomeRef.current?.auditionSync();
     setProject((p) => updateSettings(p, { metronomeEnabled: on }));
-    setStatus(on ? "Click on (C)" : "Click off (C)");
+    const clickKey = formatBindingLabel(shortcutBindingsRef.current.click);
+    setStatus(on ? `Click on (${clickKey})` : `Click off (${clickKey})`);
   }, []);
 
   const toggleClickFromShortcutRef = useRef(toggleClickFromShortcut);
@@ -1158,87 +1206,18 @@ export function App() {
       return false;
     };
 
-    const onKeyDown = (e: KeyboardEvent) => {
-      // Suspend transport shortcuts while Export dialog is open (Escape closes).
-      if (exportOpenRef.current) {
-        if (e.code === "Escape" || e.key === "Escape") {
-          e.preventDefault();
-          e.stopPropagation();
-          setExportOpen(false);
-        }
-        return;
-      }
-      if (isTextEntryTarget(e.target)) return;
-
-      // Escape closes File menu / shell drawers / help before transport keys.
-      if (e.code === "Escape" || e.key === "Escape") {
-        if (
-          fileMenuOpenRef.current ||
-          helpOpenRef.current ||
-          shellDrawerRef.current
-        ) {
-          e.preventDefault();
-          e.stopPropagation();
-          setFileMenuOpen(false);
-          setHelpOpen(false);
-          setShellDrawer(null);
-        }
-        return;
-      }
-
-      // Web File accelerators (Electron uses the native File menu instead).
-      if (
-        !isDesktopShell &&
-        (e.metaKey || e.ctrlKey) &&
-        !e.altKey &&
-        !e.repeat
-      ) {
-        const fileAction =
-          e.code === "KeyN" && !e.shiftKey
-            ? "new"
-            : e.code === "KeyO" && e.shiftKey
-              ? "open-shared"
-              : e.code === "KeyO" && !e.shiftKey
-                ? "open"
-                : e.code === "KeyS" && e.shiftKey
-                  ? "share"
-                  : e.code === "KeyS" && !e.shiftKey
-                    ? "save"
-                    : e.code === "KeyE" && !e.shiftKey
-                      ? "export"
-                      : null;
-        if (fileAction) {
-          e.preventDefault();
-          e.stopPropagation();
-          setFileMenuOpen(false);
-          runFileActionRef.current(fileAction as CueDesktopFileAction);
-          return;
-        }
-      }
-
-      // ? / Shift+/ toggles shortcut help (not a transport shortcut).
-      if (
-        !e.ctrlKey &&
-        !e.metaKey &&
-        !e.altKey &&
-        (e.key === "?" || (e.code === "Slash" && e.shiftKey))
-      ) {
-        e.preventDefault();
-        e.stopPropagation();
+    const runShortcutAction = (
+      action: ShortcutAction | "placeCueFree",
+      freePlace = false,
+    ) => {
+      if (action === "help") {
         setHelpOpen((prev) => !prev);
+        setShortcutSettingsOpen(false);
         setShellDrawer(null);
         setFileMenuOpen(false);
         return;
       }
-
-      const action = matchTransportShortcut(e);
-      if (!action) return;
-      e.preventDefault();
-      e.stopPropagation();
-
       if (action === "play") {
-        // preventDefault stops focused <button> from also synthesizing click
-        // (double toggle → Space looks dead). Chase-only Sync ignores Space.
         if (chaseOnlyRef.current) return;
         void togglePlayRef.current();
         return;
@@ -1293,25 +1272,109 @@ export function App() {
         toggleLoopEnabledRef.current();
         return;
       }
-      if (action === "placeCue") {
-        placeCueFromShortcutRef.current(e.altKey);
+      if (action === "placeCue" || action === "placeCueFree") {
+        placeCueFromShortcutRef.current(
+          action === "placeCueFree" || freePlace,
+        );
       }
+    };
+
+    const onKeyDown = (e: KeyboardEvent) => {
+      // Suspend transport shortcuts while Export dialog is open (Escape closes).
+      if (exportOpenRef.current) {
+        if (e.code === "Escape" || e.key === "Escape") {
+          e.preventDefault();
+          e.stopPropagation();
+          setExportOpen(false);
+        }
+        return;
+      }
+      if (isTextEntryTarget(e.target)) return;
+
+      // Escape closes File menu / shell drawers / help / customize before transport.
+      if (e.code === "Escape" || e.key === "Escape") {
+        if (
+          fileMenuOpenRef.current ||
+          helpOpenRef.current ||
+          shortcutSettingsOpenRef.current ||
+          shellDrawerRef.current
+        ) {
+          e.preventDefault();
+          e.stopPropagation();
+          setFileMenuOpen(false);
+          setHelpOpen(false);
+          setShortcutSettingsOpen(false);
+          setShellDrawer(null);
+        }
+        return;
+      }
+
+      // Customize panel owns rebind capture — don't fire transport actions.
+      if (shortcutSettingsOpenRef.current) return;
+
+      // Web File accelerators (Electron uses the native File menu instead).
+      // Always ⌘/Ctrl+letter — independent of remapped bare transport keys.
+      if (
+        !isDesktopShell &&
+        (e.metaKey || e.ctrlKey) &&
+        !e.altKey &&
+        !e.repeat
+      ) {
+        const fileAction =
+          e.code === "KeyN" && !e.shiftKey
+            ? "new"
+            : e.code === "KeyO" && e.shiftKey
+              ? "open-shared"
+              : e.code === "KeyO" && !e.shiftKey
+                ? "open"
+                : e.code === "KeyS" && e.shiftKey
+                  ? "share"
+                  : e.code === "KeyS" && !e.shiftKey
+                    ? "save"
+                    : e.code === "KeyE" && !e.shiftKey
+                      ? "export"
+                      : null;
+        if (fileAction) {
+          e.preventDefault();
+          e.stopPropagation();
+          setFileMenuOpen(false);
+          runFileActionRef.current(fileAction as CueDesktopFileAction);
+          return;
+        }
+      }
+
+      const action = matchTransportShortcut(e, shortcutBindingsRef.current);
+      if (!action) return;
+      e.preventDefault();
+      e.stopPropagation();
+      // preventDefault stops focused <button> from also synthesizing click
+      // (double toggle → Space looks dead). Chase-only Sync ignores play.
+      runShortcutAction(
+        action === "placeCue" && e.altKey ? "placeCueFree" : action,
+      );
     };
 
     const runDesktopAction = (action: string) => {
       if (exportOpenRef.current) return;
       if (isTextEntryTarget(document.activeElement)) return;
+      // Legacy aliases from older Electron builds.
       if (action === "toggle-click") {
-        toggleClickFromShortcutRef.current();
+        runShortcutAction("click");
         return;
       }
       if (action === "place-cue") {
-        placeCueFromShortcutRef.current(false);
+        runShortcutAction("placeCue", false);
         return;
       }
       if (action === "place-cue-free") {
-        placeCueFromShortcutRef.current(true);
+        runShortcutAction("placeCueFree");
+        return;
       }
+      if (action === "placeCueFree") {
+        runShortcutAction("placeCueFree");
+        return;
+      }
+      runShortcutAction(action as ShortcutAction);
     };
 
     const onDesktopShortcut = (ev: Event) => {
@@ -1354,12 +1417,16 @@ export function App() {
 
   // Dismiss shortcut help when clicking outside the popover (HIG: light dismiss).
   useEffect(() => {
-    if (!helpOpen) return;
+    if (!helpOpen) {
+      setShortcutSettingsOpen(false);
+      return;
+    }
     const onPointerDown = (e: PointerEvent) => {
       const root = helpPopoverRef.current;
       if (!root) return;
       if (e.target instanceof Node && root.contains(e.target)) return;
       setHelpOpen(false);
+      setShortcutSettingsOpen(false);
     };
     document.addEventListener("pointerdown", onPointerDown, true);
     return () => document.removeEventListener("pointerdown", onPointerDown, true);
@@ -2388,13 +2455,13 @@ export function App() {
             editsLocked
               ? SHOW_MODE_BANNER
               : placeDeptIds.length > 1
-                ? `Place one cue per selected department at playhead (${placeDeptIds.length} depts). Hold Alt for free placement (Alt+N).`
-                : "Place cue at playhead (N). Hold Alt for free placement (Alt+N). Check departments to place on several at once."
+                ? `Place one cue per selected department at playhead (${placeDeptIds.length} depts). Hold Alt for free placement (Alt+${shortcutLabel("placeCue")}).`
+                : `Place cue at playhead (${shortcutLabel("placeCue")}). Hold Alt for free placement (Alt+${shortcutLabel("placeCue")}). Check departments to place on several at once.`
           }
         >
           Cue
           {placeDeptIds.length > 1 ? ` ×${placeDeptIds.length}` : ""}{" "}
-          <kbd>N</kbd>
+          <kbd>{shortcutLabel("placeCue")}</kbd>
         </button>
         </div>
         <div className="shell-toggles" aria-label="Secondary panels">
@@ -2476,9 +2543,10 @@ export function App() {
               className={`shell-toggle help-toggle${helpOpen ? " open" : ""}`}
               aria-expanded={helpOpen}
               aria-controls="shell-help-popover"
-              title="Keyboard shortcuts (?)"
+              title={`Keyboard shortcuts (${shortcutLabel("help")})`}
               onClick={() => {
                 setHelpOpen((prev) => !prev);
+                setShortcutSettingsOpen(false);
                 setShellDrawer(null);
               }}
             >
@@ -2487,53 +2555,78 @@ export function App() {
             {helpOpen ? (
               <div
                 id="shell-help-popover"
-                className="help-popover"
+                className={`help-popover${shortcutSettingsOpen ? " help-popover-wide" : ""}`}
                 role="dialog"
                 aria-label="Keyboard shortcuts"
               >
-                <div className="help-popover-title">Shortcuts</div>
-                <ul className="help-list">
-                  <li>
-                    <kbd>Space</kbd> Play / pause (Internal Sync)
-                  </li>
-                  <li>
-                    <kbd>F</kbd> Follow playhead
-                  </li>
-                  <li>
-                    <kbd>G</kbd> / <kbd>H</kbd> Zoom out / in
-                  </li>
-                  <li>
-                    <kbd>S</kbd> Magnetic snap
-                  </li>
-                  <li>
-                    <kbd>J</kbd> Home (start)
-                  </li>
-                  <li>
-                    <kbd>C</kbd> Click metronome
-                  </li>
-                  <li>
-                    <kbd>N</kbd> Cue at playhead · <kbd>Alt</kbd>+
-                    <kbd>N</kbd> free
-                  </li>
-                  <li>
-                    <kbd>I</kbd> / <kbd>O</kbd> Loop In / Out · <kbd>L</kbd>{" "}
-                    arm loop
-                  </li>
-                  <li>
-                    <kbd>?</kbd> This help · <kbd>Esc</kbd> close panels
-                  </li>
-                  <li>
-                    File: <kbd>⌘N</kbd> New · <kbd>⌘O</kbd> Open ·{" "}
-                    <kbd>⌘S</kbd> Save · <kbd>⌘E</kbd> Export
-                  </li>
-                  <li>
-                    Hold <kbd>Alt</kbd> while placing / dragging to bypass snap
-                  </li>
-                  <li>
-                    <kbd>Ctrl</kbd>/<kbd>⌘</kbd>+wheel zooms to cursor
-                  </li>
-                  <li>⌘/Ctrl-click multi-select cues</li>
-                </ul>
+                {shortcutSettingsOpen ? (
+                  <ShortcutSettings
+                    open
+                    bindings={shortcutBindings}
+                    onChange={applyShortcutBindings}
+                    onReset={resetShortcutsToDefaults}
+                    onClose={() => setShortcutSettingsOpen(false)}
+                  />
+                ) : (
+                  <>
+                    <div className="help-popover-title">Shortcuts</div>
+                    <ul className="help-list">
+                      <li>
+                        <kbd>{shortcutLabel("play")}</kbd> Play / pause
+                        (Internal Sync)
+                      </li>
+                      <li>
+                        <kbd>{shortcutLabel("follow")}</kbd> Follow playhead
+                      </li>
+                      <li>
+                        <kbd>{shortcutLabel("zoomOut")}</kbd> /{" "}
+                        <kbd>{shortcutLabel("zoomIn")}</kbd> Zoom out / in
+                      </li>
+                      <li>
+                        <kbd>{shortcutLabel("snap")}</kbd> Magnetic snap
+                      </li>
+                      <li>
+                        <kbd>{shortcutLabel("home")}</kbd> Home (start)
+                      </li>
+                      <li>
+                        <kbd>{shortcutLabel("click")}</kbd> Click metronome
+                      </li>
+                      <li>
+                        <kbd>{shortcutLabel("placeCue")}</kbd> Cue at playhead
+                        · <kbd>Alt</kbd>+
+                        <kbd>{shortcutLabel("placeCue")}</kbd> free
+                      </li>
+                      <li>
+                        <kbd>{shortcutLabel("setLoopIn")}</kbd> /{" "}
+                        <kbd>{shortcutLabel("setLoopOut")}</kbd> Loop In / Out
+                        · <kbd>{shortcutLabel("toggleLoop")}</kbd> arm loop
+                      </li>
+                      <li>
+                        <kbd>{shortcutLabel("help")}</kbd> This help ·{" "}
+                        <kbd>Esc</kbd> close panels
+                      </li>
+                      <li>
+                        File: <kbd>⌘N</kbd> New · <kbd>⌘O</kbd> Open ·{" "}
+                        <kbd>⌘S</kbd> Save · <kbd>⌘E</kbd> Export
+                      </li>
+                      <li>
+                        Hold <kbd>Alt</kbd> while placing / dragging to bypass
+                        snap
+                      </li>
+                      <li>
+                        <kbd>Ctrl</kbd>/<kbd>⌘</kbd>+wheel zooms to cursor
+                      </li>
+                      <li>⌘/Ctrl-click multi-select cues</li>
+                    </ul>
+                    <button
+                      type="button"
+                      className="help-customize-btn"
+                      onClick={() => setShortcutSettingsOpen(true)}
+                    >
+                      Customize…
+                    </button>
+                  </>
+                )}
               </div>
             ) : null}
           </div>
@@ -3031,10 +3124,10 @@ export function App() {
         <button
           type="button"
           disabled={!mediaUrl || chaseOnly}
-          title="Set loop In (A) at playhead (I)"
+          title={`Set loop In (A) at playhead (${shortcutLabel("setLoopIn")})`}
           onClick={setLoopInAtPlayhead}
         >
-          In <kbd>I</kbd>
+          In <kbd>{shortcutLabel("setLoopIn")}</kbd>
           {loopA != null ? (
             <span className="loop-point-val">
               {" "}
@@ -3045,10 +3138,10 @@ export function App() {
         <button
           type="button"
           disabled={!mediaUrl || chaseOnly}
-          title="Set loop Out (B) at playhead (O)"
+          title={`Set loop Out (B) at playhead (${shortcutLabel("setLoopOut")})`}
           onClick={setLoopOutAtPlayhead}
         >
-          Out <kbd>O</kbd>
+          Out <kbd>{shortcutLabel("setLoopOut")}</kbd>
           {loopB != null ? (
             <span className="loop-point-val">
               {" "}
@@ -3075,13 +3168,15 @@ export function App() {
               const on = e.target.checked;
               setLoopEnabled(on);
               if (on && !isValidLoopRegion(loopA, loopB)) {
-                setStatus("Loop on — set In (I) and Out (O) first");
+                setStatus(
+                  `Loop on — set In (${shortcutLabel("setLoopIn")}) and Out (${shortcutLabel("setLoopOut")}) first`,
+                );
               } else {
                 setStatus(on ? "Loop on" : "Loop off");
               }
             }}
           />
-          Loop <kbd>L</kbd>
+          Loop <kbd>{shortcutLabel("toggleLoop")}</kbd>
         </label>
         <button
           type="button"
@@ -3325,9 +3420,9 @@ export function App() {
               );
               setStatus(on ? "Click on" : "Click off");
             }}
-            title="Click on the BPM beat grid while playing (accent on downbeat). Shortcut: C"
+            title={`Click on the BPM beat grid while playing (accent on downbeat). Shortcut: ${shortcutLabel("click")}`}
           />
-          Click <kbd>C</kbd>
+          Click <kbd>{shortcutLabel("click")}</kbd>
         </label>
         <label className="grid-field click-vol-field">
           Vol
@@ -3590,7 +3685,8 @@ export function App() {
             )}
           </div>
           <p className="hint">
-            Check departments under Place on, then <kbd>N</kbd> / Cue at
+            Check departments under Place on, then{" "}
+            <kbd>{shortcutLabel("placeCue")}</kbd> / Cue at
             playhead creates one cue per checked dept. Double-click a track to
             place on that track only. Hold Alt for free (unsnapped) placement.
             Select a cue → Copy to… for other departments.

@@ -1,14 +1,28 @@
 /**
- * Desktop bridge: main-process shortcut nudges (bare C / N on macOS can be
- * eaten by the application menu path before renderer keydown) + File menu
- * actions from the native application menu. Web ignores this.
+ * Desktop bridge: main-process shortcut nudges (bare remappable letters on
+ * macOS can be eaten by the application menu path before renderer keydown) +
+ * File menu actions from the native application menu. Web ignores this.
  */
 import { contextBridge, ipcRenderer } from "electron";
 
+/** Modern action ids + legacy aliases the renderer still accepts. */
 export type CueDesktopShortcut =
   | "toggle-click"
   | "place-cue"
-  | "place-cue-free";
+  | "place-cue-free"
+  | "play"
+  | "follow"
+  | "zoomOut"
+  | "zoomIn"
+  | "snap"
+  | "home"
+  | "click"
+  | "placeCue"
+  | "placeCueFree"
+  | "setLoopIn"
+  | "setLoopOut"
+  | "toggleLoop"
+  | "help";
 
 export type CueDesktopFileAction =
   | "new"
@@ -28,10 +42,29 @@ export type CueDesktopFilePayload =
   | CueDesktopFileAction
   | CueDesktopFileOpenPayload;
 
-const SHORTCUT_ACTIONS = new Set<CueDesktopShortcut>([
+export type CueDesktopBridgedBinding = {
+  action: string;
+  code: string;
+  key: string;
+};
+
+const SHORTCUT_ACTIONS = new Set<string>([
   "toggle-click",
   "place-cue",
   "place-cue-free",
+  "play",
+  "follow",
+  "zoomOut",
+  "zoomIn",
+  "snap",
+  "home",
+  "click",
+  "placeCue",
+  "placeCueFree",
+  "setLoopIn",
+  "setLoopOut",
+  "toggleLoop",
+  "help",
 ]);
 
 const FILE_ACTIONS = new Set<CueDesktopFileAction>([
@@ -60,10 +93,7 @@ contextBridge.exposeInMainWorld("cueDesktop", {
   isDesktop: true,
   onShortcut(cb: (action: CueDesktopShortcut) => void): () => void {
     const listener = (_event: unknown, action: unknown) => {
-      if (
-        typeof action === "string" &&
-        SHORTCUT_ACTIONS.has(action as CueDesktopShortcut)
-      ) {
+      if (typeof action === "string" && SHORTCUT_ACTIONS.has(action)) {
         cb(action as CueDesktopShortcut);
       }
     };
@@ -71,6 +101,11 @@ contextBridge.exposeInMainWorld("cueDesktop", {
     return () => {
       ipcRenderer.removeListener("cue:shortcut", listener);
     };
+  },
+  /** Push remapped bare-letter bindings so macOS menu path claims the right keys. */
+  setShortcutBindings(bindings: CueDesktopBridgedBinding[]): void {
+    if (!Array.isArray(bindings)) return;
+    ipcRenderer.send("cue:set-shortcut-bindings", bindings);
   },
   onFileAction(cb: (payload: CueDesktopFilePayload) => void): () => void {
     const listener = (_event: unknown, payload: unknown) => {
