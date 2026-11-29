@@ -26,11 +26,19 @@ type CueDesktopFileAction =
   | "share"
   | "export";
 
+/** Sibling audio attached by desktop Open when found next to the project JSON. */
+type CueDesktopSiblingMedia = {
+  name: string;
+  base64: string;
+  mimeType: string;
+};
+
 /** Open / Open Shared with file bytes from the native dialog. */
 type CueDesktopFileOpenPayload = {
   action: "open" | "open-shared";
   name: string;
   base64: string;
+  siblingMedia?: CueDesktopSiblingMedia;
 };
 
 type CueDesktopFilePayload = CueDesktopFileAction | CueDesktopFileOpenPayload;
@@ -44,8 +52,14 @@ type CueDesktopBridgedBinding = {
 interface CueDesktopBridge {
   /** True when running inside the Electron shell (prefer native File menu). */
   isDesktop?: boolean;
+  /**
+   * Electron `process.platform` (`darwin` | `win32` | `linux` | …).
+   * Win/Linux keep the in-app File dropdown as a backup when the native bar
+   * is missing; macOS hides it and uses the system menu bar.
+   */
+  platform?: string;
   onShortcut(cb: (action: CueDesktopShortcutAction) => void): () => void;
-  /** Sync remapped bare-letter keys for the macOS before-input bridge. */
+  /** Sync remapped bare-letter keys for the desktop before-input bridge. */
   setShortcutBindings?(bindings: CueDesktopBridgedBinding[]): void;
   onFileAction?(cb: (payload: CueDesktopFilePayload) => void): () => void;
   /** Native Save dialog write (Save / Share). */

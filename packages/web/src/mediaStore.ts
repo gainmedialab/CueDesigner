@@ -97,10 +97,32 @@ export function blobToDataUrl(blob: Blob): Promise<string> {
   });
 }
 
+/**
+ * Decode a data: URL to a Blob without `fetch`.
+ * `fetch(data:…)` is unreliable under Electron `file://` (esp. Windows) and
+ * can fail for large embedded media — Open then looked like "media missing".
+ */
 export async function dataUrlToBlob(dataUrl: string): Promise<Blob> {
-  const res = await fetch(dataUrl);
-  if (!res.ok) throw new Error("Failed to decode media data URL");
-  return res.blob();
+  const match =
+    /^data:([^;,]+)?(?:;charset=[^;,]+)?(;base64)?,([\s\S]*)$/i.exec(dataUrl);
+  if (!match) {
+    // Fallback for odd shapes — last resort.
+    const res = await fetch(dataUrl);
+    if (!res.ok) throw new Error("Failed to decode media data URL");
+    return res.blob();
+  }
+  const mime = match[1]?.trim() || "application/octet-stream";
+  const isBase64 = Boolean(match[2]);
+  const data = match[3] ?? "";
+  if (isBase64) {
+    const binary = atob(data);
+    const bytes = new Uint8Array(binary.length);
+    for (let i = 0; i < binary.length; i += 1) {
+      bytes[i] = binary.charCodeAt(i);
+    }
+    return new Blob([bytes], { type: mime });
+  }
+  return new Blob([decodeURIComponent(data)], { type: mime });
 }
 
 export function formatBytes(n: number): string {

@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * Copy the built web UI into packages/electron/renderer so electron-builder
- * can ship a self-contained macOS app (no workspace sibling paths at runtime).
+ * can ship a self-contained desktop app (no workspace sibling paths at runtime).
  */
 import fs from "node:fs";
 import path from "node:path";

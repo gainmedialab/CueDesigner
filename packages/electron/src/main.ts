@@ -27,12 +27,26 @@ type BridgedFileAction =
   | "share"
   | "export";
 
+/** Optional sibling audio found next to a .cueproj.json (desktop Open). */
+type SiblingMediaPayload = {
+  name: string;
+  /** Base64 file bytes. */
+  base64: string;
+  mimeType: string;
+};
+
 /** Payload for Open / Open Shared (native dialog + file bytes). */
 type FileOpenPayload = {
   action: "open" | "open-shared";
   name: string;
   /** Base64 file bytes — structured-clone safe across contextBridge. */
   base64: string;
+  /**
+   * When Open finds `project.media.name` beside the chosen JSON (same folder)
+   * and the project has no embedded mediaDataUrl, attach those bytes so Win/Mac
+   * Open restores playback without a manual re-import.
+   */
+  siblingMedia?: SiblingMediaPayload;
 };
 
 type FileBridgePayload = BridgedFileAction | FileOpenPayload;
@@ -124,8 +138,62 @@ async function openWithNativeDialog(
       name: path.basename(filePath),
       base64: buf.toString("base64"),
     };
+
+    // Desktop Open: if JSON references media by name and didn't embed bytes,
+    // load a same-folder sibling (common show-USB layout).
+    if (action === "open") {
+      try {
+        const text = buf.toString("utf8");
+        const parsed = JSON.parse(text) as {
+          mediaDataUrl?: unknown;
+          project?: { media?: { name?: unknown; mimeType?: unknown } };
+          media?: { name?: unknown; mimeType?: unknown };
+        };
+        const hasEmbed =
+          typeof parsed.mediaDataUrl === "string" &&
+          parsed.mediaDataUrl.length > 0;
+        const mediaMeta =
+          parsed.project && typeof parsed.project === "object"
+            ? parsed.project.media
+            : parsed.media;
+        const mediaName =
+          mediaMeta && typeof mediaMeta.name === "string"
+            ? mediaMeta.name.trim()
+            : "";
+        if (!hasEmbed && mediaName && !mediaName.includes("..") && !path.isAbsolute(mediaName)) {
+          const siblingPath = path.join(path.dirname(filePath), mediaName);
+          if (fs.existsSync(siblingPath) && fs.statSync(siblingPath).isFile()) {
+            const mediaBuf = await fsp.readFile(siblingPath);
+            const mimeGuess =
+              (mediaMeta && typeof mediaMeta.mimeType === "string"
+                ? mediaMeta.mimeType
+                : "") ||
+              (mediaName.toLowerCase().endsWith(".wav")
+                ? "audio/wav"
+                : mediaName.toLowerCase().endsWith(".mp3")
+                  ? "audio/mpeg"
+                  : mediaName.toLowerCase().endsWith(".aiff") ||
+                      mediaName.toLowerCase().endsWith(".aif")
+                    ? "audio/aiff"
+                    : "application/octet-stream");
+            payload.siblingMedia = {
+              name: path.basename(siblingPath),
+              base64: mediaBuf.toString("base64"),
+              mimeType: mimeGuess,
+            };
+            console.log(
+              `[CueDesigner] Open sibling media ${payload.siblingMedia.name} (${mediaBuf.length} bytes)`,
+            );
+          }
+        }
+      } catch {
+        // Non-JSON or no sibling — still deliver the project file.
+      }
+    }
+
     console.log(
-      `[CueDesigner] File menu → ${action} (${payload.name}, ${buf.length} bytes)`,
+      `[CueDesigner] File menu → ${action} (${payload.name}, ${buf.length} bytes` +
+        `${payload.siblingMedia ? `, +sibling ${payload.siblingMedia.name}` : ""})`,
     );
     deliverFilePayload(win, payload);
   } catch (err) {
@@ -166,12 +234,18 @@ function wireFileIpc(): void {
   );
 }
 
+/** Built once; applied via setApplicationMenu and per-window setMenu on Win/Linux. */
+let applicationMenu: Electron.Menu | null = null;
+
 /**
  * Standard macOS/Win menu — File owns New/Open/Save/Share/Export (HIG).
  * Copy stays ⌘/Ctrl+C (never bare C).
+ * Returns the Menu so Windows windows can call `win.setMenu` (setApplicationMenu
+ * alone is not always enough for a visible bar under Parallels / Win11).
  */
-function installApplicationMenu(): void {
+function installApplicationMenu(): Electron.Menu {
   const isMac = process.platform === "darwin";
+  // `&` → Windows/Linux Alt mnemonic underline (not shown on macOS labels the same way).
   const template: Electron.MenuItemConstructorOptions[] = [
     ...(isMac
       ? [
@@ -192,7 +266,7 @@ function installApplicationMenu(): void {
         ]
       : []),
     {
-      label: "File",
+      label: isMac ? "File" : "&File",
       submenu: [
         {
           label: "New",
@@ -239,7 +313,7 @@ function installApplicationMenu(): void {
       ],
     },
     {
-      label: "Edit",
+      label: isMac ? "Edit" : "&Edit",
       submenu: [
         { role: "undo" },
         { role: "redo" },
@@ -261,7 +335,7 @@ function installApplicationMenu(): void {
       ],
     },
     {
-      label: "View",
+      label: isMac ? "View" : "&View",
       submenu: [
         { role: "reload" },
         { role: "forceReload" },
@@ -275,7 +349,7 @@ function installApplicationMenu(): void {
       ],
     },
     {
-      label: "Window",
+      label: isMac ? "Window" : "&Window",
       submenu: [
         { role: "minimize" },
         { role: "zoom" },
@@ -288,7 +362,25 @@ function installApplicationMenu(): void {
       ],
     },
   ];
-  Menu.setApplicationMenu(Menu.buildFromTemplate(template));
+  const menu = Menu.buildFromTemplate(template);
+  Menu.setApplicationMenu(menu);
+  applicationMenu = menu;
+  console.log(
+    `[CueDesigner] application menu installed (platform=${process.platform})`,
+  );
+  return menu;
+}
+
+/** Ensure this window shows the File/Edit/View bar (Windows/Linux). */
+function attachWindowMenu(win: BrowserWindow): void {
+  if (process.platform === "darwin") return;
+  const menu = applicationMenu ?? installApplicationMenu();
+  win.setAutoHideMenuBar(false);
+  win.setMenu(menu);
+  win.setMenuBarVisibility(true);
+  console.log(
+    `[CueDesigner] window menu attached (visible=${win.isMenuBarVisible()}, autoHide=${win.isMenuBarAutoHide()})`,
+  );
 }
 
 /**
@@ -370,26 +462,71 @@ function bridgedDesktopAction(
   return null;
 }
 
+/** Ctrl/Cmd File accelerators — used as a Windows before-input fallback. */
+function fileActionFromAccelerator(input: {
+  code: string;
+  key: string;
+  control: boolean;
+  meta: boolean;
+  shift: boolean;
+  alt: boolean;
+}): BridgedFileAction | null {
+  if (!(input.control || input.meta) || input.alt) return null;
+  const code = input.code || "";
+  const key = (input.key || "").toLowerCase();
+  const is = (wantCode: string, wantKey: string) =>
+    code === wantCode || key === wantKey;
+  if (is("KeyN", "n") && !input.shift) return "new";
+  if (is("KeyO", "o") && input.shift) return "open-shared";
+  if (is("KeyO", "o") && !input.shift) return "open";
+  if (is("KeyS", "s") && input.shift) return "share";
+  if (is("KeyS", "s") && !input.shift) return "save";
+  if (is("KeyE", "e") && !input.shift) return "export";
+  return null;
+}
+
 function wireShortcutBridge(win: BrowserWindow): void {
   bridgedByWebContents.set(win.webContents, DEFAULT_BRIDGED_BINDINGS.slice());
+  const isMac = process.platform === "darwin";
 
   win.webContents.on("before-input-event", (event, input) => {
-    const cmdCtrl = input.control || input.meta;
-    // Electron docs: ignore menu shortcuts when typing without ⌘/Ctrl.
-    win.webContents.setIgnoreMenuShortcuts(!cmdCtrl);
+    const cmdCtrl = Boolean(input.control || input.meta);
+
+    // macOS: ignore menu accelerators for bare keys so C/N reach the page.
+    // Windows: never call setIgnoreMenuShortcuts — it blocks Ctrl+File items.
+    if (isMac) {
+      win.webContents.setIgnoreMenuShortcuts(!cmdCtrl);
+    }
 
     if (input.type !== "keyDown" || input.isAutoRepeat) return;
 
+    // Windows/Linux: dispatch File accelerators here so Ctrl+N/O/S work even
+    // when the native menu bar path is flaky. preventDefault avoids double fire.
+    if (!isMac && cmdCtrl) {
+      const fileAction = fileActionFromAccelerator(input);
+      if (fileAction) {
+        event.preventDefault();
+        if (fileAction === "open" || fileAction === "open-shared") {
+          void openWithNativeDialog(fileAction, win);
+        } else {
+          sendFileAction(fileAction, win);
+        }
+      }
+      return;
+    }
+
+    // Bare-letter bridge on all desktops (Follow/Snap/Click/…). preventDefault +
+    // IPC is the authoritative path. Renderer ignores DOM for letter keys and
+    // only listens to CustomEvent when onShortcut IPC is missing (stale preload).
     const bindings =
       bridgedByWebContents.get(win.webContents) ?? DEFAULT_BRIDGED_BINDINGS;
     const action = bridgedDesktopAction(input, bindings);
     if (!action) return;
 
-    // Claim the key — blocks menu from swallowing it. Renderer listens on
-    // cue:shortcut (preload) and cuedesigner-shortcut (JS fallback); DOM
-    // keydown may not fire after preventDefault.
     event.preventDefault();
     win.webContents.send("cue:shortcut", action);
+    // Fallback for stale preloads without onShortcut — modern renderer ignores
+    // this when IPC is wired (listening to both caused Win double-toggles).
     void win.webContents
       .executeJavaScript(
         `window.dispatchEvent(new CustomEvent('cuedesigner-shortcut',{detail:{action:${JSON.stringify(action)}}}))`,
@@ -433,7 +570,7 @@ function webDistIndex(): string {
     return workspaceWeb;
   }
 
-  // Packaged .app: renderer is copied next to main by prepare-renderer.mjs
+  // Packaged app: renderer is copied next to main by prepare-renderer.mjs
   if (fs.existsSync(packagedRenderer)) return packagedRenderer;
   if (fs.existsSync(workspaceWeb)) return workspaceWeb;
   return packagedRenderer;
@@ -465,7 +602,9 @@ function createWindow(): void {
     title: "CueDesigner",
     backgroundColor: "#0e1218",
     show: false,
-    autoHideMenuBar: true,
+    // Windows/Linux: never auto-hide — Parallels users saw zero File menu.
+    // macOS ignores this (system menu bar).
+    autoHideMenuBar: false,
     webPreferences: {
       preload: fs.existsSync(preload) ? preload : undefined,
       contextIsolation: true,
@@ -476,7 +615,19 @@ function createWindow(): void {
     },
   });
 
-  win.once("ready-to-show", () => win.show());
+  // Attach File/Edit/View to THIS window (Win/Linux). setApplicationMenu alone
+  // was insufficient in Parallels smoke tests — bar stayed missing.
+  attachWindowMenu(win);
+
+  win.once("ready-to-show", () => {
+    attachWindowMenu(win);
+    win.show();
+    if (process.platform !== "darwin") {
+      console.log(
+        `[CueDesigner] ready-to-show menuBarVisible=${win.isMenuBarVisible()}`,
+      );
+    }
+  });
   win.webContents.setBackgroundThrottling(false);
   wireShortcutBridge(win);
 
@@ -555,6 +706,10 @@ if (!gotLock) {
       allowPermission(permission),
     );
 
+    console.log(
+      `[CueDesigner] ready v${app.getVersion()} platform=${process.platform} ` +
+        `packaged=${app.isPackaged} (win menu+shortcut fix)`,
+    );
     createWindow();
 
     app.on("activate", () => {
