@@ -264,15 +264,45 @@ export class LtcGenerator implements TimecodeOutControls {
    * AudioContext + setSinkId (Chromium / Electron).
    */
   static async listLtcOutputDevices(): Promise<LtcOutputDeviceInfo[]> {
-    if (!navigator.mediaDevices?.enumerateDevices) return [];
+    const result = await LtcGenerator.listLtcOutputDevicesDetailed();
+    return result.devices;
+  }
+
+  /**
+   * LTC audio-output enum with a reason when blocked (permission / secure context).
+   */
+  static async listLtcOutputDevicesDetailed(): Promise<{
+    devices: LtcOutputDeviceInfo[];
+    issue: string | null;
+  }> {
+    if (typeof window !== "undefined" && !window.isSecureContext) {
+      return {
+        devices: [],
+        issue: "Needs HTTPS or localhost (secure context) for LTC out",
+      };
+    }
+    if (!navigator.mediaDevices?.enumerateDevices) {
+      return {
+        devices: [],
+        issue: "Audio devices unavailable in this browser",
+      };
+    }
     // Labels usually need a prior permission grant.
+    let permissionDenied = false;
     try {
       const warm = await navigator.mediaDevices.getUserMedia({
         audio: true,
         video: false,
       });
       for (const t of warm.getTracks()) t.stop();
-    } catch {
+    } catch (err) {
+      const name =
+        err && typeof err === "object" && "name" in err
+          ? String((err as { name?: unknown }).name)
+          : "";
+      if (name === "NotAllowedError" || name === "PermissionDeniedError") {
+        permissionDenied = true;
+      }
       // May still get truncated ids without labels.
     }
 
@@ -288,7 +318,25 @@ export class LtcGenerator implements TimecodeOutControls {
         channelCount,
       });
     }
-    return out;
+    if (out.length === 0) {
+      return {
+        devices: [],
+        issue: permissionDenied
+          ? "Audio access denied — allow in the browser prompt (or System Settings)"
+          : "No audio outputs found",
+      };
+    }
+    if (
+      permissionDenied &&
+      out.every((d) => !d.label || d.label.startsWith("Audio output ("))
+    ) {
+      return {
+        devices: out,
+        issue:
+          "Audio access denied — labels hidden until permission is granted",
+      };
+    }
+    return { devices: out, issue: null };
   }
 
   /** Prefer virtual/dedicated TC feeds over built-in speakers when picking a default. */
@@ -496,21 +544,33 @@ export class LtcGenerator implements TimecodeOutControls {
       ).webkitAudioContext;
 
     let ctx: AudioContextWithSink;
-    try {
-      // Chromium: construct with sinkId when available.
-      ctx = deviceId
-        ? new (Ctx as unknown as {
-            new (opts?: AudioContextOptions & { sinkId?: string }): AudioContextWithSink;
-          })({ sinkId: deviceId })
-        : new Ctx();
-    } catch {
+    let sinkBound = !deviceId;
+    if (deviceId) {
+      // Prefer constructing with sinkId so LTC never lands on default speakers.
+      try {
+        ctx = new (Ctx as unknown as {
+          new (opts?: AudioContextOptions & { sinkId?: string }): AudioContextWithSink;
+        })({ sinkId: deviceId });
+        sinkBound = true;
+      } catch {
+        ctx = new Ctx();
+      }
+    } else {
       ctx = new Ctx();
     }
     this.ctx = ctx;
 
-    if (deviceId && typeof ctx.setSinkId === "function") {
+    if (deviceId && !sinkBound) {
+      if (typeof ctx.setSinkId !== "function") {
+        await ctx.close().catch(() => undefined);
+        this.ctx = null;
+        throw new Error(
+          "This browser cannot route LTC to a specific output (setSinkId unavailable). Use Chromium or the desktop app — never emit on default speakers.",
+        );
+      }
       try {
         await ctx.setSinkId(deviceId);
+        sinkBound = true;
       } catch (err) {
         await ctx.close().catch(() => undefined);
         this.ctx = null;
@@ -787,16 +847,57 @@ export class MtcGenerator implements TimecodeOutControls {
 
   /** Enumerate Web MIDI output ports for the MTC out picker. */
   static async listMidiOutputs(): Promise<MidiOutputInfo[]> {
-    if (!navigator.requestMIDIAccess) return [];
+    const result = await MtcGenerator.listMidiOutputsDetailed();
+    return result.devices;
+  }
+
+  /**
+   * MIDI output enum with a reason when blocked (permission / insecure context).
+   */
+  static async listMidiOutputsDetailed(): Promise<{
+    devices: MidiOutputInfo[];
+    issue: string | null;
+  }> {
+    if (typeof window !== "undefined" && !window.isSecureContext) {
+      return {
+        devices: [],
+        issue: "Needs HTTPS or localhost (secure context) for Web MIDI",
+      };
+    }
+    if (!navigator.requestMIDIAccess) {
+      return {
+        devices: [],
+        issue:
+          "Web MIDI unavailable in this browser — use Chromium or the desktop app",
+      };
+    }
     try {
       const access = await navigator.requestMIDIAccess({ sysex: false });
-      return [...access.outputs.values()].map((o) => ({
+      const devices = [...access.outputs.values()].map((o) => ({
         id: o.id,
         name: o.name || o.id,
         manufacturer: o.manufacturer || "",
       }));
-    } catch {
-      return [];
+      return {
+        devices,
+        issue: devices.length === 0 ? "No MIDI outputs found" : null,
+      };
+    } catch (err) {
+      const name =
+        err && typeof err === "object" && "name" in err
+          ? String((err as { name?: unknown }).name)
+          : "";
+      if (name === "NotAllowedError" || name === "SecurityError") {
+        return {
+          devices: [],
+          issue:
+            "MIDI access denied — allow MIDI in the browser prompt (or System Settings)",
+        };
+      }
+      return {
+        devices: [],
+        issue: err instanceof Error ? err.message : String(err),
+      };
     }
   }
 

@@ -103,7 +103,23 @@ npm run typecheck
 
 The default Edit / Show Mode shell keeps **Play · clock · scrub · Next countdown · Cue at playhead** on the primary transport row. Secondary controls use progressive disclosure (macOS HIG–aligned) via trailing chips — **Sync**, **Gen**, **Loop**, **Grid**, **OSC** — each opening one exclusive drawer. Armed / locked / generating / listening states stay visible on the chips when drawers are closed. Keyboard shortcuts live in a **?** help popover (also **?** / Shift+/); **Esc** dismisses drawers and help. Intended for desktop / Electron at ~1280px+; not a mobile layout pass.
 
-**File menu (HIG):** New / Open / Open Shared / Save / Share / Export live under **File** — native application menu in Electron (with ⌘/Ctrl accelerators), in-app **File** dropdown on web. Topbar chrome keeps **Edit Mode / Show Mode** and primary **Import audio**.
+**File menu (HIG):** New / Open / Open Shared / **Import tempo MIDI…** / Save / Share / Export live under **File** — native application menu in Electron (with ⌘/Ctrl accelerators), in-app **File** dropdown on web (and as a Win/Linux desktop backup). Topbar chrome keeps **Edit Mode / Show Mode** and primary **Import audio**.
+
+### Desktop ↔ web parity
+
+Same React programmer UI in both shells. Intentional Electron-only I/O:
+
+| Feature | Web (browser) | Electron (desktop) |
+|---------|---------------|--------------------|
+| **File menu** | In-app **File** dropdown + ⌘/Ctrl accelerators | Native app menu; Win/Linux also keep the in-app backup |
+| **Save / Share** | Browser download (`<a download>`) | Native Save dialog (`cueDesktop.saveFile`) |
+| **Open + media** | File picker; IndexedDB / embedded `mediaDataUrl` | Native dialog + same-folder sibling audio when present |
+| **Shortcuts** | Page `keydown` (Loop / Snap / Follow / Click / …) | Bare letters via `before-input` bridge; renderer skips letter keys in DOM to avoid double-toggle |
+| **Live OSC UDP** | Prefs + Record-from-GO + `cuedesigner-osc` CustomEvent test; **no** UDP bind | Node `dgram` listen/send (`setOscListen` / `sendOsc`) |
+| **LTC / MTC** | Same Chromium Web Audio + Web MIDI; user permission + **HTTPS/localhost** | Same code; session auto-allows mic/MIDI; no background throttle |
+| **Show Mode / exports / tempo MIDI / cue #** | Shared | Shared |
+
+Gen device pickers prompt for mic/MIDI only when you open **Gen** (not on every page load). LTC out fails closed if the browser cannot bind `setSinkId` (never emit on default speakers).
 
 ## BPM + magnetic snap + tempo map
 
@@ -213,7 +229,9 @@ Open the **Gen** drawer (chip shows Disarmed / Armed / Generating). **Generate**
 
 ## Live OSC (desk GO / record-from-console)
 
-Open the **OSC** drawer (desktop Electron — Mac first; Windows packaging unchanged). CueDesigner listens for Companion-ready UDP OSC and places cues at the playhead (same path as **N** / Cue). Show Mode still blocks record (edits locked). Plain web shows the path docs but cannot bind UDP.
+Open the **OSC** drawer. CueDesigner places cues at the playhead from Companion-ready OSC (same path as **N** / Cue). Show Mode still blocks record (edits locked).
+
+**Desktop:** UDP Listen/Send bind in the Electron shell (Mac + Windows). **Web:** same prefs model (Port / Host / Record from GO editable); Listen/Send stay off with an in-drawer note — UDP needs the desktop app. Path testing without UDP: `cuedesigner-osc` CustomEvent (below).
 
 | Direction | Address | Role |
 |-----------|---------|------|

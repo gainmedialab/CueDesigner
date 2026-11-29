@@ -35,6 +35,11 @@ const prefs = {
 assert.equal(prefs.listenPort, 9000);
 assert.equal(prefs.sendPort, 9001);
 
+// Same prefs model on web — Port/Host editable even when UDP is Electron-only.
+assert.equal(typeof prefs.listenEnabled, "boolean");
+assert.equal(typeof prefs.sendHost, "string");
+assert.ok(prefs.sendHost.length > 0);
+
 const packet = encodeOscMessage(OSC_PATHS.go);
 const b64 = Buffer.from(packet).toString("base64");
 const restored = Uint8Array.from(Buffer.from(b64, "base64"));
