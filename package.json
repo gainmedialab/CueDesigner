@@ -22,6 +22,7 @@
     "test:osc": "npm run build -w @cuedesigner/core && node packages/core/scripts/test-osc.mjs && node packages/web/scripts/test-osc-prefs.mjs && node packages/core/scripts/test-osc-udp-roundtrip.mjs",
     "test:tempo-track-ramps": "npm run build -w @cuedesigner/core && node packages/core/scripts/test-tempo-track-ramps.mjs",
     "test:tempo-track-ui": "node packages/web/scripts/test-tempo-track-prefs.mjs",
+    "test:ui-declutter": "node packages/web/scripts/test-ui-declutter.mjs",
     "test:desk-exports": "npm run build -w @cuedesigner/core && node packages/core/scripts/test-desk-exports.mjs",
     "test:pyro-safety": "npm run build -w @cuedesigner/core && node packages/core/scripts/test-pyro-safety-copy.mjs && node packages/web/scripts/test-pyro-safety-prefs.mjs",
     "test:ltc-mtc-polish": "npm run build -w @cuedesigner/core && node packages/core/scripts/test-ltc-mtc-polish.mjs && node packages/core/scripts/smoke-timecode-io.mjs",

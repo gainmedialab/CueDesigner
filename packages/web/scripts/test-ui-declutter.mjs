@@ -1,0 +1,69 @@
+/**
+ * Source checks for Phase 2 UI declutter (calm default chrome).
+ *   node packages/web/scripts/test-ui-declutter.mjs
+ */
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const appSrc = fs.readFileSync(
+  path.join(__dirname, "../src/App.tsx"),
+  "utf8",
+);
+const cssSrc = fs.readFileSync(
+  path.join(__dirname, "../src/styles.css"),
+  "utf8",
+);
+const typesSrc = fs.readFileSync(
+  path.join(__dirname, "../../core/src/export/types.ts"),
+  "utf8",
+);
+
+// Footer uses compact tag; full locked copy remains for dept banner / export / title.
+assert.match(typesSrc, /export const PYRO_SAFETY_FOOTER/);
+assert.match(appSrc, /PYRO_SAFETY_FOOTER/);
+assert.match(appSrc, /title=\{PYRO_SAFETY_COPY\}/);
+assert.match(appSrc, /className="safety footer-safety"/);
+assert.match(appSrc, /className="safety dept-pyro-safety"/);
+
+// Idle chip meta gated — no permanent Disarmed / Off / Hidden / UDP: desktop wall.
+assert.match(appSrc, /generateChipMeta/);
+assert.match(appSrc, /loopChipMeta/);
+assert.match(appSrc, /oscChipMeta/);
+assert.match(appSrc, /syncChipMeta/);
+assert.doesNotMatch(
+  appSrc,
+  /shell-toggle-meta">\{\s*generateChipLabel\s*\}/,
+);
+assert.doesNotMatch(appSrc, /tempo-toggle/);
+assert.match(appSrc, /data-testid="tempo-track-toggle"/);
+assert.match(appSrc, /Show Tempo Track/);
+
+// Redundant always-on chrome removed / demoted.
+assert.doesNotMatch(appSrc, /clock-mode-label/);
+assert.doesNotMatch(appSrc, /countdown-abs/);
+assert.doesNotMatch(
+  appSrc,
+  /Check departments under Place on/,
+);
+assert.match(appSrc, /Place on/);
+
+// Progressive disclosure preserved.
+assert.match(appSrc, /shell-toggles/);
+assert.match(appSrc, /toggleShellDrawer/);
+assert.match(appSrc, /shell-drawer-grid/);
+assert.match(appSrc, /shell-drawer-osc/);
+assert.match(cssSrc, /\.shell-toggles/);
+assert.match(cssSrc, /\.footer-safety/);
+
+console.log(
+  JSON.stringify({
+    ok: true,
+    footerShort: true,
+    idleChipMetaGated: true,
+    tempoInGrid: true,
+    redundantChromeTrimmed: true,
+  }),
+);

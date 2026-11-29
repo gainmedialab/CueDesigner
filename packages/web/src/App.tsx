@@ -86,6 +86,7 @@ import {
   generatePhaseLabel,
   isPyroSfxDepartmentName,
   PYRO_SAFETY_COPY,
+  PYRO_SAFETY_FOOTER,
   syncLockChipLabel,
 } from "@cuedesigner/core";
 import {
@@ -2466,6 +2467,23 @@ export function App() {
     generateArmed,
     generateStatus.emitting,
   );
+  /** Idle chips stay label-only; meta appears for non-default / live state. */
+  const syncChipMeta =
+    syncSource === "internal"
+      ? null
+      : `${syncChipLabel}${!syncStatus.fpsMatch ? " · FPS≠" : ""}`;
+  const generateChipMeta =
+    generateArmed || generateStatus.emitting ? generateChipLabel : null;
+  const loopChipMeta = loopArmed
+    ? "On"
+    : loopA != null || loopB != null
+      ? "Set"
+      : null;
+  const gridChipMeta =
+    zoom > 1.001 ? `${tempoChip} · ${zoomLabel}` : tempoChip;
+  const oscChipMeta = oscListening
+    ? `UDP ${oscPrefs.listenPort}`
+    : null;
 
   runFileActionRef.current = (payload: CueDesktopFilePayload) => {
     // Native dialog already chose a file (Electron Open / Open Shared).
@@ -2567,10 +2585,9 @@ export function App() {
         <div className="brand">
           Cue<span>Designer</span>
         </div>
-        <div className="meta">
+        <div className="meta" title={`${tempoChip} BPM · ${sigNum}/${sigDen} · ${project.settings.fps}`}>
           {project.name}
           {project.media ? ` · ${project.media.name}` : " · no media"}
-          {` · ${tempoChip} BPM · ${sigNum}/${sigDen} · ${project.settings.fps}`}
         </div>
         <div className="actions">
           {showInAppFileMenu ? (
@@ -2773,8 +2790,7 @@ export function App() {
         >
           <span className="show-mode-banner-text">{SHOW_MODE_BANNER}</span>
           <span className="show-mode-banner-hint">
-            Transport, Follow, zoom, Sync, Generate, OSC listen, loop, countdown,
-            Click, and Export stay available. Record-from-OSC stays locked.
+            Transport and panels stay available. Record-from-OSC stays locked.
           </span>
           <button
             type="button"
@@ -2831,9 +2847,6 @@ export function App() {
           <span className="clock" title={timeDisplayModeLabel(timeMode)}>
             {clockNow}
           </span>
-          <span className="clock-mode-label">
-            {timeDisplayModeLabel(timeMode)}
-          </span>
         </div>
         <input
           className="scrub"
@@ -2879,13 +2892,9 @@ export function App() {
                 </span>
                 {" "}
                 {nextCue.cueNoDept} {nextCue.label}
-                <span className="countdown-abs">
-                  {" · "}
-                  {formatTime(nextCue.tAbs, timeMode, project.settings)}
-                </span>
               </>
             ) : (
-              <span className="countdown-empty">no cue ahead</span>
+              <span className="countdown-empty">—</span>
             )}
           </span>
           <label className="countdown-scope-field">
@@ -2933,7 +2942,11 @@ export function App() {
             }`}
             aria-expanded={shellDrawer === "sync"}
             aria-controls="shell-drawer-sync"
-            title="Timecode sync source (Internal / LTC / MTC)"
+            title={
+              syncSource === "internal"
+                ? "Timecode sync source (Internal / LTC / MTC)"
+                : `Sync: ${syncChipLabel}${!syncStatus.fpsMatch ? " · FPS≠" : ""}`
+            }
             onClick={() => toggleShellDrawer("sync")}
           >
             <span
@@ -2943,10 +2956,9 @@ export function App() {
               <span className="sync-lock-dot" />
             </span>
             Sync
-            <span className="shell-toggle-meta">
-              {syncChipLabel}
-              {!syncStatus.fpsMatch && syncSource !== "internal" ? " · FPS≠" : ""}
-            </span>
+            {syncChipMeta ? (
+              <span className="shell-toggle-meta">{syncChipMeta}</span>
+            ) : null}
           </button>
           <button
             type="button"
@@ -2955,7 +2967,7 @@ export function App() {
             }`}
             aria-expanded={shellDrawer === "generate"}
             aria-controls="shell-drawer-generate"
-            title="Outgoing LTC / MTC generate (independent of Sync chase)"
+            title={`Outgoing LTC / MTC generate — ${generateChipLabel}`}
             onClick={() => toggleShellDrawer("generate")}
           >
             <span
@@ -2971,7 +2983,9 @@ export function App() {
               <span className="sync-lock-dot" />
             </span>
             Gen
-            <span className="shell-toggle-meta">{generateChipLabel}</span>
+            {generateChipMeta ? (
+              <span className="shell-toggle-meta">{generateChipMeta}</span>
+            ) : null}
           </button>
           <button
             type="button"
@@ -2984,22 +2998,22 @@ export function App() {
             onClick={() => toggleShellDrawer("loop")}
           >
             Loop
-            <span className="shell-toggle-meta">
-              {loopArmed ? "On" : loopA != null || loopB != null ? "Set" : "Off"}
-            </span>
+            {loopChipMeta ? (
+              <span className="shell-toggle-meta">{loopChipMeta}</span>
+            ) : null}
           </button>
           <button
             type="button"
-            className={`shell-toggle${shellDrawer === "grid" ? " open" : ""}`}
+            className={`shell-toggle${shellDrawer === "grid" ? " open" : ""}${
+              tempoTrackVisible ? " active-tempo" : ""
+            }`}
             aria-expanded={shellDrawer === "grid"}
             aria-controls="shell-drawer-grid"
-            title="BPM, grid, Click, zoom, Follow"
+            title="BPM, tempo map, Click, zoom, Follow — Tempo Track lives here"
             onClick={() => toggleShellDrawer("grid")}
           >
             Grid
-            <span className="shell-toggle-meta">
-              {tempoChip} · {zoomLabel}
-            </span>
+            <span className="shell-toggle-meta">{gridChipMeta}</span>
           </button>
           <button
             type="button"
@@ -3011,7 +3025,7 @@ export function App() {
             title={
               oscUdpAvailable
                 ? "Live OSC desk GO / record-from-console (Companion-ready)"
-                : "OSC prefs + path testing — UDP Listen/Send need the desktop app"
+                : "OSC prefs + path testing — UDP Listen/Send need the desktop app (UDP: desktop)"
             }
             onClick={() => toggleShellDrawer("osc")}
           >
@@ -3022,25 +3036,9 @@ export function App() {
               <span className="sync-lock-dot" />
             </span>
             OSC
-            <span className="shell-toggle-meta">
-              {oscListening
-                ? `UDP ${oscPrefs.listenPort}`
-                : oscUdpAvailable
-                  ? "Off"
-                  : "UDP: desktop"}
-            </span>
-          </button>
-          <button
-            type="button"
-            className={`shell-toggle tempo-toggle${tempoTrackVisible ? " open" : ""}`}
-            aria-pressed={tempoTrackVisible}
-            title="Show or hide the advanced Tempo Track lane"
-            onClick={toggleTempoTrackVisible}
-          >
-            Tempo
-            <span className="shell-toggle-meta">
-              {tempoTrackVisible ? "Shown" : "Hidden"}
-            </span>
+            {oscChipMeta ? (
+              <span className="shell-toggle-meta">{oscChipMeta}</span>
+            ) : null}
           </button>
           <div className="help-wrap" ref={helpPopoverRef}>
             <button
@@ -3822,14 +3820,15 @@ export function App() {
           <button
             type="button"
             className={`tempo-map-visibility${tempoTrackVisible ? " on" : ""}`}
+            data-testid="tempo-track-toggle"
             title={
               tempoTrackVisible
                 ? "Hide the Tempo Track lane under the ruler"
-                : "Show the Tempo Track lane under the ruler"
+                : "Show the advanced Tempo Track lane under the ruler (primary editor for dense maps)"
             }
             onClick={toggleTempoTrackVisible}
           >
-            {tempoTrackVisible ? "Hide track" : "Show track"}
+            {tempoTrackVisible ? "Hide Tempo Track" : "Show Tempo Track"}
           </button>
           {tempoEvents.length > TEMPO_MAP_DENSE_THRESHOLD ? (
             <button
@@ -4442,7 +4441,10 @@ export function App() {
               {PYRO_SAFETY_COPY}
             </p>
           ) : null}
-          <p className="dept-place-legend" title="Checked departments receive Cue at playhead / N">
+          <p
+            className="dept-place-legend"
+            title={`Checked departments receive Cue at playhead / ${shortcutLabel("placeCue")}. Double-click a track to place on that track only. Hold Alt for free placement. Select a cue → Copy to… for other departments.`}
+          >
             Place on
           </p>
           <ul className="dept-list">
@@ -4610,13 +4612,6 @@ export function App() {
               </>
             )}
           </div>
-          <p className="hint">
-            Check departments under Place on, then{" "}
-            <kbd>{shortcutLabel("placeCue")}</kbd> / Cue at
-            playhead creates one cue per checked dept. Double-click a track to
-            place on that track only. Hold Alt for free (unsnapped) placement.
-            Select a cue → Copy to… for other departments.
-          </p>
         </aside>
 
         <main className="timeline-wrap">
@@ -5095,9 +5090,13 @@ export function App() {
       </div>
 
       <footer className="footer">
-        <span>{status}</span>
-        {" · "}
-        <span className="safety">{PYRO_SAFETY_COPY}</span>
+        <span className="footer-status">{status}</span>
+        <span className="footer-sep" aria-hidden>
+          ·
+        </span>
+        <span className="safety footer-safety" title={PYRO_SAFETY_COPY}>
+          {PYRO_SAFETY_FOOTER}
+        </span>
       </footer>
 
       <ExportDialog

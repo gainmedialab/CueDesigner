@@ -136,6 +136,13 @@ export interface ExportFile {
 export const PYRO_SAFETY_COPY =
   "Planning and export only. This software does not arm, enable, or fire pyrotechnic or SFX hardware.";
 
+/**
+ * Compact footer tag (full copy stays on Pyro/SFX dept banner + export ack).
+ * Keep the same meaning; shorter so the status line is not a permanent wall.
+ */
+export const PYRO_SAFETY_FOOTER =
+  "Planning only — does not arm or fire hardware.";
+
 /** First pyro/SFX export acknowledgement checkbox label (stored per user). */
 export const PYRO_ACK_LABEL =
   "I understand this is planning and export data for the firing system — CueDesigner does not arm, enable, or fire hardware.";

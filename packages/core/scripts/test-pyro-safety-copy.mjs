@@ -15,6 +15,7 @@ const {
   PYRO_ACK_LABEL,
   PYRO_PLANNING_FIELDS_NOTE,
   PYRO_SAFETY_COPY,
+  PYRO_SAFETY_FOOTER,
   isPyroSfxDepartmentName,
 } = await import(pathToFileURL(coreDist).href);
 
@@ -22,6 +23,12 @@ assert.equal(
   PYRO_SAFETY_COPY,
   "Planning and export only. This software does not arm, enable, or fire pyrotechnic or SFX hardware.",
 );
+assert.equal(
+  PYRO_SAFETY_FOOTER,
+  "Planning only — does not arm or fire hardware.",
+);
+assert.match(PYRO_SAFETY_FOOTER, /Planning only/i);
+assert.match(PYRO_SAFETY_FOOTER, /does not arm or fire/i);
 assert.match(PYRO_ACK_LABEL, /does not arm, enable, or fire hardware/i);
 assert.match(PYRO_PLANNING_FIELDS_NOTE, /planning data for the firing system/i);
 
