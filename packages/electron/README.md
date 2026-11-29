@@ -7,7 +7,7 @@ Electron shell for CueDesigner (macOS + Windows). Loads the same offline web UI 
 - Node.js 20+
 - npm 10+
 - **Packaged `.app` / DMG / zip:** a macOS machine (Apple Silicon or Intel). Linux CI can typecheck, build main-process JS, and smoke-pack with `npm run package:dir -w @cuedesigner/electron`, but DMG/zip need macOS (`npm run package:mac` refuses other platforms).
-- **Packaged Windows NSIS / portable:** a Windows machine preferred. Linux/macOS can cross-compile (`npm run package:win`); NSIS needs Wine on non-Windows hosts. Layout smoke without an installer: `npm run package:win:dir`.
+- **Packaged Windows:** prefer a Windows host for **NSIS + portable**. From macOS/Linux, `npm run package:win` cross-builds the **portable** `.exe` only (no Wine). Full `-setup.exe` needs Windows (e.g. Parallels). Layout smoke: `npm run package:win:dir`.
 
 ## Dev (Vite + Electron)
 
@@ -76,10 +76,8 @@ Then remove or override `mac.identity: null` and re-run `npm run package:mac`. e
 
 ## Package Windows (NSIS + portable)
 
-Produces an **NSIS setup** installer and a **portable** `.exe` under `packages/electron/release/` (x64):
-
 ```bash
-# from repo root
+# from repo root — builds core → web → electron, then electron-builder --win
 npm run package:win
 ```
 
@@ -89,23 +87,36 @@ Or after a full root `npm run build`:
 npm run package:win -w @cuedesigner/electron
 ```
 
-Artifacts (unsigned by default):
+Artifacts land in `packages/electron/release/` (unsigned by default). **What you get depends on the host OS:**
 
-| File | Use |
-|------|-----|
-| `CueDesigner-<ver>-win-x64-setup.exe` | NSIS installer (choose install dir, Start Menu + desktop shortcuts) |
-| `CueDesigner-<ver>-win-x64-portable.exe` | Portable single-file launch (no install) |
+| Host | Artifacts |
+|------|-----------|
+| **Windows** (native / Parallels) | `CueDesigner-<ver>-win-x64-setup.exe` (NSIS) **and** `CueDesigner-<ver>-win-x64-portable.exe` |
+| **macOS / Linux** | `CueDesigner-<ver>-win-x64-portable.exe` only — **no Wine, no `-setup.exe`** |
 
-### Cross-compile from Linux / macOS
+`package:mac` only produces DMG/zip. If `release/` only shows `CueDesigner-*-mac-*`, run `package:win` (Mac DMGs are unrelated leftovers).
 
-`package:win` is allowed off Windows. On non-Windows hosts the script builds the **portable** `.exe` only (NSIS finalization needs a real Windows host / reliable Wine32). For CI layout smoke without an installer:
+### Cross-compile from macOS (→ Parallels)
+
+No Wine required. From the Mac checkout:
 
 ```bash
-# Unpackaged Windows tree (release/win-unpacked) — good CI smoke
-npm run package:win:dir
+git fetch origin && git checkout cursor/windows-electron-packaging-467a && git pull
+npm install
+rm -rf packages/electron/renderer
+npm run package:win
+ls packages/electron/release/CueDesigner-*-win-*-portable.exe
 ```
 
-Set `CUEDESIGNER_REQUIRE_WIN_HOST=1` to force a native Windows packaging host (release checklist — required for the NSIS `-setup.exe`).
+Copy that portable `.exe` into the Parallels VM and double-click. For the NSIS installer as well, run the same `npm run package:win` **inside Windows** (shared folder or clone).
+
+CI / layout smoke without an installer:
+
+```bash
+npm run package:win:dir   # → release/win-unpacked/
+```
+
+Set `CUEDESIGNER_REQUIRE_WIN_HOST=1` to refuse packaging off Windows (release checklist when you need `-setup.exe`).
 
 ### Code signing (Authenticode)
 
@@ -116,7 +127,7 @@ Local/show-test builds are unsigned. Windows SmartScreen may warn until signed. 
 | `CSC_LINK` | Path or URL to `.pfx` / `.p12` |
 | `CSC_KEY_PASSWORD` | Certificate password |
 
-Then re-run `npm run package:win` on a Windows (or Wine-capable) host.
+Then re-run `npm run package:win` on a **Windows** host.
 
 ## Application menu
 
@@ -146,7 +157,7 @@ Same Chromium Web Audio + Web MIDI stack on both desktops. Documented difference
 
 | Area | macOS | Windows |
 |------|-------|---------|
-| Packaging | DMG + zip (Darwin host) | NSIS setup + portable `.exe` (Win host or cross-compile) |
+| Packaging | DMG + zip (Darwin host) | Portable `.exe` via Mac/Linux cross-compile; NSIS `-setup.exe` on Windows only |
 | Mic / MIDI OS prompts | Entitlements + TCC | Chromium permission prompts (no separate plist) |
 | About panel | Native About | Use File → Quit / app version in title; no `setAboutPanelOptions` |
 | Free-place modifier | **Option** (Alt) | **Alt** |

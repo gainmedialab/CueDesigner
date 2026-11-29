@@ -64,23 +64,21 @@ Artifacts land in `packages/electron/release/` (`.app` inside the DMG, plus a `.
 
 ### Package Windows (NSIS + portable)
 
-Builds core + web, copies the renderer, then runs electron-builder for **x64 NSIS setup** and a **portable** `.exe`:
-
 ```bash
 npm run package:win
 ```
 
-Artifacts in `packages/electron/release/`:
+Builds core + web, copies the renderer, then electron-builder `--win`. Artifacts in `packages/electron/release/`:
 
-| Artifact | Notes |
-|----------|--------|
-| `CueDesigner-<ver>-win-x64-setup.exe` | NSIS installer (choose folder; Start Menu + desktop shortcuts) |
-| `CueDesigner-<ver>-win-x64-portable.exe` | Single-file portable launch |
+| Host | What appears |
+|------|----------------|
+| **macOS / Linux** | `CueDesigner-<ver>-win-x64-portable.exe` only (no Wine; no `-setup.exe`) |
+| **Windows** (incl. Parallels) | portable **and** `CueDesigner-<ver>-win-x64-setup.exe` (NSIS) |
 
-Prefer a **Windows** packaging host for **NSIS + portable**. Linux/macOS `package:win` cross-builds the **portable** `.exe` only. CI / layout smoke without installers:
+`package:mac` only writes `*-mac-*.dmg` / `.zip`. Mac→Parallels: run `package:win` on the Mac, copy the portable `.exe` into the VM; run `package:win` again inside Windows if you need the NSIS installer.
 
 ```bash
-npm run package:win:dir
+npm run package:win:dir   # CI / layout smoke → release/win-unpacked/
 ```
 
 Local builds are unsigned (SmartScreen may warn). Signing / Mac–Win TC gaps: [`packages/electron/README.md`](packages/electron/README.md).
