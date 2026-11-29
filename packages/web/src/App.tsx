@@ -64,6 +64,8 @@ import {
   updateSettings,
   upsertTempoEvent,
   removeTempoEventAt,
+  setTempoEventCurve,
+  normalizeTempoCurve,
   type AppEditMode,
   type CountdownDeptScope,
   type Cue,
@@ -114,6 +116,7 @@ import {
   putProjectMedia,
 } from "./mediaStore";
 import { ExportDialog } from "./ExportDialog";
+import { TempoTrack } from "./TempoTrack";
 import {
   TC_SEEK_DRIFT_SEC,
   TimecodeSync,
@@ -3340,11 +3343,14 @@ export function App() {
           aria-label="Tempo map"
           data-testid="tempo-map"
         >
-          <span title="Piecewise tempo changes (BPM holds until the next event)">
+          <span title="Tempo points + Jump/Ramp segments (see Tempo track under the ruler)">
             Tempo map
           </span>
           <ul className="tempo-map-list">
-            {tempoEvents.map((ev, idx) => (
+            {tempoEvents.map((ev, idx) => {
+              const curve = normalizeTempoCurve(ev.curve);
+              const isLast = idx === tempoEvents.length - 1;
+              return (
               <li key={`${ev.tAbs}-${idx}`} className="tempo-map-row">
                 <input
                   type="number"
@@ -3367,7 +3373,13 @@ export function App() {
                       const map = tempoMapFromSettings(p.settings).map(
                         (x, i) =>
                           i === idx
-                            ? { tAbs: Math.max(0, tAbs), bpm: x.bpm }
+                            ? {
+                                tAbs: Math.max(0, tAbs),
+                                bpm: x.bpm,
+                                ...(normalizeTempoCurve(x.curve) === "ramp"
+                                  ? { curve: "ramp" as const }
+                                  : {}),
+                              }
                             : { ...x },
                       );
                       return updateSettings(p, { tempoMap: map });
@@ -3414,7 +3426,13 @@ export function App() {
                       const map = tempoMapFromSettings(p.settings).map(
                         (x, i) =>
                           i === idx
-                            ? { tAbs: x.tAbs, bpm: clampBpm(raw) }
+                            ? {
+                                tAbs: x.tAbs,
+                                bpm: clampBpm(raw),
+                                ...(normalizeTempoCurve(x.curve) === "ramp"
+                                  ? { curve: "ramp" as const }
+                                  : {}),
+                              }
                             : { ...x },
                       );
                       return updateSettings(p, { tempoMap: map });
@@ -3427,6 +3445,38 @@ export function App() {
                   }}
                 />
                 <span className="unit">BPM</span>
+                <button
+                  type="button"
+                  className={`tempo-map-curve${curve === "ramp" ? " ramp" : ""}`}
+                  disabled={editsLocked || isLast}
+                  title={
+                    editsLocked
+                      ? SHOW_MODE_BANNER
+                      : isLast
+                        ? "Last point has no outgoing segment"
+                        : curve === "ramp"
+                          ? "Ramp to next — click for Jump"
+                          : "Jump to next — click for Ramp"
+                  }
+                  aria-label={`Tempo change ${idx + 1} curve ${isLast ? "n/a" : curve}`}
+                  onClick={() => {
+                    if (editsLocked || isLast) return;
+                    if (!allowShowEdit("projectSettings", "tempo map")) return;
+                    setProject((p) => {
+                      const next = setTempoEventCurve(
+                        p.settings,
+                        idx,
+                        curve === "ramp" ? "jump" : "ramp",
+                      );
+                      return updateSettings(p, {
+                        tempoMap: next.tempoMap,
+                        bpm: next.bpm,
+                      });
+                    });
+                  }}
+                >
+                  {isLast ? "—" : curve === "ramp" ? "R" : "J"}
+                </button>
                 <button
                   type="button"
                   className="tempo-map-remove"
@@ -3453,7 +3503,8 @@ export function App() {
                   ×
                 </button>
               </li>
-            ))}
+              );
+            })}
           </ul>
           <button
             type="button"
@@ -3961,6 +4012,24 @@ export function App() {
                   })}
                 </div>
               </div>
+              <TempoTrack
+                settings={project.settings}
+                durationSec={duration}
+                editsLocked={editsLocked}
+                showModeBanner={SHOW_MODE_BANNER}
+                allowEdit={() =>
+                  allowShowEdit("projectSettings", "tempo track")
+                }
+                snapTime={(t) =>
+                  applySnap(t, project.settings, false)
+                }
+                onChangeMap={(tempoMap, bpm) => {
+                  setTempoMapBpmDraft(null);
+                  setProject((p) =>
+                    updateSettings(p, { tempoMap, bpm }),
+                  );
+                }}
+              />
               <div className="tracks">
                 {project.departments.map((d, idx) => (
                   <div className="track" key={d.id}>

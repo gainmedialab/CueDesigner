@@ -1,3 +1,9 @@
+import {
+  absoluteToBeats as coreAbsoluteToBeats,
+  beatsToAbsolute as coreBeatsToAbsolute,
+  type TempoCurve,
+} from "@cuedesigner/core";
+
 /** Decode an audio File to an HTMLAudioElement-ready object URL + duration. */
 export async function loadAudioFile(file: File): Promise<{
   objectUrl: string;
@@ -207,6 +213,8 @@ export function drawPeaks(
 export interface MetronomeTempoEvent {
   tAbs: number;
   bpm: number;
+  /** Outgoing segment: jump (hold) or ramp (linear BPM to next). */
+  curve?: TempoCurve;
 }
 
 export interface MetronomeGrid {
@@ -361,11 +369,15 @@ export class Metronome {
       Number.isFinite(grid.bpm) && grid.bpm > 0 ? Math.round(grid.bpm) : 120;
     const tempoMap =
       Array.isArray(grid.tempoMap) && grid.tempoMap.length > 0
-        ? grid.tempoMap.map((e) => ({
-            tAbs: Math.max(0, Number(e.tAbs) || 0),
-            bpm:
-              Number.isFinite(e.bpm) && e.bpm > 0 ? Math.round(e.bpm) : bpm,
-          }))
+        ? grid.tempoMap.map((e) => {
+            const ev: MetronomeTempoEvent = {
+              tAbs: Math.max(0, Number(e.tAbs) || 0),
+              bpm:
+                Number.isFinite(e.bpm) && e.bpm > 0 ? Math.round(e.bpm) : bpm,
+            };
+            if (e.curve === "ramp") ev.curve = "ramp";
+            return ev;
+          })
         : [{ tAbs: grid.downbeatOffsetSec || 0, bpm }];
     this.grid = {
       ...grid,
@@ -482,91 +494,32 @@ export class Metronome {
     return buf;
   }
 
-  private beatDurationForBpm(bpmRaw: number): number {
-    const bpm = Math.round(bpmRaw > 0 ? bpmRaw : 120);
-    const den = this.grid.timeSignature[1] > 0 ? this.grid.timeSignature[1] : 4;
-    return (60 / bpm) * (4 / den);
-  }
-
   private beatsPerBar(): number {
     const n = this.grid.timeSignature[0];
     return n > 0 ? n : 4;
   }
 
-  /** Sorted tempo map (always ≥1). */
-  private mapEvents(): MetronomeTempoEvent[] {
-    const map = this.grid.tempoMap;
-    if (Array.isArray(map) && map.length > 0) return map;
-    return [
-      {
-        tAbs: this.grid.downbeatOffsetSec || 0,
-        bpm: this.grid.bpm > 0 ? this.grid.bpm : 120,
-      },
-    ];
+  /** Settings shape for shared core tempo-map math (jump + ramp). */
+  private tempoSettings() {
+    return {
+      bpm: this.grid.bpm > 0 ? this.grid.bpm : 120,
+      timeSignature: this.grid.timeSignature,
+      downbeatOffsetSec: this.grid.downbeatOffsetSec || 0,
+      tempoMap:
+        Array.isArray(this.grid.tempoMap) && this.grid.tempoMap.length > 0
+          ? this.grid.tempoMap
+          : undefined,
+    };
   }
 
-  /** Cumulative notated beats from downbeat → tAbs (tempo-map aware). */
+  /** Cumulative notated beats from downbeat → tAbs (ramp-aware via core). */
   private absoluteToBeats(tAbs: number): number {
-    const origin = this.grid.downbeatOffsetSec || 0;
-    if (!(tAbs > origin)) return 0;
-    const map = this.mapEvents();
-    let i = 0;
-    for (let k = 0; k < map.length; k++) {
-      if (map[k]!.tAbs <= origin + 1e-9) i = k;
-      else break;
-    }
-    let beats = 0;
-    let tCursor = origin;
-    while (tCursor < tAbs - 1e-12) {
-      const step = this.beatDurationForBpm(map[i]!.bpm);
-      if (!(step > 0)) break;
-      const nextT =
-        i + 1 < map.length ? map[i + 1]!.tAbs : Number.POSITIVE_INFINITY;
-      const segmentEnd = Math.min(tAbs, nextT);
-      if (segmentEnd > tCursor) beats += (segmentEnd - tCursor) / step;
-      tCursor = segmentEnd;
-      if (i + 1 < map.length && tCursor >= map[i + 1]!.tAbs - 1e-12) i += 1;
-      else break;
-    }
-    return beats;
+    return coreAbsoluteToBeats(tAbs, this.tempoSettings());
   }
 
   /** Inverse: notated beats from downbeat → absolute seconds. */
   private beatsToAbsolute(beats: number): number {
-    const origin = this.grid.downbeatOffsetSec || 0;
-    if (!(beats > 0) || !Number.isFinite(beats)) return Math.max(0, origin);
-    const map = this.mapEvents();
-    let i = 0;
-    for (let k = 0; k < map.length; k++) {
-      if (map[k]!.tAbs <= origin + 1e-9) i = k;
-      else break;
-    }
-    let remaining = beats;
-    let tCursor = origin;
-    for (let guard = 0; guard < map.length + 4 && remaining > 1e-12; guard++) {
-      const step = this.beatDurationForBpm(map[i]!.bpm);
-      if (!(step > 0)) return Math.max(0, tCursor);
-      const nextT =
-        i + 1 < map.length ? map[i + 1]!.tAbs : Number.POSITIVE_INFINITY;
-      const maxBeatsInSeg =
-        Number.isFinite(nextT) && nextT > tCursor
-          ? (nextT - tCursor) / step
-          : Number.POSITIVE_INFINITY;
-      if (remaining <= maxBeatsInSeg + 1e-12) {
-        return Math.max(0, tCursor + remaining * step);
-      }
-      remaining -= maxBeatsInSeg;
-      tCursor = nextT;
-      i += 1;
-      if (i >= map.length) {
-        i = map.length - 1;
-        return Math.max(
-          0,
-          tCursor + remaining * this.beatDurationForBpm(map[i]!.bpm),
-        );
-      }
-    }
-    return Math.max(0, tCursor);
+    return coreBeatsToAbsolute(beats, this.tempoSettings());
   }
 
   /** First beat index still eligible to schedule at media time tAbs. */
