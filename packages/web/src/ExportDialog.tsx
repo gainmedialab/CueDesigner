@@ -167,6 +167,11 @@ export function ExportDialog({
                   />
                   <span>
                     <strong>{fmt.label}</strong>
+                    <span className="export-cert" data-cert={fmt.certification}>
+                      {fmt.certification === "certified"
+                        ? "Certified format"
+                        : "Best-effort"}
+                    </span>
                     <span className="export-desc">{fmt.description}</span>
                   </span>
                 </label>
@@ -203,7 +208,8 @@ export function ExportDialog({
               onChange={(e) => setPerDepartment(e.target.checked)}
             />
             <span>
-              One file per department (MagicQ / grandMA2 CSV when selected)
+              One file per department (MagicQ / Hog / Avolites / grandMA2 when
+              selected)
             </span>
           </label>
         </section>
