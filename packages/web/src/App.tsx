@@ -118,6 +118,10 @@ import {
 import { ExportDialog } from "./ExportDialog";
 import { TempoTrack } from "./TempoTrack";
 import {
+  loadTempoTrackVisible,
+  saveTempoTrackVisible,
+} from "./tempoTrackPrefs";
+import {
   TC_SEEK_DRIFT_SEC,
   TimecodeSync,
   type LtcAudioDeviceInfo,
@@ -250,6 +254,10 @@ export function App() {
   const [shellDrawer, setShellDrawer] = useState<
     null | "sync" | "generate" | "loop" | "grid"
   >(null);
+  /** Advanced visual tempo lane — hidden by default; persisted per device. */
+  const [tempoTrackVisible, setTempoTrackVisible] = useState<boolean>(() =>
+    loadTempoTrackVisible(),
+  );
   /** Keyboard shortcut / help popover (?). */
   const [helpOpen, setHelpOpen] = useState(false);
   /** Customize shortcuts panel (progressive disclosure from Help). */
@@ -2108,6 +2116,20 @@ export function App() {
     [],
   );
 
+  const toggleTempoTrackVisible = useCallback(() => {
+    setTempoTrackVisible((prev) => {
+      const next = !prev;
+      saveTempoTrackVisible(next);
+      setStatus(
+        next
+          ? "Tempo Track shown — advanced tempo lane under the ruler."
+          : "Tempo Track hidden — Tempo map stays in Grid.",
+      );
+      return next;
+    });
+    setHelpOpen(false);
+  }, []);
+
   const syncChipLabel =
     syncSource === "internal"
       ? "Internal"
@@ -2624,6 +2646,18 @@ export function App() {
             Grid
             <span className="shell-toggle-meta">
               {tempoChip} · {zoomLabel}
+            </span>
+          </button>
+          <button
+            type="button"
+            className={`shell-toggle tempo-toggle${tempoTrackVisible ? " open" : ""}`}
+            aria-pressed={tempoTrackVisible}
+            title="Show or hide the advanced Tempo Track lane"
+            onClick={toggleTempoTrackVisible}
+          >
+            Tempo
+            <span className="shell-toggle-meta">
+              {tempoTrackVisible ? "Shown" : "Hidden"}
             </span>
           </button>
           <div className="help-wrap" ref={helpPopoverRef}>
@@ -3343,9 +3377,21 @@ export function App() {
           aria-label="Tempo map"
           data-testid="tempo-map"
         >
-          <span title="Tempo points + Jump/Ramp segments (see Tempo track under the ruler)">
+          <span title="Tempo points + Jump/Ramp segments. The visual Tempo Track lane is available from the Tempo chip above.">
             Tempo map
           </span>
+          <button
+            type="button"
+            className={`tempo-map-visibility${tempoTrackVisible ? " on" : ""}`}
+            title={
+              tempoTrackVisible
+                ? "Hide the Tempo Track lane under the ruler"
+                : "Show the Tempo Track lane under the ruler"
+            }
+            onClick={toggleTempoTrackVisible}
+          >
+            {tempoTrackVisible ? "Hide track" : "Show track"}
+          </button>
           <ul className="tempo-map-list">
             {tempoEvents.map((ev, idx) => {
               const curve = normalizeTempoCurve(ev.curve);
@@ -4012,24 +4058,26 @@ export function App() {
                   })}
                 </div>
               </div>
-              <TempoTrack
-                settings={project.settings}
-                durationSec={duration}
-                editsLocked={editsLocked}
-                showModeBanner={SHOW_MODE_BANNER}
-                allowEdit={() =>
-                  allowShowEdit("projectSettings", "tempo track")
-                }
-                snapTime={(t) =>
-                  applySnap(t, project.settings, false)
-                }
-                onChangeMap={(tempoMap, bpm) => {
-                  setTempoMapBpmDraft(null);
-                  setProject((p) =>
-                    updateSettings(p, { tempoMap, bpm }),
-                  );
-                }}
-              />
+              {tempoTrackVisible ? (
+                <TempoTrack
+                  settings={project.settings}
+                  durationSec={duration}
+                  editsLocked={editsLocked}
+                  showModeBanner={SHOW_MODE_BANNER}
+                  allowEdit={() =>
+                    allowShowEdit("projectSettings", "tempo track")
+                  }
+                  snapTime={(t) =>
+                    applySnap(t, project.settings, false)
+                  }
+                  onChangeMap={(tempoMap, bpm) => {
+                    setTempoMapBpmDraft(null);
+                    setProject((p) =>
+                      updateSettings(p, { tempoMap, bpm }),
+                    );
+                  }}
+                />
+              ) : null}
               <div className="tracks">
                 {project.departments.map((d, idx) => (
                   <div className="track" key={d.id}>
