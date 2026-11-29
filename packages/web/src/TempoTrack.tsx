@@ -13,9 +13,11 @@ import {
 } from "@cuedesigner/core";
 import {
   useCallback,
+  useEffect,
   useMemo,
   useRef,
   useState,
+  type KeyboardEvent as ReactKeyboardEvent,
   type PointerEvent as ReactPointerEvent,
 } from "react";
 
@@ -57,6 +59,47 @@ function yPctToBpm(yPct: number, lo: number, hi: number): number {
   return lo + Math.max(0, Math.min(1, t)) * (hi - lo);
 }
 
+function isDeleteKey(key: string, code: string): boolean {
+  return key === "Backspace" || key === "Delete" || code === "Backspace" || code === "Delete";
+}
+
+/** Match App.tsx: block only real text entry, not focused buttons. */
+function isTextEntryTarget(el: EventTarget | null): boolean {
+  const fromEvent = el instanceof Element ? el : null;
+  const active =
+    document.activeElement instanceof Element ? document.activeElement : null;
+  for (const start of [fromEvent, active]) {
+    if (!start) continue;
+    const target = start.closest(
+      "input, textarea, select, [contenteditable=true]",
+    );
+    if (!target) continue;
+    if (target instanceof HTMLTextAreaElement) {
+      if (!target.disabled && !target.readOnly) return true;
+      continue;
+    }
+    if (target instanceof HTMLSelectElement) {
+      if (!target.disabled) return true;
+      continue;
+    }
+    if (target instanceof HTMLInputElement) {
+      const type = (target.type || "text").toLowerCase();
+      const textLike =
+        type === "text" ||
+        type === "search" ||
+        type === "email" ||
+        type === "url" ||
+        type === "tel" ||
+        type === "password" ||
+        type === "number";
+      if (textLike && !target.disabled && !target.readOnly) return true;
+      continue;
+    }
+    return true;
+  }
+  return false;
+}
+
 export interface TempoTrackProps {
   settings: ProjectSettings;
   durationSec: number;
@@ -86,7 +129,9 @@ export function TempoTrack({
     [settings],
   );
   const { lo, hi } = useMemo(() => bpmRange(events), [events]);
+  const rootRef = useRef<HTMLDivElement>(null);
   const laneRef = useRef<HTMLDivElement>(null);
+  const pointRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const [dragIdx, setDragIdx] = useState<number | null>(null);
   const [selectedIdx, setSelectedIdx] = useState<number | null>(null);
 
@@ -184,6 +229,7 @@ export function TempoTrack({
     e.stopPropagation();
     setSelectedIdx(idx);
     setDragIdx(idx);
+    e.currentTarget.focus();
     (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
   };
 
@@ -242,10 +288,10 @@ export function TempoTrack({
   };
 
   const onPointKeyDown = (
-    e: React.KeyboardEvent<HTMLButtonElement>,
+    e: ReactKeyboardEvent<HTMLButtonElement>,
     idx: number,
   ) => {
-    if (e.key !== "Backspace" && e.key !== "Delete") return;
+    if (!isDeleteKey(e.key, e.code)) return;
     if (editsLocked || events.length <= 1) return;
     e.preventDefault();
     e.stopPropagation();
@@ -256,10 +302,50 @@ export function TempoTrack({
     setSelectedIdx(null);
   };
 
+  useEffect(() => {
+    if (selectedIdx == null) return;
+    const point = pointRefs.current[selectedIdx];
+    point?.focus();
+  }, [selectedIdx, events.length]);
+
+  useEffect(() => {
+    const root = rootRef.current;
+    if (!root || selectedIdx == null) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (!isDeleteKey(e.key, e.code)) return;
+      if (editsLocked || events.length <= 1) return;
+      if (isTextEntryTarget(e.target)) return;
+      const active = document.activeElement;
+      if (
+        active instanceof Node &&
+        active !== document.body &&
+        !root.contains(active)
+      ) {
+        return;
+      }
+      e.preventDefault();
+      e.stopPropagation();
+      if (!allowEdit()) return;
+      const next = removeTempoEventAt(settings, selectedIdx);
+      onChangeMap(next.tempoMap, next.bpm);
+      setSelectedIdx(null);
+    };
+    document.addEventListener("keydown", onKeyDown, true);
+    return () => document.removeEventListener("keydown", onKeyDown, true);
+  }, [
+    allowEdit,
+    editsLocked,
+    events.length,
+    onChangeMap,
+    selectedIdx,
+    settings,
+  ]);
+
   const midBpmLabel = Math.round((lo + hi) / 2);
 
   return (
     <div
+      ref={rootRef}
       className={`tempo-track${editsLocked ? " locked" : ""}`}
       data-testid="tempo-track"
       aria-label="Tempo track"
@@ -345,6 +431,9 @@ export function TempoTrack({
                   : `${ev.bpm} BPM @ ${ev.tAbs.toFixed(3)}s${isLast ? "" : ` · ${curve}`}`
               }
               aria-label={`Tempo point ${idx + 1}: ${ev.bpm} BPM`}
+              ref={(el) => {
+                pointRefs.current[idx] = el;
+              }}
               onPointerDown={(e) => onPointPointerDown(e, idx)}
               onPointerMove={onPointPointerMove}
               onPointerUp={onPointPointerUp}
