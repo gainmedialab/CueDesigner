@@ -131,9 +131,13 @@ Then re-run `npm run package:win` on a **Windows** host.
 
 ## Application menu
 
-The native **File** menu owns New / Open… / Open Shared… / Save / Share… / Export… (⌘ on macOS, Ctrl on Windows). Delivery is `cue:file` IPC (preload `onFileAction`) plus a `cuedesigner-file` CustomEvent fallback for string actions — same dual-path idea as the bare-key shortcut bridge. **Open** / **Open Shared** use `dialog.showOpenDialog` and send file bytes; **Save** / **Share** use `dialog.showSaveDialog` via `cue:save-file` so Chromium cannot block a gesture-less `<a download>`.
+The native **File** menu owns New / Open… / Open Shared… / Save / Share… / Export… (⌘ on macOS, Ctrl on Windows). On **Windows/Linux** the menu bar stays visible in the window (`autoHideMenuBar: false`). On **macOS** it lives in the system menu bar.
 
-The web UI hides its in-app File dropdown when `cueDesktop` is present and keeps **Edit Mode / Show Mode** + **Import audio** in the window chrome. Bare letter shortcuts (defaults **C** / **N**, remappable) still bridge to Click / cue-at-playhead so the Edit menu’s ⌘/Ctrl+C Copy is never stolen.
+Delivery is `cue:file` IPC (preload `onFileAction`) plus a `cuedesigner-file` CustomEvent fallback for string actions. **Open** / **Open Shared** use `dialog.showOpenDialog` and send file bytes; **Save** / **Share** use `dialog.showSaveDialog` via `cue:save-file` so Chromium cannot block a gesture-less `<a download>`.
+
+On Windows, Ctrl+N/O/S/E (and Shift variants) are also handled in `before-input-event` so accelerators stay reliable under Parallels. The macOS bare-letter IPC bridge (Follow/Loop/Click/…) is **darwin-only** — on Windows those keys use normal DOM keydown (bridging both paths double-toggled Follow/Loop).
+
+The web UI hides its in-app File dropdown when `cueDesktop` is present and keeps **Edit Mode / Show Mode** + **Import audio** in the window chrome.
 
 After pulling File-menu or packaging fixes, wipe a stale copied renderer before rebuild:
 
@@ -164,7 +168,7 @@ Same Chromium Web Audio + Web MIDI stack on both desktops. Documented difference
 | LTC `setSinkId` / device enum | Works with aggregate / BlackHole / Dante | Works with WASAPI devices; prefer a dedicated TC interface, never FOH |
 | MTC Web MIDI | IAC / USB | USB MIDI / loopMIDI / similar virtual ports |
 | Code signing | Developer ID + notarize | Authenticode (`CSC_LINK`) |
-| Menu bar | Always-on application menu | Auto-hidden menu bar (Alt to show); File accelerators still work |
+| Menu bar | System menu bar | In-window menu bar always visible (File/Edit/View) |
 
 No Mac-only TC/MIDI APIs in the current shell — if a Windows venue cannot see a device, check OS privacy / driver / exclusive-mode audio before assuming an app gap.
 

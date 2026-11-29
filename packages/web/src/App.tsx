@@ -1354,27 +1354,29 @@ export function App() {
       );
     };
 
+    /** Bridge IPC + DOM keydown can both fire on some hosts — skip double toggles. */
+    const recentBridgeRef: {
+      current: { action: string; at: number } | null;
+    } = { current: null };
+
     const runDesktopAction = (action: string) => {
       if (exportOpenRef.current) return;
       if (isTextEntryTarget(document.activeElement)) return;
       // Legacy aliases from older Electron builds.
-      if (action === "toggle-click") {
-        runShortcutAction("click");
-        return;
+      let normalized: ShortcutAction | "placeCueFree" = action as ShortcutAction;
+      if (action === "toggle-click") normalized = "click";
+      else if (action === "place-cue") normalized = "placeCue";
+      else if (action === "place-cue-free" || action === "placeCueFree") {
+        normalized = "placeCueFree";
       }
-      if (action === "place-cue") {
-        runShortcutAction("placeCue", false);
-        return;
-      }
-      if (action === "place-cue-free") {
-        runShortcutAction("placeCueFree");
-        return;
-      }
-      if (action === "placeCueFree") {
-        runShortcutAction("placeCueFree");
-        return;
-      }
-      runShortcutAction(action as ShortcutAction);
+      recentBridgeRef.current = {
+        action: normalized,
+        at: performance.now(),
+      };
+      runShortcutAction(
+        normalized,
+        normalized === "placeCueFree",
+      );
     };
 
     const onDesktopShortcut = (ev: Event) => {
@@ -1383,7 +1385,29 @@ export function App() {
     };
 
     // Capture on document so we see keys even when focus is on controls.
-    document.addEventListener("keydown", onKeyDown, true);
+    // Wrap onKeyDown to drop transport matches already handled by the bridge.
+    const onKeyDownWithDedupe = (e: KeyboardEvent) => {
+      if (!exportOpenRef.current && !isTextEntryTarget(e.target)) {
+        const matched = matchTransportShortcut(e, shortcutBindingsRef.current);
+        const recent = recentBridgeRef.current;
+        if (
+          matched &&
+          recent &&
+          performance.now() - recent.at < 100 &&
+          (recent.action === matched ||
+            (matched === "placeCue" &&
+              (recent.action === "placeCue" ||
+                recent.action === "placeCueFree")))
+        ) {
+          e.preventDefault();
+          e.stopPropagation();
+          return;
+        }
+      }
+      onKeyDown(e);
+    };
+
+    document.addEventListener("keydown", onKeyDownWithDedupe, true);
     // Electron bare-key bridge (IPC + CustomEvent); deduped with DOM keydown.
     window.addEventListener("cuedesigner-shortcut", onDesktopShortcut);
     const onDesktopFile = (ev: Event) => {
@@ -1405,7 +1429,7 @@ export function App() {
     }
 
     return () => {
-      document.removeEventListener("keydown", onKeyDown, true);
+      document.removeEventListener("keydown", onKeyDownWithDedupe, true);
       window.removeEventListener("cuedesigner-shortcut", onDesktopShortcut);
       if (useFileCustomEvent) {
         window.removeEventListener("cuedesigner-file", onDesktopFile);

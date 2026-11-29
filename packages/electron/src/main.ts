@@ -370,15 +370,66 @@ function bridgedDesktopAction(
   return null;
 }
 
+/** Ctrl/Cmd File accelerators — used as a Windows before-input fallback. */
+function fileActionFromAccelerator(input: {
+  code: string;
+  key: string;
+  control: boolean;
+  meta: boolean;
+  shift: boolean;
+  alt: boolean;
+}): BridgedFileAction | null {
+  if (!(input.control || input.meta) || input.alt) return null;
+  const code = input.code || "";
+  const key = (input.key || "").toLowerCase();
+  const is = (wantCode: string, wantKey: string) =>
+    code === wantCode || key === wantKey;
+  if (is("KeyN", "n") && !input.shift) return "new";
+  if (is("KeyO", "o") && input.shift) return "open-shared";
+  if (is("KeyO", "o") && !input.shift) return "open";
+  if (is("KeyS", "s") && input.shift) return "share";
+  if (is("KeyS", "s") && !input.shift) return "save";
+  if (is("KeyE", "e") && !input.shift) return "export";
+  return null;
+}
+
 function wireShortcutBridge(win: BrowserWindow): void {
   bridgedByWebContents.set(win.webContents, DEFAULT_BRIDGED_BINDINGS.slice());
+  const isMac = process.platform === "darwin";
 
   win.webContents.on("before-input-event", (event, input) => {
-    const cmdCtrl = input.control || input.meta;
-    // Electron docs: ignore menu shortcuts when typing without ⌘/Ctrl.
-    win.webContents.setIgnoreMenuShortcuts(!cmdCtrl);
+    const cmdCtrl = Boolean(input.control || input.meta);
+
+    // macOS only: ignore menu accelerators for bare keys so C/N reach the page.
+    // On Windows, setIgnoreMenuShortcuts(true) blocks Ctrl+N/O/S File items and
+    // is unnecessary — bare letters are not swallowed by the Win menu the same way.
+    if (isMac) {
+      win.webContents.setIgnoreMenuShortcuts(!cmdCtrl);
+    }
 
     if (input.type !== "keyDown" || input.isAutoRepeat) return;
+
+    // Windows: dispatch File accelerators from before-input so they work even
+    // when the menu bar / accelerator path is flaky (Parallels, auto-hide, etc.).
+    // preventDefault so the menu click does not double-fire New/Save.
+    if (!isMac && cmdCtrl) {
+      const fileAction = fileActionFromAccelerator(input);
+      if (fileAction) {
+        event.preventDefault();
+        if (fileAction === "open" || fileAction === "open-shared") {
+          void openWithNativeDialog(fileAction, win);
+        } else {
+          sendFileAction(fileAction, win);
+        }
+        return;
+      }
+      return;
+    }
+
+    // Bare-letter IPC bridge is macOS-oriented (application menu can eat keys).
+    // On Windows, DOM keydown already receives F/L/C/N — preventDefault + IPC
+    // here double-toggles Follow/Loop/Click and looks like "broken shortcuts".
+    if (!isMac) return;
 
     const bindings =
       bridgedByWebContents.get(win.webContents) ?? DEFAULT_BRIDGED_BINDINGS;
@@ -457,6 +508,7 @@ function allowPermission(permission: string): boolean {
 
 function createWindow(): void {
   const preload = path.join(__dirname, "preload.js");
+  const isMac = process.platform === "darwin";
   const win = new BrowserWindow({
     width: 1440,
     height: 900,
@@ -465,7 +517,9 @@ function createWindow(): void {
     title: "CueDesigner",
     backgroundColor: "#0e1218",
     show: false,
-    autoHideMenuBar: true,
+    // Windows/Linux: keep File/Edit/View menu bar visible (auto-hide made File
+    // look "missing" and accelerators unreliable). macOS uses the system menu bar.
+    autoHideMenuBar: false,
     webPreferences: {
       preload: fs.existsSync(preload) ? preload : undefined,
       contextIsolation: true,
@@ -478,6 +532,9 @@ function createWindow(): void {
 
   win.once("ready-to-show", () => win.show());
   win.webContents.setBackgroundThrottling(false);
+  if (!isMac) {
+    win.setMenuBarVisibility(true);
+  }
   wireShortcutBridge(win);
 
   win.webContents.setWindowOpenHandler(({ url }) => {
