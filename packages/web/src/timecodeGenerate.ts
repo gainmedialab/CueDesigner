@@ -16,6 +16,7 @@ import {
   formatSyncTimecode,
   frameRateInfo,
   ltcBitsToBiphasePcm,
+  mtcRateCaveat,
   type FrameRateLabel,
   type SyncTimecodeFrame,
 } from "@cuedesigner/core";
@@ -67,8 +68,8 @@ export function emptyGenerateStatus(
     tcDisplay: null,
     detail:
       flavour === "ltc"
-        ? "LTC out disarmed — not routed to FOH"
-        : "MTC out disarmed",
+        ? "Disarmed — Arm to open LTC out (not FOH)"
+        : "Disarmed — Arm to open MTC MIDI out",
   };
 }
 
@@ -155,7 +156,7 @@ export class LtcGenerator implements TimecodeOutControls {
       this.emitStatus({
         ...emptyGenerateStatus("ltc"),
         armed: false,
-        detail: "LTC out disarmed — not routed to FOH",
+        detail: "Disarmed — LTC out closed (not routed to FOH)",
       });
       return;
     }
@@ -167,7 +168,7 @@ export class LtcGenerator implements TimecodeOutControls {
         emitting: false,
         tc: null,
         tcDisplay: null,
-        detail: this.routeDetail("Armed — waiting for Play"),
+        detail: this.routeDetail("Armed — press Play (Internal Sync)"),
       });
       if (this.playing) this.startScheduler();
     } catch (err) {
@@ -212,7 +213,7 @@ export class LtcGenerator implements TimecodeOutControls {
           emitting: false,
           tc: this.lastTc,
           tcDisplay: this.lastTc ? formatSyncTimecode(this.lastTc) : null,
-          detail: this.routeDetail("Armed — paused (transport-locked)"),
+          detail: this.routeDetail("Armed — paused (Play to emit)"),
         });
       }
     }
@@ -239,7 +240,7 @@ export class LtcGenerator implements TimecodeOutControls {
       tcDisplay: null,
       detail: this.playing
         ? this.routeDetail("Route updated — generating")
-        : this.routeDetail("Armed — waiting for Play"),
+        : this.routeDetail("Armed — press Play (Internal Sync)"),
     });
     if (this.playing) this.startScheduler();
   }
@@ -685,7 +686,7 @@ export class MtcGenerator implements TimecodeOutControls {
       this.emitStatus({
         ...emptyGenerateStatus("mtc"),
         armed: false,
-        detail: "MTC out disarmed",
+        detail: "Disarmed — MTC MIDI out closed",
       });
       return;
     }
@@ -697,7 +698,7 @@ export class MtcGenerator implements TimecodeOutControls {
         emitting: false,
         tc: null,
         tcDisplay: null,
-        detail: this.routeDetail("Armed — waiting for Play"),
+        detail: this.routeDetail("Armed — press Play (Internal Sync)"),
       });
       if (this.playing) this.startScheduler();
     } catch (err) {
@@ -741,7 +742,7 @@ export class MtcGenerator implements TimecodeOutControls {
           emitting: false,
           tc: this.lastTc,
           tcDisplay: this.lastTc ? formatSyncTimecode(this.lastTc) : null,
-          detail: this.routeDetail("Armed — paused (transport-locked)"),
+          detail: this.routeDetail("Armed — paused (Play to emit)"),
         });
       }
     }
@@ -765,7 +766,7 @@ export class MtcGenerator implements TimecodeOutControls {
       tcDisplay: null,
       detail: this.playing
         ? this.routeDetail("Route updated — generating")
-        : this.routeDetail("Armed — waiting for Play"),
+        : this.routeDetail("Armed — press Play (Internal Sync)"),
     });
     if (this.playing) this.startScheduler();
   }
@@ -817,7 +818,9 @@ export class MtcGenerator implements TimecodeOutControls {
     const name = this.boundOutputName || this.boundOutputId || "?";
     const short =
       name.length > 28 ? `${name.slice(0, 26)}…` : name;
-    return `MTC OUT ${short} — ${suffix}`;
+    const caveat = mtcRateCaveat(this.opts.getProjectFps());
+    const base = `MTC OUT ${short} — ${suffix}`;
+    return caveat ? `${base} · ${caveat}` : base;
   }
 
   private startScheduler(): void {

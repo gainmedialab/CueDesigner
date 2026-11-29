@@ -8,11 +8,15 @@
 
 import {
   MtcAssembler,
+  absoluteToSyncFrame,
   decodeLtcFrameBits,
   emptySyncStatus,
   formatSyncTimecode,
-  fpsLabelsMatch,
+  fpsMatchForFrame,
+  fpsMismatchDetail,
   syncFrameToAbsolute,
+  syncFreewheelMs,
+  syncUnlockMs,
   type FrameRateLabel,
   type SyncClockSource,
   type SyncLockState,
@@ -21,8 +25,8 @@ import {
 } from "@cuedesigner/core";
 
 const LOCK_FRAMES_NEEDED = 3;
-const FREEWHEEL_MS = 250;
-const UNLOCK_MS = 800;
+/** Throttle freewheel status UI updates (playhead still advances every RAF). */
+const FREEWHEEL_STATUS_INTERVAL_MS = 100;
 /** Seek HTMLMediaElement only when drift exceeds this (seconds). */
 export const TC_SEEK_DRIFT_SEC = 0.05;
 
@@ -79,6 +83,8 @@ export class TimecodeSync {
   private lastShowSec = 0;
   private freewheelRate = 1; // show-sec per wall-sec
   private raf: number | null = null;
+  private lastFreewheelStatusAtMs: number | null = null;
+  private recoveringFromFreewheel = false;
 
   // MTC
   private midiAccess: MIDIAccess | null = null;
@@ -169,12 +175,19 @@ export class TimecodeSync {
   /** Refresh FPS match when project FPS changes. */
   refreshProjectClock(): void {
     if (!this.lastFrame) return;
+    const fps = this.opts.getProjectFps();
+    const fpsMatch = fpsMatchForFrame(this.lastFrame, fps);
+    const mismatch = fpsMismatchDetail(this.lastFrame, fps);
+    const baseDetail =
+      this.status.lock === "locked"
+        ? fpsMatch
+          ? `${this.source.toUpperCase()} locked`
+          : `${this.source.toUpperCase()} locked — ${mismatch}`
+        : this.status.detail;
     this.emit({
       ...this.status,
-      fpsMatch: fpsLabelsMatch(
-        this.lastFrame.fpsLabel,
-        this.opts.getProjectFps(),
-      ),
+      fpsMatch,
+      detail: baseDetail,
     });
   }
 
@@ -254,6 +267,8 @@ export class TimecodeSync {
     this.lastFrameAtMs = null;
     this.lastTAbs = 0;
     this.lastShowSec = 0;
+    this.lastFreewheelStatusAtMs = null;
+    this.recoveringFromFreewheel = false;
     this.mtc.reset();
     this.ltcDecoder?.reset();
   }
@@ -278,6 +293,7 @@ export class TimecodeSync {
     const offset = this.opts.getShowTcOffsetSec();
     const tAbs = syncFrameToAbsolute(tc, fps, offset);
     const showSec = tAbs + (offset || 0);
+    const wasFreewheel = this.status.lock === "freewheel";
 
     if (this.lastFrameAtMs != null && nowMs > this.lastFrameAtMs) {
       const dShow = showSec - this.lastShowSec;
@@ -291,16 +307,25 @@ export class TimecodeSync {
     this.lastFrameAtMs = nowMs;
     this.lastTAbs = tAbs;
     this.lastShowSec = showSec;
+    this.lastFreewheelStatusAtMs = null;
     this.lockCount += 1;
 
-    const fpsMatch = fpsLabelsMatch(tc.fpsLabel, fps);
+    const fpsMatch = fpsMatchForFrame(tc, fps);
+    const mismatch = fpsMismatchDetail(tc, fps);
     let lock: SyncLockState = "locking";
     let detail = `Locking… (${this.lockCount}/${LOCK_FRAMES_NEEDED})`;
     if (this.lockCount >= LOCK_FRAMES_NEEDED) {
       lock = "locked";
-      detail = fpsMatch
-        ? `${this.source.toUpperCase()} locked`
-        : `${this.source.toUpperCase()} locked — FPS mismatch (stream ${tc.fpsLabel ?? "?"} vs project ${fps})`;
+      if (wasFreewheel || this.recoveringFromFreewheel) {
+        detail = fpsMatch
+          ? `${this.source.toUpperCase()} re-locked after freewheel`
+          : `${this.source.toUpperCase()} re-locked — ${mismatch}`;
+        this.recoveringFromFreewheel = false;
+      } else {
+        detail = fpsMatch
+          ? `${this.source.toUpperCase()} locked`
+          : `${this.source.toUpperCase()} locked — ${mismatch}`;
+      }
     }
 
     this.emit({
@@ -320,15 +345,47 @@ export class TimecodeSync {
       this.raf = requestAnimationFrame(tick);
       if (this.source === "internal") return;
       if (this.lastFrameAtMs == null) return;
-      const age = performance.now() - this.lastFrameAtMs;
-      if (age > UNLOCK_MS) {
+      const now = performance.now();
+      const age = now - this.lastFrameAtMs;
+      const fps = this.opts.getProjectFps();
+      const freewheelMs = syncFreewheelMs(fps);
+      const unlockMs = syncUnlockMs(fps);
+      if (age > unlockMs) {
         if (this.status.lock !== "unlocked") {
           this.lockCount = 0;
-          this.setLock("unlocked", "Signal lost — using internal clock");
+          this.recoveringFromFreewheel = false;
+          this.lastFreewheelStatusAtMs = null;
+          this.setLock(
+            "unlocked",
+            "Signal lost — chase unlocked (switch Sync → Internal to drive transport)",
+          );
         }
-      } else if (age > FREEWHEEL_MS) {
+      } else if (age > freewheelMs) {
         if (this.status.lock === "locked" || this.status.lock === "freewheel") {
-          this.setLock("freewheel", "Freewheeling (dropout)");
+          this.recoveringFromFreewheel = true;
+          const shouldEmit =
+            this.status.lock !== "freewheel" ||
+            this.lastFreewheelStatusAtMs == null ||
+            now - this.lastFreewheelStatusAtMs >= FREEWHEEL_STATUS_INTERVAL_MS;
+          if (!shouldEmit) return;
+          this.lastFreewheelStatusAtMs = now;
+          const offset = this.opts.getShowTcOffsetSec();
+          const showSec = this.lastShowSec + (age / 1000) * this.freewheelRate;
+          const tAbs = Math.max(0, showSec - (offset || 0));
+          const tc = absoluteToSyncFrame(tAbs, fps, offset);
+          const remainSec = Math.max(0, (unlockMs - age) / 1000);
+          this.emit({
+            ...this.status,
+            source: this.source,
+            lock: "freewheel",
+            tc,
+            tcDisplay: formatSyncTimecode(tc),
+            fpsMatch: this.lastFrame
+              ? fpsMatchForFrame(this.lastFrame, fps)
+              : this.status.fpsMatch,
+            detail: `Freewheel ${(age / 1000).toFixed(1)}s — unlock in ${remainSec.toFixed(1)}s`,
+            lastFrameAtMs: this.lastFrameAtMs,
+          });
         }
       }
     };

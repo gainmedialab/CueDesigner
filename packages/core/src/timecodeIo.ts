@@ -25,6 +25,30 @@ export const SYNC_CLOCK_SOURCES: readonly SyncClockSource[] = [
 
 export type SyncLockState = "unlocked" | "locking" | "locked" | "freewheel";
 
+/**
+ * Frame periods of silence before chase enters freewheel (short dropout).
+ * ~8 frames ≈ 320 ms @ 25 fps — covers a few missed LTC/MTC assemblies.
+ */
+export const SYNC_FREEWHEEL_FRAMES = 8;
+
+/**
+ * Frame periods of silence before chase unlocks (signal lost).
+ * ~40 frames ≈ 1.6 s @ 25 fps — venue-safe without hanging forever.
+ */
+export const SYNC_UNLOCK_FRAMES = 40;
+
+/** Wall-clock freewheel threshold for the project FPS. */
+export function syncFreewheelMs(projectFps: FrameRateLabel): number {
+  const fps = frameRateInfo(projectFps).fps;
+  return (SYNC_FREEWHEEL_FRAMES / Math.max(1e-6, fps)) * 1000;
+}
+
+/** Wall-clock unlock threshold for the project FPS. */
+export function syncUnlockMs(projectFps: FrameRateLabel): number {
+  const fps = frameRateInfo(projectFps).fps;
+  return (SYNC_UNLOCK_FRAMES / Math.max(1e-6, fps)) * 1000;
+}
+
 export interface SyncTimecodeFrame {
   hours: number;
   minutes: number;
@@ -48,6 +72,35 @@ export interface SyncStatusSnapshot {
   detail: string;
   /** Wall-clock ms of last good frame (performance.now-compatible). */
   lastFrameAtMs: number | null;
+}
+
+/** Compact Sync chip / status label (Internal / Locked / Freewheel / …). */
+export function syncLockChipLabel(
+  source: SyncClockSource,
+  lock: SyncLockState,
+): string {
+  if (source === "internal") return "Internal";
+  switch (lock) {
+    case "locked":
+      return "Locked";
+    case "freewheel":
+      return "Freewheel";
+    case "locking":
+      return "Locking";
+    case "unlocked":
+      return "Unlocked";
+    default: {
+      const _exhaustive: never = lock;
+      return _exhaustive;
+    }
+  }
+}
+
+/** Compact Gen chip / status label (Disarmed / Armed / Generating). */
+export function generatePhaseLabel(armed: boolean, emitting: boolean): string {
+  if (emitting) return "Generating";
+  if (armed) return "Armed";
+  return "Disarmed";
 }
 
 export function emptySyncStatus(
@@ -202,9 +255,56 @@ export function fpsLabelsMatch(
   if (incoming == null) return true;
   if (incoming === project) return true;
   // 29.97 NDF stream vs project "30" is a common desk mismatch — flag it.
+  // 23.976 vs 24 likewise — MTC cannot express 23.976, so chase warns.
   const a = frameRateInfo(incoming);
   const b = frameRateInfo(project);
   return a.fps === b.fps && a.dropFrame === b.dropFrame;
+}
+
+/**
+ * FPS match for a decoded frame.
+ * When the stream omits a rate label (typical LTC without DF), still compare
+ * the DF flag to the project so DF/NDF mismatches surface as FPS≠.
+ */
+export function fpsMatchForFrame(
+  tc: Pick<SyncTimecodeFrame, "fpsLabel" | "dropFrame">,
+  project: FrameRateLabel,
+): boolean {
+  if (tc.fpsLabel != null) return fpsLabelsMatch(tc.fpsLabel, project);
+  return tc.dropFrame === frameRateInfo(project).dropFrame;
+}
+
+/** Short FPS≠ detail for status / tooltip, or null when matched. */
+export function fpsMismatchDetail(
+  tc: Pick<SyncTimecodeFrame, "fpsLabel" | "dropFrame">,
+  project: FrameRateLabel,
+): string | null {
+  if (fpsMatchForFrame(tc, project)) return null;
+  if (tc.fpsLabel != null) {
+    return `FPS≠ stream ${tc.fpsLabel} vs project ${project}`;
+  }
+  if (tc.dropFrame && !frameRateInfo(project).dropFrame) {
+    return `FPS≠ stream DF vs project ${project}`;
+  }
+  if (!tc.dropFrame && frameRateInfo(project).dropFrame) {
+    return `FPS≠ stream NDF vs project ${project}`;
+  }
+  return `FPS≠ vs project ${project}`;
+}
+
+/**
+ * MTC rate-bit caveats for project FPS values MIDI cannot express exactly.
+ * Used by generate status so operators know receivers see 24 / 30.
+ */
+export function mtcRateCaveat(projectFps: FrameRateLabel): string | null {
+  switch (projectFps) {
+    case "23.976":
+      return "MTC has no 23.976 — rate bits send as 24";
+    case "29.97 NDF":
+      return "MTC has no 29.97 NDF — rate bits send as 30";
+    default:
+      return null;
+  }
 }
 
 // --- MTC quarter-frame assembly ------------------------------------------------
