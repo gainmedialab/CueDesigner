@@ -27,6 +27,8 @@ export function createCue(input: {
   label?: string;
   note?: string;
   fadeSec?: number;
+  /** Optional export planning fields (prefire, module/pin, etc.). */
+  fields?: Cue["fields"];
 }): Omit<Cue, "ordinalGlobal"> {
   return {
     id: input.id,
@@ -36,6 +38,7 @@ export function createCue(input: {
     label: input.label?.trim() || "Cue",
     note: input.note,
     fadeSec: input.fadeSec,
+    fields: input.fields,
   };
 }
 

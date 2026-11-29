@@ -1,6 +1,10 @@
 import type { Project } from "../types.js";
+import { exportAvolites } from "./avolites.js";
+import { exportEosAscii } from "./eos.js";
+import { exportFireOne } from "./fireone.js";
 import { exportGenericCsv, exportGenericTab } from "./generic.js";
 import { exportGrandMA2, exportGrandMA3 } from "./grandma.js";
+import { exportHog } from "./hog.js";
 import { exportMagicQ } from "./magicq.js";
 import { exportSfxFinale } from "./sfx.js";
 import type {
@@ -13,7 +17,11 @@ export * from "./types.js";
 export * from "./helpers.js";
 export { exportMagicQ } from "./magicq.js";
 export { exportGrandMA2, exportGrandMA3 } from "./grandma.js";
+export { exportEosAscii } from "./eos.js";
+export { exportHog } from "./hog.js";
+export { exportAvolites } from "./avolites.js";
 export { exportSfxFinale } from "./sfx.js";
+export { exportFireOne } from "./fireone.js";
 export { exportGenericCsv, exportGenericTab } from "./generic.js";
 
 /** Build one or more downloadable files for the selected format. */
@@ -29,8 +37,16 @@ export function buildExport(
       return exportGrandMA3(project, options);
     case "grandma2":
       return exportGrandMA2(project, options);
+    case "eos":
+      return exportEosAscii(project, options);
+    case "hog":
+      return exportHog(project, options);
+    case "avolites":
+      return exportAvolites(project, options);
     case "sfx-finale":
       return exportSfxFinale(project, options);
+    case "fireone":
+      return exportFireOne(project, options);
     case "generic-csv":
       return exportGenericCsv(project, options);
     case "generic-tab":

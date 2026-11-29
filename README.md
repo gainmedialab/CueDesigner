@@ -228,17 +228,21 @@ Open the **OSC** drawer (desktop Electron — Mac first; Windows packaging uncha
 
 Use the top-bar **Export** button. Downloads stay on the machine (browser download / Electron). Live desk GO uses the **OSC** drawer above; exports remain one-way cue lists.
 
-| Format | File | Console / controller ingest |
-|--------|------|------------------------------|
-| **MagicQ cuelist CSV** | `*_MagicQ.csv` | Reaper-style markers (`#,Name,Start,…`). Cue Stack → **TC View** → **Import TC Timings** → Make Cues. Match MagicQ frame type to project **FPS**. |
-| **grandMA3 macro + TC** | `*_grandMA3_macro.xml` | Import into Macros pool and run once. Scaffolds DataPool sequences (one per department), empty cues, and timecode Goto events. Looks stay on the desk. Set sequence / timecode pool slots in the dialog. |
-| **grandMA2 TC CSV** | `*_grandMA2_TC.csv` | Best-effort Reaper-style TC CSV for MA2 plugin / marker workflows. Prefer the MA3 macro when available. |
-| **SFX / Finale CSV** | `*_SFX_Finale.csv` | Tab-delimited Finale firing-script CSV (event time, prefire, module/pin, label) for FireControl G3–style import. Optional cue `fields`: `prefireSec`, `module`/`rail`, `pin`, `position`, `hazard`. |
-| **Generic CSV / TAB** | `*_cues.csv` / `*_cues.tsv` | Neutral columns: dept, cue no, abs / show TC / musical, fade, note, BPM, FPS. |
+| Format | File | Status | Console / controller ingest |
+|--------|------|--------|------------------------------|
+| **MagicQ cuelist CSV** | `*_MagicQ.csv` | Certified | Reaper-style markers (`#,Name,Start,…`). Cue Stack → **TC View** → **Import TC Timings** → Make Cues. Match MagicQ frame type to project **FPS**. |
+| **grandMA3 macro + TC** | `*_grandMA3_macro.xml` | Certified | Import into Macros pool and run once. Scaffolds DataPool sequences (one per department), empty cues, and timecode Goto events. Looks stay on the desk. Set sequence / timecode pool slots in the dialog. |
+| **grandMA2 TC CSV** | `*_grandMA2_TC.csv` | Best-effort | Reaper-style TC CSV for MA2 plugin / marker workflows. Prefer the MA3 macro when available. |
+| **Eos USITT ASCII** | `*_Eos.asc` | Certified | USITT ASCII 3.0 (`Ident 3:0` … `EndData`). Files → **Import** → USITT ASCII. Empty cues + fades; Show TC in `!` comments for Event List wiring. |
+| **Hog 4 Reaper CSV** | `*_Hog4.csv` | Certified | Same Reaper marker CSV Hog documents for **Cuelist Import** (List → Open → Cuelist Import). Match project **FPS**. |
+| **Avolites Titan CSV** | `*_Avolites.csv` | Best-effort | `Cue Number,Cue Legend,Timecode` for Titan WebAPI widgets. No native Titan cue-list CSV — validate on desk. |
+| **SFX / Finale CSV** | `*_SFX_Finale.csv` | Certified | Tab-delimited Finale firing-script CSV (event time, prefire, module/pin, label) for FireControl G3–style import. Optional cue `fields`: `prefireSec`, `module`/`rail`, `pin`, `position`, `hazard`. |
+| **FireOne CSV** | `*_FireOne.csv` | Certified | FireOne pyro CSV (Launch Time ms, Delay/prefire, Module, Cue/pin 1–32). Optional `fields`: `prefireSec`, `module`/`rail`, `pin`, `partNumber`, `position`, `priority`. |
+| **Generic CSV / TAB** | `*_cues.csv` / `*_cues.tsv` | Certified | Neutral columns: dept, cue no, abs / show TC / musical, fade, note, BPM, FPS. |
 
-Dialog options: multi-format select, department filter, optional one-file-per-department (MagicQ / MA2). Selecting **more than one format** downloads a single `*_exports.zip` (browsers block rapid multi-file clicks); one format downloads that file alone. Pyro/SFX exports require an acknowledgement checkbox — planning data only; the app does not arm or fire hardware.
+Dialog options: multi-format select, department filter, optional one-file-per-department (MagicQ / Hog / Avolites / MA2). Selecting **more than one format** downloads a single `*_exports.zip` (browsers block rapid multi-file clicks); one format downloads that file alone. Pyro/SFX exports require an acknowledgement checkbox — planning data only; the app does not arm or fire hardware.
 
-**How to test (quick):** New project → import audio → place a few cues on Lighting + Pyro/SFX → set FPS / TC offset → **Export** → download MagicQ + grandMA3 + SFX + Generic → open CSVs in a text editor; confirm TC times match Show TC mode; import MagicQ CSV on a MagicQ PC (Import TC Timings); import the MA3 XML macro on grandMA3 onPC and run it into an empty range.
+**How to test (quick):** New project → import audio → place a few cues on Lighting + Pyro/SFX → set FPS / TC offset → **Export** → download MagicQ + Eos + Hog + FireOne + Generic → open files in a text editor; confirm TC times match Show TC mode; optional desk: MagicQ Import TC Timings, Eos USITT ASCII import, Hog Cuelist Import, FireOne/Finale CSV path. Avolites remains best-effort (WebAPI widget).
 
 ## Save / Open and media (offline-first)
 

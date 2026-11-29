@@ -129,7 +129,7 @@ CueDesigner MVP sharing is **file-based**, not realtime multiplayer.
   Exit Show Mode in the app when you need to program. Packages may set preferShowMode.
 - Do **not** edit the same Dropbox/Drive copy from two machines at once.
   Last writer wins and silent overwrites are easy; instead Share a new package after your pass.
-- Keep department exports (MagicQ / grandMA / SFX) separate from the master show package.
+- Keep department exports (MagicQ / grandMA / Eos / Hog / Avolites / SFX / FireOne) separate from the master show package.
 - Local **Save** (.cueproj.json) remains for single-operator work; **Share** is for portable handoff with media.
 
 Offline
