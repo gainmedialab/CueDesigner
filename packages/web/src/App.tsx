@@ -86,6 +86,7 @@ import {
   generatePhaseLabel,
   isPyroSfxDepartmentName,
   PYRO_SAFETY_COPY,
+  PYRO_SAFETY_FOOTER,
   syncLockChipLabel,
 } from "@cuedesigner/core";
 import {
@@ -233,6 +234,8 @@ export function App() {
   } | null>(null);
   /** Dense tempo maps stay collapsed in Grid until the user expands the list. */
   const [tempoMapListExpanded, setTempoMapListExpanded] = useState(false);
+  /** Tempo map / track controls nest under Tempo ▾ (collapsed by default). */
+  const [tempoMapMenuOpen, setTempoMapMenuOpen] = useState(false);
   /** Scrollport scrollLeft — drives viewport waveform redraw. */
   const [timelineScrollLeft, setTimelineScrollLeft] = useState(0);
   /** User Follow preference — only the checkbox toggles this (latches across play/pause). */
@@ -333,6 +336,8 @@ export function App() {
   shellDrawerRef.current = shellDrawer;
   const helpOpenRef = useRef(helpOpen);
   helpOpenRef.current = helpOpen;
+  const tempoMapMenuOpenRef = useRef(tempoMapMenuOpen);
+  tempoMapMenuOpenRef.current = tempoMapMenuOpen;
   const shortcutSettingsOpenRef = useRef(shortcutSettingsOpen);
   shortcutSettingsOpenRef.current = shortcutSettingsOpen;
   const fileMenuOpenRef = useRef(fileMenuOpen);
@@ -1412,8 +1417,14 @@ export function App() {
       }
       if (isTextEntryTarget(e.target)) return;
 
-      // Escape closes File menu / shell drawers / help / customize before transport.
+      // Escape closes File menu / shell drawers / help / Tempo ▾ / customize first.
       if (e.code === "Escape" || e.key === "Escape") {
+        if (tempoMapMenuOpenRef.current) {
+          e.preventDefault();
+          e.stopPropagation();
+          setTempoMapMenuOpen(false);
+          return;
+        }
         if (
           fileMenuOpenRef.current ||
           helpOpenRef.current ||
@@ -2283,9 +2294,15 @@ export function App() {
     (id: "sync" | "generate" | "loop" | "grid" | "osc") => {
       setShellDrawer((prev) => (prev === id ? null : id));
       setHelpOpen(false);
+      setTempoMapMenuOpen(false);
     },
     [],
   );
+
+  // Nest Tempo map panel only while Grid is open.
+  useEffect(() => {
+    if (shellDrawer !== "grid") setTempoMapMenuOpen(false);
+  }, [shellDrawer]);
 
   const patchOscPrefs = useCallback((patch: Partial<OscPrefs>) => {
     setOscPrefs((prev) => {
@@ -2466,6 +2483,23 @@ export function App() {
     generateArmed,
     generateStatus.emitting,
   );
+  /** Idle chips stay label-only; meta appears for non-default / live state. */
+  const syncChipMeta =
+    syncSource === "internal"
+      ? null
+      : `${syncChipLabel}${!syncStatus.fpsMatch ? " · FPS≠" : ""}`;
+  const generateChipMeta =
+    generateArmed || generateStatus.emitting ? generateChipLabel : null;
+  const loopChipMeta = loopArmed
+    ? "On"
+    : loopA != null || loopB != null
+      ? "Set"
+      : null;
+  const gridChipMeta =
+    zoom > 1.001 ? `${tempoChip} · ${zoomLabel}` : tempoChip;
+  const oscChipMeta = oscListening
+    ? `UDP ${oscPrefs.listenPort}`
+    : null;
 
   runFileActionRef.current = (payload: CueDesktopFilePayload) => {
     // Native dialog already chose a file (Electron Open / Open Shared).
@@ -2567,10 +2601,9 @@ export function App() {
         <div className="brand">
           Cue<span>Designer</span>
         </div>
-        <div className="meta">
+        <div className="meta" title={`${tempoChip} BPM · ${sigNum}/${sigDen} · ${project.settings.fps}`}>
           {project.name}
           {project.media ? ` · ${project.media.name}` : " · no media"}
-          {` · ${tempoChip} BPM · ${sigNum}/${sigDen} · ${project.settings.fps}`}
         </div>
         <div className="actions">
           {showInAppFileMenu ? (
@@ -2773,8 +2806,7 @@ export function App() {
         >
           <span className="show-mode-banner-text">{SHOW_MODE_BANNER}</span>
           <span className="show-mode-banner-hint">
-            Transport, Follow, zoom, Sync, Generate, OSC listen, loop, countdown,
-            Click, and Export stay available. Record-from-OSC stays locked.
+            Transport and panels stay available. Record-from-OSC stays locked.
           </span>
           <button
             type="button"
@@ -2831,9 +2863,6 @@ export function App() {
           <span className="clock" title={timeDisplayModeLabel(timeMode)}>
             {clockNow}
           </span>
-          <span className="clock-mode-label">
-            {timeDisplayModeLabel(timeMode)}
-          </span>
         </div>
         <input
           className="scrub"
@@ -2879,13 +2908,9 @@ export function App() {
                 </span>
                 {" "}
                 {nextCue.cueNoDept} {nextCue.label}
-                <span className="countdown-abs">
-                  {" · "}
-                  {formatTime(nextCue.tAbs, timeMode, project.settings)}
-                </span>
               </>
             ) : (
-              <span className="countdown-empty">no cue ahead</span>
+              <span className="countdown-empty">—</span>
             )}
           </span>
           <label className="countdown-scope-field">
@@ -2933,7 +2958,11 @@ export function App() {
             }`}
             aria-expanded={shellDrawer === "sync"}
             aria-controls="shell-drawer-sync"
-            title="Timecode sync source (Internal / LTC / MTC)"
+            title={
+              syncSource === "internal"
+                ? "Timecode sync source (Internal / LTC / MTC)"
+                : `Sync: ${syncChipLabel}${!syncStatus.fpsMatch ? " · FPS≠" : ""}`
+            }
             onClick={() => toggleShellDrawer("sync")}
           >
             <span
@@ -2943,10 +2972,9 @@ export function App() {
               <span className="sync-lock-dot" />
             </span>
             Sync
-            <span className="shell-toggle-meta">
-              {syncChipLabel}
-              {!syncStatus.fpsMatch && syncSource !== "internal" ? " · FPS≠" : ""}
-            </span>
+            {syncChipMeta ? (
+              <span className="shell-toggle-meta">{syncChipMeta}</span>
+            ) : null}
           </button>
           <button
             type="button"
@@ -2955,7 +2983,7 @@ export function App() {
             }`}
             aria-expanded={shellDrawer === "generate"}
             aria-controls="shell-drawer-generate"
-            title="Outgoing LTC / MTC generate (independent of Sync chase)"
+            title={`Outgoing LTC / MTC generate — ${generateChipLabel}`}
             onClick={() => toggleShellDrawer("generate")}
           >
             <span
@@ -2971,7 +2999,9 @@ export function App() {
               <span className="sync-lock-dot" />
             </span>
             Gen
-            <span className="shell-toggle-meta">{generateChipLabel}</span>
+            {generateChipMeta ? (
+              <span className="shell-toggle-meta">{generateChipMeta}</span>
+            ) : null}
           </button>
           <button
             type="button"
@@ -2984,22 +3014,22 @@ export function App() {
             onClick={() => toggleShellDrawer("loop")}
           >
             Loop
-            <span className="shell-toggle-meta">
-              {loopArmed ? "On" : loopA != null || loopB != null ? "Set" : "Off"}
-            </span>
+            {loopChipMeta ? (
+              <span className="shell-toggle-meta">{loopChipMeta}</span>
+            ) : null}
           </button>
           <button
             type="button"
-            className={`shell-toggle${shellDrawer === "grid" ? " open" : ""}`}
+            className={`shell-toggle${shellDrawer === "grid" ? " open" : ""}${
+              tempoTrackVisible ? " active-tempo" : ""
+            }`}
             aria-expanded={shellDrawer === "grid"}
             aria-controls="shell-drawer-grid"
-            title="BPM, grid, Click, zoom, Follow"
+            title="BPM, tempo map, Click, zoom, Follow — Tempo Track lives here"
             onClick={() => toggleShellDrawer("grid")}
           >
             Grid
-            <span className="shell-toggle-meta">
-              {tempoChip} · {zoomLabel}
-            </span>
+            <span className="shell-toggle-meta">{gridChipMeta}</span>
           </button>
           <button
             type="button"
@@ -3011,7 +3041,7 @@ export function App() {
             title={
               oscUdpAvailable
                 ? "Live OSC desk GO / record-from-console (Companion-ready)"
-                : "OSC prefs + path testing — UDP Listen/Send need the desktop app"
+                : "OSC prefs + path testing — UDP Listen/Send need the desktop app (UDP: desktop)"
             }
             onClick={() => toggleShellDrawer("osc")}
           >
@@ -3022,25 +3052,9 @@ export function App() {
               <span className="sync-lock-dot" />
             </span>
             OSC
-            <span className="shell-toggle-meta">
-              {oscListening
-                ? `UDP ${oscPrefs.listenPort}`
-                : oscUdpAvailable
-                  ? "Off"
-                  : "UDP: desktop"}
-            </span>
-          </button>
-          <button
-            type="button"
-            className={`shell-toggle tempo-toggle${tempoTrackVisible ? " open" : ""}`}
-            aria-pressed={tempoTrackVisible}
-            title="Show or hide the advanced Tempo Track lane"
-            onClick={toggleTempoTrackVisible}
-          >
-            Tempo
-            <span className="shell-toggle-meta">
-              {tempoTrackVisible ? "Shown" : "Hidden"}
-            </span>
+            {oscChipMeta ? (
+              <span className="shell-toggle-meta">{oscChipMeta}</span>
+            ) : null}
           </button>
           <div className="help-wrap" ref={helpPopoverRef}>
             <button
@@ -3762,6 +3776,11 @@ export function App() {
         className="shell-drawer grid-bar"
         aria-label="BPM and snap settings"
       >
+        <div
+          className="grid-bar-row grid-bar-settings"
+          role="group"
+          aria-label="Grid, click, and zoom"
+        >
         <label className="grid-field bpm-field">
           BPM
           <input
@@ -3802,210 +3821,6 @@ export function App() {
             }}
           />
         </label>
-        <div
-          className="grid-field tempo-map-field"
-          aria-label="Tempo map"
-          data-testid="tempo-map"
-        >
-          <span title="Cubase-style: same time = jump, different times = ramp. Edit dense maps on the Tempo Track.">
-            Tempo map
-          </span>
-          <span
-            className="tempo-map-count"
-            title={`${tempoEvents.length} point${tempoEvents.length === 1 ? "" : "s"} · ${tempoJumpCount} jump${tempoJumpCount === 1 ? "" : "s"} · ${tempoRampCount} ramp${tempoRampCount === 1 ? "" : "s"}`}
-          >
-            {tempoEvents.length} pt
-            {tempoEvents.length > 1
-              ? ` · ${tempoJumpCount}J/${tempoRampCount}R`
-              : ""}
-          </span>
-          <button
-            type="button"
-            className={`tempo-map-visibility${tempoTrackVisible ? " on" : ""}`}
-            title={
-              tempoTrackVisible
-                ? "Hide the Tempo Track lane under the ruler"
-                : "Show the Tempo Track lane under the ruler"
-            }
-            onClick={toggleTempoTrackVisible}
-          >
-            {tempoTrackVisible ? "Hide track" : "Show track"}
-          </button>
-          {tempoEvents.length > TEMPO_MAP_DENSE_THRESHOLD ? (
-            <button
-              type="button"
-              className={`tempo-map-list-toggle${tempoMapListExpanded ? " on" : ""}`}
-              title={
-                tempoMapListExpanded
-                  ? "Hide the dense tempo-map list — prefer the Tempo Track"
-                  : "Show a capped scrollable tempo-map list"
-              }
-              aria-expanded={tempoMapListExpanded}
-              onClick={() => setTempoMapListExpanded((prev) => !prev)}
-            >
-              {tempoMapListExpanded ? "Hide list" : "Show list"}
-            </button>
-          ) : null}
-          {tempoEvents.length <= TEMPO_MAP_DENSE_THRESHOLD ||
-          tempoMapListExpanded ? (
-            <ul
-              className={`tempo-map-list${
-                tempoEvents.length > TEMPO_MAP_DENSE_THRESHOLD ? " dense" : ""
-              }`}
-            >
-              {tempoEvents.map((ev, idx) => (
-                <li key={`${ev.tAbs}-${ev.bpm}-${idx}`} className="tempo-map-row">
-                  <input
-                    type="number"
-                    className="tempo-map-t"
-                    min={0}
-                    step={0.001}
-                    value={ev.tAbs}
-                    disabled={editsLocked}
-                    title={
-                      editsLocked
-                        ? SHOW_MODE_BANNER
-                        : "Absolute time (s). Same time as another point = jump; different times = ramp."
-                    }
-                    aria-label={`Tempo change ${idx + 1} time`}
-                    onChange={(e) => {
-                      if (editsLocked) return;
-                      const tAbs = Number(e.target.value);
-                      if (!Number.isFinite(tAbs)) return;
-                      setProject((p) => {
-                        const map = tempoMapFromSettings(p.settings).map(
-                          (x, i) =>
-                            i === idx
-                              ? { tAbs: Math.max(0, tAbs), bpm: x.bpm }
-                              : { tAbs: x.tAbs, bpm: x.bpm },
-                        );
-                        return updateSettings(p, { tempoMap: map });
-                      });
-                    }}
-                  />
-                  <span className="unit">s</span>
-                  <input
-                    className="tempo-map-bpm"
-                    type="text"
-                    inputMode="numeric"
-                    pattern="[0-9]*"
-                    maxLength={3}
-                    size={3}
-                    value={
-                      tempoMapBpmDraft?.index === idx
-                        ? tempoMapBpmDraft.text
-                        : String(ev.bpm)
-                    }
-                    readOnly={editsLocked}
-                    disabled={editsLocked}
-                    title={
-                      editsLocked
-                        ? SHOW_MODE_BANNER
-                        : "Whole BPM only. Clear and type, then Enter or blur to apply."
-                    }
-                    aria-label={`Tempo change ${idx + 1} BPM`}
-                    onChange={(e) => {
-                      if (editsLocked) return;
-                      const v = e.target.value;
-                      if (v !== "" && !/^\d+$/.test(v)) return;
-                      setTempoMapBpmDraft({ index: idx, text: v });
-                    }}
-                    onBlur={() => {
-                      if (tempoMapBpmDraft == null || tempoMapBpmDraft.index !== idx) {
-                        return;
-                      }
-                      const trimmed = tempoMapBpmDraft.text.trim();
-                      setTempoMapBpmDraft(null);
-                      if (editsLocked || trimmed === "") return;
-                      const raw = Number(trimmed);
-                      if (!Number.isFinite(raw)) return;
-                      setProject((p) => {
-                        const map = tempoMapFromSettings(p.settings).map(
-                          (x, i) =>
-                            i === idx
-                              ? { tAbs: x.tAbs, bpm: clampBpm(raw) }
-                              : { tAbs: x.tAbs, bpm: x.bpm },
-                        );
-                        return updateSettings(p, { tempoMap: map });
-                      });
-                    }}
-                    onKeyDown={(e) => {
-                      if (e.key !== "Enter") return;
-                      e.preventDefault();
-                      (e.target as HTMLInputElement).blur();
-                    }}
-                  />
-                  <span className="unit">BPM</span>
-                  <button
-                    type="button"
-                    className="tempo-map-remove"
-                    disabled={editsLocked || tempoEvents.length <= 1}
-                    title={
-                      editsLocked
-                        ? SHOW_MODE_BANNER
-                        : "Remove this tempo change"
-                    }
-                    aria-label={`Remove tempo change ${idx + 1}`}
-                    onClick={() => {
-                      if (editsLocked) return;
-                      if (!allowShowEdit("projectSettings", "tempo map")) return;
-                      setTempoMapBpmDraft(null);
-                      setProject((p) => {
-                        const next = removeTempoEventAt(p.settings, idx);
-                        return updateSettings(p, {
-                          tempoMap: next.tempoMap,
-                          bpm: next.bpm,
-                        });
-                      });
-                    }}
-                  >
-                    ×
-                  </button>
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <span className="tempo-map-dense-hint">
-              Same t = jump · different t = ramp — edit on Tempo Track
-            </span>
-          )}
-          <button
-            type="button"
-            className="tempo-map-add"
-            disabled={editsLocked}
-            title={
-              editsLocked
-                ? SHOW_MODE_BANNER
-                : "Add a tempo change at the playhead (snapped when Magnetic snap is on)"
-            }
-            onClick={() => {
-              if (editsLocked) return;
-              if (!allowShowEdit("projectSettings", "tempo map")) return;
-              setTempoMapBpmDraft(null);
-              const t = applySnap(
-                currentTime,
-                project.settings,
-                false,
-              );
-              setProject((p) => {
-                const next = upsertTempoEvent(
-                  p.settings,
-                  t,
-                  p.settings.bpm,
-                );
-                return updateSettings(p, {
-                  tempoMap: next.tempoMap,
-                  bpm: next.bpm,
-                });
-              });
-              setStatus(
-                `Tempo change at ${formatAbsoluteTime(applySnap(currentTime, project.settings, false))}`,
-              );
-            }}
-          >
-            + at playhead
-          </button>
-        </div>
         <label className="grid-field">
           Time sig
           <span className="time-sig">
@@ -4163,6 +3978,13 @@ export function App() {
           />
           Magnetic snap
         </label>
+        </div>
+
+        <div
+          className="grid-bar-row grid-bar-playback"
+          role="group"
+          aria-label="Click, zoom, and follow"
+        >
         <label className="grid-field checkbox">
           <input
             type="checkbox"
@@ -4266,6 +4088,253 @@ export function App() {
             </span>
           ) : null}
         </label>
+          <button
+            type="button"
+            className={`tempo-map-menu-toggle${tempoMapMenuOpen ? " open" : ""}${
+              tempoTrackVisible ? " track-on" : ""
+            }`}
+            data-testid="tempo-map"
+            aria-expanded={tempoMapMenuOpen}
+            aria-controls="grid-tempo-map-menu"
+            title="Tempo map and Tempo Track (collapsed by default)"
+            onClick={() => setTempoMapMenuOpen((prev) => !prev)}
+          >
+            Tempo
+            <span className="tempo-map-menu-caret" aria-hidden>
+              {tempoMapMenuOpen ? "▴" : "▾"}
+            </span>
+            <span
+              className="tempo-map-count"
+              title={`${tempoEvents.length} point${tempoEvents.length === 1 ? "" : "s"} · ${tempoJumpCount} jump${tempoJumpCount === 1 ? "" : "s"} · ${tempoRampCount} ramp${tempoRampCount === 1 ? "" : "s"}`}
+            >
+              {tempoEvents.length} pt
+              {tempoEvents.length > 1
+                ? ` · ${tempoJumpCount}J/${tempoRampCount}R`
+                : ""}
+            </span>
+          </button>
+        </div>
+
+        {tempoMapMenuOpen ? (
+          <div
+            id="grid-tempo-map-menu"
+            className="grid-tempo-map-menu"
+            role="group"
+            aria-label="Tempo map"
+          >
+            <div className="grid-bar-row grid-bar-tempo">
+              <span
+                className="tempo-map-label"
+                title="Cubase-style: same time = jump, different times = ramp. Edit dense maps on the Tempo Track."
+              >
+                Tempo map
+              </span>
+              <button
+                type="button"
+                className={`tempo-map-visibility${tempoTrackVisible ? " on" : ""}`}
+                data-testid="tempo-track-toggle"
+                title={
+                  tempoTrackVisible
+                    ? "Hide the Tempo Track lane under the ruler"
+                    : "Show the advanced Tempo Track lane under the ruler (primary editor for dense maps)"
+                }
+                onClick={toggleTempoTrackVisible}
+              >
+                {tempoTrackVisible ? "Hide Tempo Track" : "Show Tempo Track"}
+              </button>
+              {tempoEvents.length > TEMPO_MAP_DENSE_THRESHOLD ? (
+                <button
+                  type="button"
+                  className={`tempo-map-list-toggle${tempoMapListExpanded ? " on" : ""}`}
+                  title={
+                    tempoMapListExpanded
+                      ? "Hide the dense tempo-map list — prefer the Tempo Track"
+                      : "Show a capped scrollable tempo-map list"
+                  }
+                  aria-expanded={tempoMapListExpanded}
+                  onClick={() => setTempoMapListExpanded((prev) => !prev)}
+                >
+                  {tempoMapListExpanded ? "Hide list" : "Show list"}
+                </button>
+              ) : null}
+              {tempoEvents.length > TEMPO_MAP_DENSE_THRESHOLD &&
+              !tempoMapListExpanded ? (
+                <span className="tempo-map-dense-hint">
+                  Same t = jump · different t = ramp — edit on Tempo Track
+                </span>
+              ) : null}
+              <button
+                type="button"
+                className="tempo-map-add"
+                disabled={editsLocked}
+                title={
+                  editsLocked
+                    ? SHOW_MODE_BANNER
+                    : "Add a tempo change at the playhead (snapped when Magnetic snap is on)"
+                }
+                onClick={() => {
+                  if (editsLocked) return;
+                  if (!allowShowEdit("projectSettings", "tempo map")) return;
+                  setTempoMapBpmDraft(null);
+                  const t = applySnap(
+                    currentTime,
+                    project.settings,
+                    false,
+                  );
+                  setProject((p) => {
+                    const next = upsertTempoEvent(
+                      p.settings,
+                      t,
+                      p.settings.bpm,
+                    );
+                    return updateSettings(p, {
+                      tempoMap: next.tempoMap,
+                      bpm: next.bpm,
+                    });
+                  });
+                  setStatus(
+                    `Tempo change at ${formatAbsoluteTime(applySnap(currentTime, project.settings, false))}`,
+                  );
+                }}
+              >
+                + at playhead
+              </button>
+            </div>
+
+            {tempoEvents.length <= TEMPO_MAP_DENSE_THRESHOLD ||
+            tempoMapListExpanded ? (
+              <div className="grid-bar-row grid-bar-tempo-list">
+                <ul
+                  className={`tempo-map-list${
+                    tempoEvents.length > TEMPO_MAP_DENSE_THRESHOLD
+                      ? " dense"
+                      : ""
+                  }`}
+                >
+                  {tempoEvents.map((ev, idx) => (
+                    <li
+                      key={`${ev.tAbs}-${ev.bpm}-${idx}`}
+                      className="tempo-map-row"
+                    >
+                      <input
+                        type="number"
+                        className="tempo-map-t"
+                        min={0}
+                        step={0.001}
+                        value={ev.tAbs}
+                        disabled={editsLocked}
+                        title={
+                          editsLocked
+                            ? SHOW_MODE_BANNER
+                            : "Absolute time (s). Same time as another point = jump; different times = ramp."
+                        }
+                        aria-label={`Tempo change ${idx + 1} time`}
+                        onChange={(e) => {
+                          if (editsLocked) return;
+                          const tAbs = Number(e.target.value);
+                          if (!Number.isFinite(tAbs)) return;
+                          setProject((p) => {
+                            const map = tempoMapFromSettings(p.settings).map(
+                              (x, i) =>
+                                i === idx
+                                  ? { tAbs: Math.max(0, tAbs), bpm: x.bpm }
+                                  : { tAbs: x.tAbs, bpm: x.bpm },
+                            );
+                            return updateSettings(p, { tempoMap: map });
+                          });
+                        }}
+                      />
+                      <span className="unit">s</span>
+                      <input
+                        className="tempo-map-bpm"
+                        type="text"
+                        inputMode="numeric"
+                        pattern="[0-9]*"
+                        maxLength={3}
+                        size={3}
+                        value={
+                          tempoMapBpmDraft?.index === idx
+                            ? tempoMapBpmDraft.text
+                            : String(ev.bpm)
+                        }
+                        readOnly={editsLocked}
+                        disabled={editsLocked}
+                        title={
+                          editsLocked
+                            ? SHOW_MODE_BANNER
+                            : "Whole BPM only. Clear and type, then Enter or blur to apply."
+                        }
+                        aria-label={`Tempo change ${idx + 1} BPM`}
+                        onChange={(e) => {
+                          if (editsLocked) return;
+                          const v = e.target.value;
+                          if (v !== "" && !/^\d+$/.test(v)) return;
+                          setTempoMapBpmDraft({ index: idx, text: v });
+                        }}
+                        onBlur={() => {
+                          if (
+                            tempoMapBpmDraft == null ||
+                            tempoMapBpmDraft.index !== idx
+                          ) {
+                            return;
+                          }
+                          const trimmed = tempoMapBpmDraft.text.trim();
+                          setTempoMapBpmDraft(null);
+                          if (editsLocked || trimmed === "") return;
+                          const raw = Number(trimmed);
+                          if (!Number.isFinite(raw)) return;
+                          setProject((p) => {
+                            const map = tempoMapFromSettings(p.settings).map(
+                              (x, i) =>
+                                i === idx
+                                  ? { tAbs: x.tAbs, bpm: clampBpm(raw) }
+                                  : { tAbs: x.tAbs, bpm: x.bpm },
+                            );
+                            return updateSettings(p, { tempoMap: map });
+                          });
+                        }}
+                        onKeyDown={(e) => {
+                          if (e.key !== "Enter") return;
+                          e.preventDefault();
+                          (e.target as HTMLInputElement).blur();
+                        }}
+                      />
+                      <span className="unit">BPM</span>
+                      <button
+                        type="button"
+                        className="tempo-map-remove"
+                        disabled={editsLocked || tempoEvents.length <= 1}
+                        title={
+                          editsLocked
+                            ? SHOW_MODE_BANNER
+                            : "Remove this tempo change"
+                        }
+                        aria-label={`Remove tempo change ${idx + 1}`}
+                        onClick={() => {
+                          if (editsLocked) return;
+                          if (
+                            !allowShowEdit("projectSettings", "tempo map")
+                          )
+                            return;
+                          setTempoMapBpmDraft(null);
+                          setProject((p) => {
+                            const next = removeTempoEventAt(p.settings, idx);
+                            return updateSettings(p, {
+                              tempoMap: next.tempoMap,
+                              bpm: next.bpm,
+                            });
+                          });
+                        }}
+                      >
+                        ×
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ) : null}
+          </div>
+        ) : null}
       </div>
       ) : null}
 
@@ -4442,7 +4511,10 @@ export function App() {
               {PYRO_SAFETY_COPY}
             </p>
           ) : null}
-          <p className="dept-place-legend" title="Checked departments receive Cue at playhead / N">
+          <p
+            className="dept-place-legend"
+            title={`Checked departments receive Cue at playhead / ${shortcutLabel("placeCue")}. Double-click a track to place on that track only. Hold Alt for free placement. Select a cue → Copy to… for other departments.`}
+          >
             Place on
           </p>
           <ul className="dept-list">
@@ -4610,13 +4682,6 @@ export function App() {
               </>
             )}
           </div>
-          <p className="hint">
-            Check departments under Place on, then{" "}
-            <kbd>{shortcutLabel("placeCue")}</kbd> / Cue at
-            playhead creates one cue per checked dept. Double-click a track to
-            place on that track only. Hold Alt for free (unsnapped) placement.
-            Select a cue → Copy to… for other departments.
-          </p>
         </aside>
 
         <main className="timeline-wrap">
@@ -5095,9 +5160,13 @@ export function App() {
       </div>
 
       <footer className="footer">
-        <span>{status}</span>
-        {" · "}
-        <span className="safety">{PYRO_SAFETY_COPY}</span>
+        <span className="footer-status">{status}</span>
+        <span className="footer-sep" aria-hidden>
+          ·
+        </span>
+        <span className="safety footer-safety" title={PYRO_SAFETY_COPY}>
+          {PYRO_SAFETY_FOOTER}
+        </span>
       </footer>
 
       <ExportDialog
