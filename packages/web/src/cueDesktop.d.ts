@@ -17,7 +17,10 @@ type CueDesktopShortcutAction =
   | "toggleLoop"
   | "help";
 
-/** Native application File menu → renderer (Electron). */
+/**
+ * Native application menu → renderer (Electron).
+ * Document actions come from File; `timecode` comes from Window → Timecode….
+ */
 type CueDesktopFileAction =
   | "new"
   | "open"
@@ -25,7 +28,8 @@ type CueDesktopFileAction =
   | "import-tempo-midi"
   | "save"
   | "share"
-  | "export";
+  | "export"
+  | "timecode";
 
 /** Sibling audio attached by desktop Open when found next to the project JSON. */
 type CueDesktopSiblingMedia = {

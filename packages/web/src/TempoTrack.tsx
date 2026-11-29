@@ -104,12 +104,16 @@ function isTextEntryTarget(el: EventTarget | null): boolean {
 export interface TempoTrackProps {
   settings: ProjectSettings;
   durationSec: number;
+  /** Current playhead (file-relative) for + at playhead. */
+  playheadSec: number;
   editsLocked: boolean;
   showModeBanner: string;
   onChangeMap: (tempoMap: TempoEvent[], bpm: number) => void;
   allowEdit: () => boolean;
   /** Snap absolute time when placing / dragging horizontally. */
   snapTime: (tAbs: number) => number;
+  formatPlayheadTime: (tAbs: number) => string;
+  onStatus?: (message: string) => void;
 }
 
 /**
@@ -119,11 +123,14 @@ export interface TempoTrackProps {
 export function TempoTrack({
   settings,
   durationSec,
+  playheadSec,
   editsLocked,
   showModeBanner,
   onChangeMap,
   allowEdit,
   snapTime,
+  formatPlayheadTime,
+  onStatus,
 }: TempoTrackProps) {
   const events = useMemo(
     () => tempoMapFromSettings(settings),
@@ -350,6 +357,26 @@ export function TempoTrack({
           <br />
           {lo}
         </span>
+        <button
+          type="button"
+          className="tempo-track-add-btn"
+          disabled={editsLocked}
+          title={
+            editsLocked
+              ? showModeBanner
+              : "Add a tempo change at the playhead (snapped when Magnetic snap is on)"
+          }
+          onClick={() => {
+            if (editsLocked) return;
+            if (!allowEdit()) return;
+            const t = snapTime(playheadSec);
+            const next = upsertTempoEvent(settings, t, settings.bpm);
+            onChangeMap(next.tempoMap, next.bpm);
+            onStatus?.(`Tempo change at ${formatPlayheadTime(t)}`);
+          }}
+        >
+          + playhead
+        </button>
         {selectedIdx != null && selectedIdx < events.length - 1 ? (
           <button
             type="button"

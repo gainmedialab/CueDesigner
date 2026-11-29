@@ -31,7 +31,9 @@ export type CueDesktopFileAction =
   | "import-tempo-midi"
   | "save"
   | "share"
-  | "export";
+  | "export"
+  /** Window → Timecode… (same cue:file channel as File actions). */
+  | "timecode";
 
 export type CueDesktopSiblingMedia = {
   name: string;
@@ -83,6 +85,7 @@ const FILE_ACTIONS = new Set<CueDesktopFileAction>([
   "save",
   "share",
   "export",
+  "timecode",
 ]);
 
 function isFilePayload(value: unknown): value is CueDesktopFilePayload {

@@ -90,3 +90,22 @@ export function supportsAudioOutputSinkId(): boolean {
     return false;
   }
 }
+
+/**
+ * Empty / blocked device picker option label.
+ * Prefer the operator-facing issue (truncated) over opaque "Blocked".
+ */
+export function devicePickerEmptyLabel(
+  loading: boolean,
+  issue: string | null | undefined,
+  emptyFallback: string,
+  maxLen = 42,
+): string {
+  if (loading) return "Scanning…";
+  const trimmed = issue?.trim();
+  if (trimmed) {
+    if (trimmed.length <= maxLen) return trimmed;
+    return `${trimmed.slice(0, Math.max(0, maxLen - 1))}…`;
+  }
+  return emptyFallback;
+}

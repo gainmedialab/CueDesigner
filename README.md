@@ -103,7 +103,7 @@ npm run typecheck
 
 The default Edit / Show Mode shell keeps **Play · clock · scrub · Next countdown · Cue at playhead** on the primary transport row. Secondary controls use progressive disclosure (macOS HIG–aligned) via trailing chips — **Sync**, **Gen**, **Loop**, **Grid**, **OSC** — each opening one exclusive drawer. Armed / locked / generating / listening states stay visible on the chips when drawers are closed. Keyboard shortcuts live in a **?** help popover (also **?** / Shift+/); **Esc** dismisses drawers and help. Intended for desktop / Electron at ~1280px+; not a mobile layout pass.
 
-**File menu (HIG):** New / Open / Open Shared / **Import tempo MIDI…** / Save / Share / Export live under **File** — native application menu in Electron (with ⌘/Ctrl accelerators), in-app **File** dropdown on web (and as a Win/Linux desktop backup). Topbar chrome keeps **Edit Mode / Show Mode** and primary **Import audio**.
+**File menu (HIG):** New / Open / Open Shared / **Import Tempo MIDI…** / Save / Share / Export live under **File** — native application menu in Electron (with ⌘/Ctrl accelerators), in-app **File** dropdown on web (and as a Win/Linux desktop backup). Topbar chrome keeps **Edit Mode / Show Mode** and primary **Import audio**.
 
 ### Desktop ↔ web parity
 
@@ -127,9 +127,9 @@ Open the **Grid** drawer from the transport trailing chips:
 
 | Control | What it does |
 |---------|----------------|
-| **BPM** | Primary / first-segment tempo (whole BPM only); kept in sync with the first tempo-map event |
-| **Tempo map** | Mid-track tempo points (`tAbs` + BPM + Jump/Ramp). **+ at playhead** inserts a point; **J/R** toggles the outgoing segment. Grid, snap, musical position, and Click follow jump holds and linear BPM ramps. Timeline **Tempo** track (under the ruler) edits the same map graphically |
-| **Time sig** | Beats per bar / beat unit (e.g. 4/4) |
+| **BPM** | Under **Timing ▾** — primary / first-segment tempo (whole BPM only); kept in sync with the first tempo-map event |
+| **Tempo track** | Chip toggles the timeline Tempo lane (under the ruler). Edit Jump/Ramp points there; **+ playhead** inserts at the playhead. Grid, snap, musical position, and Click follow jump holds and linear BPM ramps |
+| **Time sig** | Under **Timing ▾** — beats per bar / beat unit (e.g. 4/4) |
 | **Downbeat** | Offset of bar 1 beat 1 from file start (seconds); shared by snap, grid, musical time, and click |
 | **Snap** | Grid resolution: Bar, Beat, 1/4, 1/8, 1/16, 1/32 |
 | **Magnetic snap** | When on, place/drag snaps to the grid |
@@ -221,7 +221,7 @@ Open the **Gen** drawer (chip shows Disarmed / Armed / Generating). **Generate**
 | **LTC out** | Dedicated Web Audio `AudioContext` + `setSinkId` + `ChannelMerger` | Transport-locked: emits only while **Internal** transport is **playing** and **Arm** is on. Pick **Out** device + **Ch**. Uses project **FPS** + **TC offset**. |
 | **MTC out** | Web MIDI `MIDIOutput.send` quarter-frames (`0xF1`) | Same transport-locked arm model. Pick **MIDI** output port (IAC / USB / desk). Switching flavour disarms the previous backend so only one outgoing clock is live. Status notes when project FPS has no exact MTC rate (23.976→24, 29.97 NDF→30). |
 
-**Arm / status:** Gen drawer **Arm** / **Disarm** toggle (not a silent checkbox). Status chip: **Disarmed** → **Armed** (press Play) → **Generating** while Internal plays; pause keeps Armed without emitting. Sync chip mirrors **Locked** / **Freewheel** / **Locking** / **Unlocked** and appends **FPS≠** on mismatch.
+**Arm / status:** **Window → Timecode…** (or Sync/Gen chips) opens the Timecode panel — Gen **Arm** / **Disarm** toggle (not a silent checkbox). Status chips: **Armed** / **Generating** while Internal plays; pause keeps Armed without emitting. Sync chip mirrors **Locked** / **Freewheel** / **Locking** / **Unlocked** and appends **FPS≠** on mismatch.
 
 **Safety:** Generate stays **disarmed** by default. LTC uses its own AudioContext (not the show-media path) — prefer a dedicated TC feed (BlackHole, Dante, interface card) and **never** route LTC into FOH or cue monitors (**LTC ≠ FOH**). MTC targets only the selected MIDI out (**MTC → MIDI**). When Sync is LTC/MTC chase, file Play is disabled so generate is silent (still transport-locked).
 
