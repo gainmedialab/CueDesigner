@@ -137,7 +137,7 @@ Same web UI. Electron-only: UDP OSC (`dgram`), native File Open/Save + sibling m
 
 The native **File** menu owns New / Open… / Open Shared… / Import Tempo MIDI… / Save / Share… / Export… (⌘ on macOS, Ctrl on Windows). On **Windows/Linux** the shell calls both `Menu.setApplicationMenu` and `win.setMenu(menu)` with `autoHideMenuBar: false` (Parallels smoke showed `setApplicationMenu` alone left no bar). On **macOS** the menu lives in the system menu bar.
 
-Delivery is `cue:file` IPC (preload `onFileAction`) plus a `cuedesigner-file` CustomEvent fallback for string actions. **Open** / **Open Shared** use `dialog.showOpenDialog` and send file bytes; **Save** / **Share** use `dialog.showSaveDialog` via `cue:save-file`.
+Delivery is `cue:file` IPC (preload `onFileAction`) plus a `cuedesigner-file` CustomEvent fallback for string actions. Preload `FILE_ACTIONS` must include every string action (including **Window → Timecode…** / `"timecode"`) or the bridge drops it. **Open** / **Open Shared** use `dialog.showOpenDialog` and send file bytes; **Save** / **Share** use `dialog.showSaveDialog` via `cue:save-file`.
 
 On Windows/Linux, Ctrl+N/O/S/E are also handled in `before-input-event`. Bare-letter transport keys (F/S/C/N/…) use the IPC bridge on **all** desktops; the renderer **does not** also run those letters from DOM keydown (that double-toggled Follow/Snap/Loop on Windows). CustomEvent shortcut fallback is only used when preload `onShortcut` is missing.
 

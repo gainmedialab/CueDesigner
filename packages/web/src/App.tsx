@@ -1615,29 +1615,28 @@ export function App() {
     if (useShortcutCustomEvent) {
       window.addEventListener("cuedesigner-shortcut", onDesktopShortcut);
     }
-    const onDesktopFile = (ev: Event) => {
-      const detail = (ev as CustomEvent<CueDesktopFilePayload>).detail;
-      if (detail != null) runFileActionRef.current(detail);
-    };
-
-    // Prefer preload IPC. CustomEvent is only for stale preloads that lack onFileAction
-    // (main still dual-dispatches string actions — avoid double Save/New dialogs).
+    // Prefer preload IPC for File actions. CustomEvent:
+    // - full fallback when onFileAction is missing
+    // - Timecode-only dual-path when IPC is live (stale preloads may drop
+    //   "timecode" from FILE_ACTIONS while main still dual-dispatches it)
     const unsubFile = window.cueDesktop?.onFileAction?.((payload) => {
       runFileActionRef.current(payload);
     });
-    const useFileCustomEvent = !window.cueDesktop?.onFileAction;
-    if (useFileCustomEvent) {
-      window.addEventListener("cuedesigner-file", onDesktopFile);
-    }
+    const hasFileIpc = Boolean(window.cueDesktop?.onFileAction);
+    const onDesktopFile = (ev: Event) => {
+      const detail = (ev as CustomEvent<CueDesktopFilePayload>).detail;
+      if (detail == null) return;
+      if (hasFileIpc && detail !== "timecode") return;
+      runFileActionRef.current(detail);
+    };
+    window.addEventListener("cuedesigner-file", onDesktopFile);
 
     return () => {
       document.removeEventListener("keydown", onKeyDown, true);
       if (useShortcutCustomEvent) {
         window.removeEventListener("cuedesigner-shortcut", onDesktopShortcut);
       }
-      if (useFileCustomEvent) {
-        window.removeEventListener("cuedesigner-file", onDesktopFile);
-      }
+      window.removeEventListener("cuedesigner-file", onDesktopFile);
       unsubDesktop?.();
       unsubFile?.();
     };

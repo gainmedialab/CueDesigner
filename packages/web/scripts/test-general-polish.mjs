@@ -69,6 +69,17 @@ assert.match(desktopDts, /\|\s*"timecode"/);
 assert.match(mainSrc, /label: "Timecode…"/);
 assert.match(mainSrc, /\|\s*"timecode"/);
 assert.match(mainSrc, /is\("KeyT", "t"\)/);
+// Preload must whitelist "timecode" or Window → Timecode… is silently dropped.
+const preloadSrc = fs.readFileSync(
+  path.join(__dirname, "../../electron/src/preload.ts"),
+  "utf8",
+);
+assert.match(preloadSrc, /\|\s*"timecode"/);
+assert.match(
+  preloadSrc,
+  /FILE_ACTIONS = new Set<CueDesktopFileAction>\(\[[^\]]*"[^"]*timecode"/s,
+);
+assert.match(appSrc, /detail !== "timecode"/);
 // Sync/Gen are chips → panel, not chrome drawers.
 assert.doesNotMatch(appSrc, /shellDrawer === "sync"/);
 assert.doesNotMatch(appSrc, /shellDrawer === "generate"/);
