@@ -240,6 +240,8 @@ export function App() {
   const [tempoMapListExpanded, setTempoMapListExpanded] = useState(false);
   /** Tempo map / track controls nest under Tempo ▾ (collapsed by default). */
   const [tempoMapMenuOpen, setTempoMapMenuOpen] = useState(false);
+  /** Niche timing (Downbeat / FPS / TC offset) under Timing ▾ — keep BPM/snap primary. */
+  const [gridTimingMenuOpen, setGridTimingMenuOpen] = useState(false);
   /** Scrollport scrollLeft — drives viewport waveform redraw. */
   const [timelineScrollLeft, setTimelineScrollLeft] = useState(0);
   /** User Follow preference — only the checkbox toggles this (latches across play/pause). */
@@ -357,6 +359,8 @@ export function App() {
   helpOpenRef.current = helpOpen;
   const tempoMapMenuOpenRef = useRef(tempoMapMenuOpen);
   tempoMapMenuOpenRef.current = tempoMapMenuOpen;
+  const gridTimingMenuOpenRef = useRef(gridTimingMenuOpen);
+  gridTimingMenuOpenRef.current = gridTimingMenuOpen;
   const shortcutSettingsOpenRef = useRef(shortcutSettingsOpen);
   shortcutSettingsOpenRef.current = shortcutSettingsOpen;
   const fileMenuOpenRef = useRef(fileMenuOpen);
@@ -1436,8 +1440,14 @@ export function App() {
       }
       if (isTextEntryTarget(e.target)) return;
 
-      // Escape closes File menu / shell drawers / help / Tempo ▾ / customize first.
+      // Escape closes File menu / shell drawers / help / Timing ▾ / Tempo ▾ / customize first.
       if (e.code === "Escape" || e.key === "Escape") {
+        if (gridTimingMenuOpenRef.current) {
+          e.preventDefault();
+          e.stopPropagation();
+          setGridTimingMenuOpen(false);
+          return;
+        }
         if (tempoMapMenuOpenRef.current) {
           e.preventDefault();
           e.stopPropagation();
@@ -2314,13 +2324,17 @@ export function App() {
       setShellDrawer((prev) => (prev === id ? null : id));
       setHelpOpen(false);
       setTempoMapMenuOpen(false);
+      setGridTimingMenuOpen(false);
     },
     [],
   );
 
-  // Nest Tempo map panel only while Grid is open.
+  // Nest Timing / Tempo panels only while Grid is open.
   useEffect(() => {
-    if (shellDrawer !== "grid") setTempoMapMenuOpen(false);
+    if (shellDrawer !== "grid") {
+      setTempoMapMenuOpen(false);
+      setGridTimingMenuOpen(false);
+    }
   }, [shellDrawer]);
 
   const patchOscPrefs = useCallback((patch: Partial<OscPrefs>) => {
@@ -3810,7 +3824,7 @@ export function App() {
         <div
           className="grid-bar-row grid-bar-settings"
           role="group"
-          aria-label="Grid, click, and zoom"
+          aria-label="BPM and snap"
         >
         <label className="grid-field bpm-field">
           BPM
@@ -3895,85 +3909,6 @@ export function App() {
           </span>
         </label>
         <label className="grid-field">
-          Downbeat
-          <input
-            type="number"
-            min={0}
-            step={0.001}
-            value={project.settings.downbeatOffsetSec}
-            disabled={editsLocked}
-            title={
-              editsLocked
-                ? SHOW_MODE_BANNER
-                : "Downbeat offset from file start (seconds)"
-            }
-            onChange={(e) => {
-              if (editsLocked) return;
-              const downbeatOffsetSec = Number(e.target.value);
-              if (!Number.isFinite(downbeatOffsetSec)) return;
-              setProject((p) =>
-                updateSettings(p, {
-                  downbeatOffsetSec: Math.max(0, downbeatOffsetSec),
-                }),
-              );
-            }}
-          />
-          <span className="unit">s</span>
-        </label>
-        <label className="grid-field">
-          FPS
-          <select
-            value={project.settings.fps}
-            disabled={editsLocked}
-            title={
-              editsLocked
-                ? SHOW_MODE_BANNER
-                : "Project frame rate for show timecode"
-            }
-            onChange={(e) => {
-              if (editsLocked) return;
-              setProject((p) =>
-                updateSettings(p, {
-                  fps: e.target.value as FrameRateLabel,
-                }),
-              );
-            }}
-          >
-            {FRAME_RATE_LABELS.map((label) => (
-              <option key={label} value={label}>
-                {label}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="grid-field">
-          TC offset
-          <input
-            type="text"
-            className="tc-offset-input"
-            value={tcOffsetDisplay}
-            spellCheck={false}
-            readOnly={editsLocked}
-            disabled={editsLocked}
-            title={
-              editsLocked
-                ? SHOW_MODE_BANNER
-                : "Show timecode at file start (HH:MM:SS:FF)"
-            }
-            placeholder="HH:MM:SS:FF"
-            onChange={(e) => {
-              if (editsLocked) return;
-              setTcOffsetDraft(e.target.value);
-            }}
-            onBlur={commitTcOffset}
-            onKeyDown={(e) => {
-              if (e.key === "Enter") {
-                (e.target as HTMLInputElement).blur();
-              }
-            }}
-          />
-        </label>
-        <label className="grid-field">
           Snap
           <select
             value={project.settings.gridResolution}
@@ -4009,6 +3944,26 @@ export function App() {
           />
           Magnetic snap
         </label>
+          <button
+            type="button"
+            className={`grid-timing-menu-toggle${gridTimingMenuOpen ? " open" : ""}`}
+            data-testid="grid-timing-menu-toggle"
+            aria-expanded={gridTimingMenuOpen}
+            aria-controls="grid-timing-menu"
+            title="Downbeat, FPS, and show TC offset (collapsed by default)"
+            onClick={() => {
+              setGridTimingMenuOpen((prev) => !prev);
+              setTempoMapMenuOpen(false);
+            }}
+          >
+            Timing
+            <span className="grid-timing-menu-caret" aria-hidden>
+              {gridTimingMenuOpen ? "▴" : "▾"}
+            </span>
+            <span className="grid-timing-menu-meta" title="Project FPS">
+              {project.settings.fps}
+            </span>
+          </button>
         </div>
 
         <div
@@ -4128,7 +4083,10 @@ export function App() {
             aria-expanded={tempoMapMenuOpen}
             aria-controls="grid-tempo-map-menu"
             title="Tempo map and Tempo Track (collapsed by default)"
-            onClick={() => setTempoMapMenuOpen((prev) => !prev)}
+            onClick={() => {
+              setTempoMapMenuOpen((prev) => !prev);
+              setGridTimingMenuOpen(false);
+            }}
           >
             Tempo
             <span className="tempo-map-menu-caret" aria-hidden>
@@ -4145,6 +4103,97 @@ export function App() {
             </span>
           </button>
         </div>
+
+        {gridTimingMenuOpen ? (
+          <div
+            id="grid-timing-menu"
+            className="grid-timing-menu"
+            role="group"
+            aria-label="Downbeat, FPS, and TC offset"
+          >
+            <div className="grid-bar-row grid-bar-timing">
+              <label className="grid-field">
+                Downbeat
+                <input
+                  type="number"
+                  min={0}
+                  step={0.001}
+                  value={project.settings.downbeatOffsetSec}
+                  disabled={editsLocked}
+                  title={
+                    editsLocked
+                      ? SHOW_MODE_BANNER
+                      : "Downbeat offset from file start (seconds)"
+                  }
+                  onChange={(e) => {
+                    if (editsLocked) return;
+                    const downbeatOffsetSec = Number(e.target.value);
+                    if (!Number.isFinite(downbeatOffsetSec)) return;
+                    setProject((p) =>
+                      updateSettings(p, {
+                        downbeatOffsetSec: Math.max(0, downbeatOffsetSec),
+                      }),
+                    );
+                  }}
+                />
+                <span className="unit">s</span>
+              </label>
+              <label className="grid-field">
+                FPS
+                <select
+                  value={project.settings.fps}
+                  disabled={editsLocked}
+                  title={
+                    editsLocked
+                      ? SHOW_MODE_BANNER
+                      : "Project frame rate for show timecode"
+                  }
+                  onChange={(e) => {
+                    if (editsLocked) return;
+                    setProject((p) =>
+                      updateSettings(p, {
+                        fps: e.target.value as FrameRateLabel,
+                      }),
+                    );
+                  }}
+                >
+                  {FRAME_RATE_LABELS.map((label) => (
+                    <option key={label} value={label}>
+                      {label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="grid-field">
+                TC offset
+                <input
+                  type="text"
+                  className="tc-offset-input"
+                  value={tcOffsetDisplay}
+                  spellCheck={false}
+                  readOnly={editsLocked}
+                  disabled={editsLocked}
+                  title={
+                    editsLocked
+                      ? SHOW_MODE_BANNER
+                      : "Show timecode at file start (HH:MM:SS:FF)"
+                  }
+                  placeholder="HH:MM:SS:FF"
+                  onChange={(e) => {
+                    if (editsLocked) return;
+                    setTcOffsetDraft(e.target.value);
+                  }}
+                  onBlur={commitTcOffset}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") {
+                      (e.target as HTMLInputElement).blur();
+                    }
+                  }}
+                />
+              </label>
+            </div>
+          </div>
+        ) : null}
 
         {tempoMapMenuOpen ? (
           <div

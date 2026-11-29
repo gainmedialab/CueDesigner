@@ -1183,7 +1183,8 @@ button.mode-toggle.edit {
   padding-bottom: 0.05rem;
 }
 
-.tempo-map-menu-toggle {
+.tempo-map-menu-toggle,
+.grid-timing-menu-toggle {
   margin-left: auto;
   display: inline-flex;
   align-items: center;
@@ -1199,12 +1200,14 @@ button.mode-toggle.edit {
   cursor: pointer;
 }
 
-.tempo-map-menu-toggle:hover {
+.tempo-map-menu-toggle:hover,
+.grid-timing-menu-toggle:hover {
   color: var(--text);
   border-color: #3d4d66;
 }
 
-.tempo-map-menu-toggle.open {
+.tempo-map-menu-toggle.open,
+.grid-timing-menu-toggle.open {
   color: var(--text);
   border-color: #3d4d66;
   background: #1c2430;
@@ -1216,22 +1219,36 @@ button.mode-toggle.edit {
   color: var(--text);
 }
 
-.tempo-map-menu-caret {
+.tempo-map-menu-caret,
+.grid-timing-menu-caret {
   font-size: 0.65rem;
   opacity: 0.8;
 }
 
-.tempo-map-menu-toggle .tempo-map-count {
+.tempo-map-menu-toggle .tempo-map-count,
+.grid-timing-menu-toggle .grid-timing-menu-meta {
   font-weight: 500;
+  font-family: var(--mono);
+  font-size: 0.68rem;
+  color: var(--text-muted);
 }
 
-.grid-tempo-map-menu {
+.grid-timing-menu-toggle.open .grid-timing-menu-meta {
+  color: var(--text);
+}
+
+.grid-tempo-map-menu,
+.grid-timing-menu {
   display: flex;
   flex-direction: column;
   gap: 0.35rem;
   border-top: 1px solid rgba(42, 52, 68, 0.65);
   padding-top: 0.4rem;
   min-width: 0;
+}
+
+.grid-bar-timing {
+  gap: 0.45rem 0.75rem;
 }
 
 .grid-bar-tempo {

@@ -43,6 +43,16 @@ assert.match(
   /tempoEvents\.length > 1\s*\?\s*tempoChip\s*:\s*null/,
 );
 
+// Grid Timing ▾ nests Downbeat / FPS / TC offset; primary keeps BPM + snap.
+assert.match(appSrc, /gridTimingMenuOpen/);
+assert.match(appSrc, /data-testid="grid-timing-menu-toggle"/);
+assert.match(appSrc, /aria-controls="grid-timing-menu"/);
+assert.match(appSrc, /id="grid-timing-menu"/);
+assert.match(cssSrc, /\.grid-timing-menu-toggle/);
+assert.match(cssSrc, /\.grid-timing-menu\b/);
+assert.match(appSrc, /grid-bar-row grid-bar-timing/);
+assert.match(appSrc, /tempo-map-menu-toggle/);
+
 console.log(
   JSON.stringify({
     ok: true,
@@ -52,5 +62,6 @@ console.log(
     oscDesktopOnly: true,
     devicePickerCopy: true,
     gridIdleMeta: true,
+    gridTimingDisclosure: true,
   }),
 );
