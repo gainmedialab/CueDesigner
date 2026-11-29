@@ -25,6 +25,7 @@ import {
   GRID_RESOLUTIONS,
   gridLineTimes,
   gridResolutionLabel,
+  importTempoMapFromMidi,
   isValidLoopRegion,
   lanePercentToTime,
   loopRegionFromPause,
@@ -141,6 +142,7 @@ import {
 import { buildZipBlob, downloadBlob, readZipEntries } from "./zipDownload";
 
 const ACCEPT_AUDIO = ".wav,.aiff,.aif,.mp3,.m4a,.ogg,audio/*";
+const ACCEPT_MIDI = ".mid,.midi,audio/midi,audio/x-midi,application/x-midi";
 /** Matches `.track` label column / ruler gutter width. */
 const TRACK_LABEL_W = 100;
 const ZOOM_STEP = 1.25;
@@ -345,6 +347,7 @@ export function App() {
   const audioInputRef = useRef<HTMLInputElement>(null);
   const projectInputRef = useRef<HTMLInputElement>(null);
   const sharePackageInputRef = useRef<HTMLInputElement>(null);
+  const tempoMidiInputRef = useRef<HTMLInputElement>(null);
   const waveCanvasRef = useRef<HTMLCanvasElement>(null);
   const timelineScrollRef = useRef<HTMLDivElement>(null);
   /** Mirrors timelineZoom for RAF follow / programmatic scroll (updated each render). */
@@ -1571,6 +1574,49 @@ export function App() {
     }
   };
 
+  const importTempoMidiFromFile = useCallback(
+    async (file: File) => {
+      if (!allowShowEdit("projectSettings", "tempo map")) return;
+      try {
+        setStatus(`Importing tempo MIDI ${file.name}…`);
+        const bytes = new Uint8Array(await file.arrayBuffer());
+        const imported = importTempoMapFromMidi(bytes, {
+          anchorSec: project.settings.downbeatOffsetSec,
+          fallbackBpm: project.settings.bpm,
+        });
+        setTempoMapBpmDraft(null);
+        setProject((p) =>
+          updateSettings(p, {
+            tempoMap: imported.tempoMap,
+            bpm: imported.bpm,
+          }),
+        );
+        const rampNote =
+          imported.rampCount > 0
+            ? ` ${imported.rampCount} ramp${imported.rampCount === 1 ? "" : "s"} inferred.`
+            : "";
+        const startNote = imported.usedFallbackAtStart
+          ? ` Prepended ${imported.bpm} BPM at the current downbeat because the MIDI file's first explicit tempo change starts later.`
+          : "";
+        setStatus(
+          `Imported ${imported.sourceEventCount} MIDI tempo event${imported.sourceEventCount === 1 ? "" : "s"} from ${file.name} into ${imported.importedEventCount} CueDesigner tempo point${imported.importedEventCount === 1 ? "" : "s"}.${rampNote}${startNote}`,
+        );
+      } catch (err) {
+        setStatus(
+          `Tempo MIDI import failed: ${err instanceof Error ? err.message : String(err)}`,
+        );
+      }
+    },
+    [allowShowEdit, project.settings],
+  );
+
+  const onImportTempoMidi = async (e: ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+    await importTempoMidiFromFile(file);
+  };
+
   /** Electron Save dialog when available; otherwise <a download>. */
   const deliverDownload = async (filename: string, fileBlob: Blob) => {
     const saveFile = window.cueDesktop?.saveFile;
@@ -2165,6 +2211,12 @@ export function App() {
         );
         return;
       }
+      if (payload.action === "import-tempo-midi") {
+        void importTempoMidiFromFile(
+          fileFromBase64(payload.name, payload.base64, "audio/midi"),
+        );
+        return;
+      }
     }
 
     switch (payload) {
@@ -2177,6 +2229,9 @@ export function App() {
         break;
       case "open-shared":
         sharePackageInputRef.current?.click();
+        break;
+      case "import-tempo-midi":
+        tempoMidiInputRef.current?.click();
         break;
       case "save":
         void onSaveProject();
@@ -2319,6 +2374,20 @@ export function App() {
                     <button
                       type="button"
                       role="menuitem"
+                      title="Import a Standard MIDI File tempo track (.mid)"
+                      onClick={() => {
+                        setFileMenuOpen(false);
+                        tempoMidiInputRef.current?.click();
+                      }}
+                    >
+                      <span>Import tempo MIDI…</span>
+                    </button>
+                  </li>
+                  <li role="separator" className="file-menu-sep" />
+                  <li role="none">
+                    <button
+                      type="button"
+                      role="menuitem"
                       title="⌘/Ctrl+S"
                       onClick={() => {
                         setFileMenuOpen(false);
@@ -2410,6 +2479,13 @@ export function App() {
             type="file"
             accept=".zip,.cueproj.zip,application/zip"
             onChange={onOpenSharedPackage}
+          />
+          <input
+            ref={tempoMidiInputRef}
+            className="file-input"
+            type="file"
+            accept={ACCEPT_MIDI}
+            onChange={onImportTempoMidi}
           />
         </div>
       </header>
@@ -2730,7 +2806,8 @@ export function App() {
                       </li>
                       <li>
                         File: <kbd>⌘N</kbd> New · <kbd>⌘O</kbd> Open ·{" "}
-                        <kbd>⌘S</kbd> Save · <kbd>⌘E</kbd> Export
+                        Import tempo MIDI… · <kbd>⌘S</kbd> Save · <kbd>⌘E</kbd>{" "}
+                        Export
                       </li>
                       <li>
                         Hold <kbd>Alt</kbd> while placing / dragging to bypass

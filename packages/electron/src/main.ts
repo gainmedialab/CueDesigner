@@ -23,6 +23,7 @@ type BridgedFileAction =
   | "new"
   | "open"
   | "open-shared"
+  | "import-tempo-midi"
   | "save"
   | "share"
   | "export";
@@ -37,7 +38,7 @@ type SiblingMediaPayload = {
 
 /** Payload for Open / Open Shared (native dialog + file bytes). */
 type FileOpenPayload = {
-  action: "open" | "open-shared";
+  action: "open" | "open-shared" | "import-tempo-midi";
   name: string;
   /** Base64 file bytes — structured-clone safe across contextBridge. */
   base64: string;
@@ -107,7 +108,7 @@ function sendFileAction(
 }
 
 async function openWithNativeDialog(
-  action: "open" | "open-shared",
+  action: "open" | "open-shared" | "import-tempo-midi",
   browserWindow?: BrowserWindow | Electron.BaseWindow | null,
 ): Promise<void> {
   const win = resolveTargetWindow(browserWindow);
@@ -116,7 +117,12 @@ async function openWithNativeDialog(
     return;
   }
   const result = await dialog.showOpenDialog(win, {
-    title: action === "open" ? "Open Project" : "Open Shared Package",
+    title:
+      action === "open"
+        ? "Open Project"
+        : action === "open-shared"
+          ? "Open Shared Package"
+          : "Import Tempo MIDI",
     properties: ["openFile"],
     filters:
       action === "open"
@@ -124,10 +130,15 @@ async function openWithNativeDialog(
             { name: "CueDesigner Project", extensions: ["json"] },
             { name: "All Files", extensions: ["*"] },
           ]
-        : [
+        : action === "open-shared"
+          ? [
             { name: "CueDesigner Share", extensions: ["zip"] },
             { name: "All Files", extensions: ["*"] },
-          ],
+            ]
+          : [
+              { name: "Standard MIDI File", extensions: ["mid", "midi"] },
+              { name: "All Files", extensions: ["*"] },
+            ],
   });
   if (result.canceled || result.filePaths.length === 0) return;
   const filePath = result.filePaths[0]!;
@@ -286,6 +297,12 @@ function installApplicationMenu(): Electron.Menu {
           accelerator: "CmdOrControl+Shift+O",
           click: (_item, browserWindow) => {
             void openWithNativeDialog("open-shared", browserWindow);
+          },
+        },
+        {
+          label: "Import Tempo MIDI…",
+          click: (_item, browserWindow) => {
+            void openWithNativeDialog("import-tempo-midi", browserWindow);
           },
         },
         { type: "separator" },

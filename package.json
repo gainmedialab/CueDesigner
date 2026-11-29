@@ -18,6 +18,7 @@
     "test:rehearsal": "npm run build -w @cuedesigner/core && node packages/core/scripts/test-rehearsal.mjs",
     "test:show-mode": "npm run build -w @cuedesigner/core && node packages/core/scripts/test-show-mode.mjs",
     "test:tempo-map": "npm run build -w @cuedesigner/core && node packages/core/scripts/test-tempo-map.mjs",
+    "test:midi-tempo-import": "npm run build -w @cuedesigner/core && node packages/core/scripts/test-midi-tempo-import.mjs",
     "test:tempo-track-ramps": "npm run build -w @cuedesigner/core && node packages/core/scripts/test-tempo-track-ramps.mjs",
     "test:tempo-track-ui": "node packages/web/scripts/test-tempo-track-prefs.mjs",
     "dev:web": "npm run dev -w @cuedesigner/web",

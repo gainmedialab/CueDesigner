@@ -22,6 +22,7 @@ type CueDesktopFileAction =
   | "new"
   | "open"
   | "open-shared"
+  | "import-tempo-midi"
   | "save"
   | "share"
   | "export";
@@ -35,7 +36,7 @@ type CueDesktopSiblingMedia = {
 
 /** Open / Open Shared with file bytes from the native dialog. */
 type CueDesktopFileOpenPayload = {
-  action: "open" | "open-shared";
+  action: "open" | "open-shared" | "import-tempo-midi";
   name: string;
   base64: string;
   siblingMedia?: CueDesktopSiblingMedia;
