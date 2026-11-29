@@ -379,12 +379,21 @@ function installApplicationMenu(): Electron.Menu {
       ],
     },
   ];
+  const fileMenuItem = template.find(
+    (item) => item.label === (isMac ? "File" : "&File"),
+  );
+  const fileMenuEntries = Array.isArray(fileMenuItem?.submenu)
+    ? fileMenuItem.submenu
+        .filter((item) => item.type !== "separator")
+        .map((item) => item.label ?? (typeof item.role === "string" ? item.role : "(unnamed)"))
+    : [];
   const menu = Menu.buildFromTemplate(template);
   Menu.setApplicationMenu(menu);
   applicationMenu = menu;
   console.log(
     `[CueDesigner] application menu installed (platform=${process.platform})`,
   );
+  console.log(`[CueDesigner] File menu items: ${fileMenuEntries.join(" | ")}`);
   return menu;
 }
 
