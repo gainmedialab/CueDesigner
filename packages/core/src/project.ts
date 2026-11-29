@@ -33,6 +33,7 @@ export function defaultSettings(): ProjectSettings {
   return {
     bpm: 120,
     tempoMap: [{ tAbs: 0, bpm: 120 }],
+    tempoGeometry: "cubase",
     timeSignature: [4, 4],
     downbeatOffsetSec: 0,
     gridResolution: "1/4",
@@ -71,10 +72,13 @@ export function updateSettings(
     }
   }
   if (patch.tempoMap != null) {
+    // New map writes use Cubase geometry (same t = jump, different t = ramp).
+    next.tempoGeometry = "cubase";
     next.tempoMap = normalizeTempoMap(
       patch.tempoMap,
       next.bpm,
       next.downbeatOffsetSec || 0,
+      "cubase",
     );
     next.bpm = next.tempoMap[0]?.bpm ?? next.bpm;
   }
@@ -84,6 +88,7 @@ export function updateSettings(
       undefined,
       next.bpm,
       next.downbeatOffsetSec || 0,
+      next.tempoGeometry === "cubase" ? "cubase" : "legacy",
     );
   }
   if (patch.timelineZoom != null) {

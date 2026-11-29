@@ -1,7 +1,6 @@
 import {
   absoluteToBeats as coreAbsoluteToBeats,
   beatsToAbsolute as coreBeatsToAbsolute,
-  type TempoCurve,
 } from "@cuedesigner/core";
 
 /** Decode an audio File to an HTMLAudioElement-ready object URL + duration. */
@@ -213,8 +212,6 @@ export function drawPeaks(
 export interface MetronomeTempoEvent {
   tAbs: number;
   bpm: number;
-  /** Outgoing segment: jump (hold) or ramp (linear BPM to next). */
-  curve?: TempoCurve;
 }
 
 export interface MetronomeGrid {
@@ -369,15 +366,11 @@ export class Metronome {
       Number.isFinite(grid.bpm) && grid.bpm > 0 ? Math.round(grid.bpm) : 120;
     const tempoMap =
       Array.isArray(grid.tempoMap) && grid.tempoMap.length > 0
-        ? grid.tempoMap.map((e) => {
-            const ev: MetronomeTempoEvent = {
-              tAbs: Math.max(0, Number(e.tAbs) || 0),
-              bpm:
-                Number.isFinite(e.bpm) && e.bpm > 0 ? Math.round(e.bpm) : bpm,
-            };
-            if (e.curve === "ramp") ev.curve = "ramp";
-            return ev;
-          })
+        ? grid.tempoMap.map((e) => ({
+            tAbs: Math.max(0, Number(e.tAbs) || 0),
+            bpm:
+              Number.isFinite(e.bpm) && e.bpm > 0 ? Math.round(e.bpm) : bpm,
+          }))
         : [{ tAbs: grid.downbeatOffsetSec || 0, bpm }];
     this.grid = {
       ...grid,
@@ -499,12 +492,13 @@ export class Metronome {
     return n > 0 ? n : 4;
   }
 
-  /** Settings shape for shared core tempo-map math (jump + ramp). */
+  /** Settings shape for shared core tempo-map math (Cubase jump/ramp). */
   private tempoSettings() {
     return {
       bpm: this.grid.bpm > 0 ? this.grid.bpm : 120,
       timeSignature: this.grid.timeSignature,
       downbeatOffsetSec: this.grid.downbeatOffsetSec || 0,
+      tempoGeometry: "cubase" as const,
       tempoMap:
         Array.isArray(this.grid.tempoMap) && this.grid.tempoMap.length > 0
           ? this.grid.tempoMap

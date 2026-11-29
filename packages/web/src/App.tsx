@@ -55,6 +55,7 @@ import {
   snapToGrid,
   SYNC_CLOCK_SOURCES,
   tempoMapFromSettings,
+  tempoSegmentKind,
   TIME_DISPLAY_MODES,
   timeDisplayModeLabel,
   timeFieldLabel,
@@ -65,8 +66,6 @@ import {
   updateSettings,
   upsertTempoEvent,
   removeTempoEventAt,
-  setTempoEventCurve,
-  normalizeTempoCurve,
   type AppEditMode,
   type CountdownDeptScope,
   type Cue,
@@ -173,9 +172,6 @@ function sameTempoMap(
     const right = b[i]!;
     if (Math.abs(left.tAbs - right.tAbs) > 1e-6) return false;
     if (left.bpm !== right.bpm) return false;
-    if (normalizeTempoCurve(left.curve) !== normalizeTempoCurve(right.curve)) {
-      return false;
-    }
   }
   return true;
 }
@@ -1634,12 +1630,19 @@ export function App() {
           updateSettings(p, {
             tempoMap: imported.tempoMap,
             bpm: imported.bpm,
+            tempoGeometry: "cubase",
           }),
         );
-        const rampNote =
+        const geomNote = [
           imported.rampCount > 0
-            ? ` ${imported.rampCount} ramp${imported.rampCount === 1 ? "" : "s"} inferred.`
-            : "";
+            ? `${imported.rampCount} ramp${imported.rampCount === 1 ? "" : "s"}`
+            : null,
+          imported.jumpCount > 0
+            ? `${imported.jumpCount} jump${imported.jumpCount === 1 ? "" : "s"}`
+            : null,
+        ]
+          .filter(Boolean)
+          .join(", ");
         const startNote = imported.usedFallbackAtStart
           ? ` Prepended ${imported.bpm} BPM at the current downbeat because the MIDI file's first explicit tempo change starts later.`
           : "";
@@ -1655,10 +1658,10 @@ export function App() {
         }
         const trackNote =
           imported.tempoMap.length > TEMPO_MAP_DENSE_THRESHOLD
-            ? " Tempo Track shown — dense maps stay collapsed in Grid."
+            ? " Tempo Track shown — Grid keeps a compact summary."
             : " Tempo Track shown.";
         setStatus(
-          `Imported ${imported.sourceEventCount} MIDI tempo event${imported.sourceEventCount === 1 ? "" : "s"} from ${file.name} into ${imported.importedEventCount} CueDesigner tempo point${imported.importedEventCount === 1 ? "" : "s"}.${rampNote}${startNote}${visibleNote}${trackNote}`,
+          `Imported ${imported.sourceEventCount} MIDI tempo event${imported.sourceEventCount === 1 ? "" : "s"} from ${file.name} into ${imported.importedEventCount} CueDesigner tempo point${imported.importedEventCount === 1 ? "" : "s"}${geomNote ? ` (${geomNote})` : ""}.${startNote}${visibleNote}${trackNote}`,
         );
       } catch (err) {
         setStatus(
@@ -2184,6 +2187,15 @@ export function App() {
   const clockNow = formatTime(currentTime, timeMode, project.settings);
   const clockEnd = formatTime(duration, timeMode, project.settings);
   const tempoEvents = timelineTempoEvents;
+  let tempoJumpCount = 0;
+  let tempoRampCount = 0;
+  for (let i = 0; i < tempoEvents.length - 1; i += 1) {
+    const a = tempoEvents[i]!;
+    const b = tempoEvents[i + 1]!;
+    const kind = tempoSegmentKind(a, b);
+    if (kind === "jump") tempoJumpCount += 1;
+    else if (kind === "ramp" && a.bpm !== b.bpm) tempoRampCount += 1;
+  }
   const tempoChip =
     tempoEvents.length > 1
       ? `${project.settings.bpm}→${tempoEvents[tempoEvents.length - 1]!.bpm}`
@@ -3512,14 +3524,17 @@ export function App() {
           aria-label="Tempo map"
           data-testid="tempo-map"
         >
-          <span title="Tempo points + Jump/Ramp segments. The visual Tempo Track lane is the primary editor for dense MIDI imports.">
+          <span title="Cubase-style: same time = jump, different times = ramp. Edit dense maps on the Tempo Track.">
             Tempo map
           </span>
           <span
             className="tempo-map-count"
-            title={`${tempoEvents.length} tempo point${tempoEvents.length === 1 ? "" : "s"}`}
+            title={`${tempoEvents.length} point${tempoEvents.length === 1 ? "" : "s"} · ${tempoJumpCount} jump${tempoJumpCount === 1 ? "" : "s"} · ${tempoRampCount} ramp${tempoRampCount === 1 ? "" : "s"}`}
           >
-            {tempoEvents.length} pt{tempoEvents.length === 1 ? "" : "s"}
+            {tempoEvents.length} pt
+            {tempoEvents.length > 1
+              ? ` · ${tempoJumpCount}J/${tempoRampCount}R`
+              : ""}
           </span>
           <button
             type="button"
@@ -3555,11 +3570,8 @@ export function App() {
                 tempoEvents.length > TEMPO_MAP_DENSE_THRESHOLD ? " dense" : ""
               }`}
             >
-              {tempoEvents.map((ev, idx) => {
-                const curve = normalizeTempoCurve(ev.curve);
-                const isLast = idx === tempoEvents.length - 1;
-                return (
-                <li key={`${ev.tAbs}-${idx}`} className="tempo-map-row">
+              {tempoEvents.map((ev, idx) => (
+                <li key={`${ev.tAbs}-${ev.bpm}-${idx}`} className="tempo-map-row">
                   <input
                     type="number"
                     className="tempo-map-t"
@@ -3570,7 +3582,7 @@ export function App() {
                     title={
                       editsLocked
                         ? SHOW_MODE_BANNER
-                        : "Absolute time (s) where this BPM starts"
+                        : "Absolute time (s). Same time as another point = jump; different times = ramp."
                     }
                     aria-label={`Tempo change ${idx + 1} time`}
                     onChange={(e) => {
@@ -3581,14 +3593,8 @@ export function App() {
                         const map = tempoMapFromSettings(p.settings).map(
                           (x, i) =>
                             i === idx
-                              ? {
-                                  tAbs: Math.max(0, tAbs),
-                                  bpm: x.bpm,
-                                  ...(normalizeTempoCurve(x.curve) === "ramp"
-                                    ? { curve: "ramp" as const }
-                                    : {}),
-                                }
-                              : { ...x },
+                              ? { tAbs: Math.max(0, tAbs), bpm: x.bpm }
+                              : { tAbs: x.tAbs, bpm: x.bpm },
                         );
                         return updateSettings(p, { tempoMap: map });
                       });
@@ -3634,14 +3640,8 @@ export function App() {
                         const map = tempoMapFromSettings(p.settings).map(
                           (x, i) =>
                             i === idx
-                              ? {
-                                  tAbs: x.tAbs,
-                                  bpm: clampBpm(raw),
-                                  ...(normalizeTempoCurve(x.curve) === "ramp"
-                                    ? { curve: "ramp" as const }
-                                    : {}),
-                                }
-                              : { ...x },
+                              ? { tAbs: x.tAbs, bpm: clampBpm(raw) }
+                              : { tAbs: x.tAbs, bpm: x.bpm },
                         );
                         return updateSettings(p, { tempoMap: map });
                       });
@@ -3653,38 +3653,6 @@ export function App() {
                     }}
                   />
                   <span className="unit">BPM</span>
-                  <button
-                    type="button"
-                    className={`tempo-map-curve${curve === "ramp" ? " ramp" : ""}`}
-                    disabled={editsLocked || isLast}
-                    title={
-                      editsLocked
-                        ? SHOW_MODE_BANNER
-                        : isLast
-                          ? "Last point has no outgoing segment"
-                          : curve === "ramp"
-                            ? "Ramp to next — click for Jump"
-                            : "Jump to next — click for Ramp"
-                    }
-                    aria-label={`Tempo change ${idx + 1} curve ${isLast ? "n/a" : curve}`}
-                    onClick={() => {
-                      if (editsLocked || isLast) return;
-                      if (!allowShowEdit("projectSettings", "tempo map")) return;
-                      setProject((p) => {
-                        const next = setTempoEventCurve(
-                          p.settings,
-                          idx,
-                          curve === "ramp" ? "jump" : "ramp",
-                        );
-                        return updateSettings(p, {
-                          tempoMap: next.tempoMap,
-                          bpm: next.bpm,
-                        });
-                      });
-                    }}
-                  >
-                    {isLast ? "—" : curve === "ramp" ? "R" : "J"}
-                  </button>
                   <button
                     type="button"
                     className="tempo-map-remove"
@@ -3711,12 +3679,11 @@ export function App() {
                     ×
                   </button>
                 </li>
-                );
-              })}
+              ))}
             </ul>
           ) : (
             <span className="tempo-map-dense-hint">
-              Dense map — edit on Tempo Track
+              Same t = jump · different t = ramp — edit on Tempo Track
             </span>
           )}
           <button

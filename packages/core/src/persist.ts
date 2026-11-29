@@ -80,12 +80,21 @@ function normalizeSettings(raw: unknown): ProjectSettings {
   const rawMap = Array.isArray(s.tempoMap)
     ? (s.tempoMap as TempoEvent[])
     : undefined;
-  const tempoMap = normalizeTempoMap(rawMap, bpm, downbeatOffsetSec);
+  // Pre-Cubase files (no tempoGeometry) migrate omitted curve = jump into
+  // coincident pairs once; then stamp cubase so later math never re-migrates.
+  const loadGeometry = s.tempoGeometry === "cubase" ? "cubase" : "legacy";
+  const tempoMap = normalizeTempoMap(
+    rawMap,
+    bpm,
+    downbeatOffsetSec,
+    loadGeometry,
+  );
   // Primary bpm follows the first map segment (covers downbeat)
   const primaryBpm = tempoMap[0]?.bpm ?? bpm;
   return {
     bpm: primaryBpm,
     tempoMap,
+    tempoGeometry: "cubase",
     timeSignature,
     downbeatOffsetSec,
     gridResolution,

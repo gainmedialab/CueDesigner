@@ -1,5 +1,6 @@
 /**
- * Unit checks for Cubase-style tempo ramps (linear BPM interpolation).
+ * Unit checks for Cubase-style tempo geometry:
+ * different timestamps = ramp; same timestamp = jump.
  *   npm run build -w @cuedesigner/core && node packages/core/scripts/test-tempo-track-ramps.mjs
  */
 import assert from "node:assert/strict";
@@ -12,12 +13,13 @@ import {
   deserializeProject,
   formatMusicalPosition,
   gridLineTimes,
+  isSameTempoTime,
   musicalToAbsolute,
-  normalizeTempoCurve,
   normalizeTempoMap,
   serializeProject,
   setTempoEventCurve,
   snapToGrid,
+  tempoSegmentKind,
   updateSettings,
   upsertTempoEvent,
 } from "../dist/index.js";
@@ -29,89 +31,84 @@ function approx(a, b, eps = 1e-5) {
   );
 }
 
-// --- Legacy jump maps still behave as piecewise-constant --------------------
+// --- Hold via coincident jump geometry --------------------------------------
 {
+  // Cubase jump: (0,120) → (2,120)+(2,60)
   const settings = {
     bpm: 120,
     tempoMap: [
       { tAbs: 0, bpm: 120 },
+      { tAbs: 2.0, bpm: 120 },
       { tAbs: 2.0, bpm: 60 },
     ],
     timeSignature: /** @type {[number, number]} */ ([4, 4]),
     downbeatOffsetSec: 0,
     gridResolution: /** @type {const} */ ("beat"),
   };
-  assert.equal(normalizeTempoCurve(undefined), "jump");
+  assert.equal(tempoSegmentKind(settings.tempoMap[0], settings.tempoMap[1]), "ramp");
+  assert.equal(tempoSegmentKind(settings.tempoMap[1], settings.tempoMap[2]), "jump");
   assert.equal(bpmAt(1.0, settings), 120);
   assert.equal(bpmAt(2.0, settings), 60);
   approx(absoluteToBeats(2.0, settings), 4);
   approx(beatsToAbsolute(5, settings), 3.0);
 }
 
-// --- Linear ramp: BPM interpolates; beats use mean BPM ----------------------
+// --- Different timestamps = linear ramp -------------------------------------
 {
-  // Ramp 120 → 60 over 4 seconds. Midpoint BPM = 90.
-  // Mean BPM over full span = 90 → beatSec = 60/90 = 2/3 s
-  // Beats in 4 s = 4 / (2/3) = 6
   const settings = {
     bpm: 120,
     tempoMap: [
-      { tAbs: 0, bpm: 120, curve: /** @type {const} */ ("ramp") },
+      { tAbs: 0, bpm: 120 },
       { tAbs: 4.0, bpm: 60 },
     ],
     timeSignature: /** @type {[number, number]} */ ([4, 4]),
     downbeatOffsetSec: 0,
     gridResolution: /** @type {const} */ ("beat"),
   };
+  assert.equal(tempoSegmentKind(settings.tempoMap[0], settings.tempoMap[1]), "ramp");
   approx(bpmAt(0, settings), 120);
   approx(bpmAt(2.0, settings), 90);
   approx(bpmAt(4.0, settings), 60);
-  approx(bpmAt(5.0, settings), 60); // holds after last
-
+  approx(bpmAt(5.0, settings), 60);
   approx(absoluteToBeats(4.0, settings), 6);
   approx(beatsToAbsolute(6, settings), 4.0);
 
-  // Half the beats (3) is NOT at t=2 because BPM is higher early —
-  // solve via quadratic; verify round-trip.
   const tMidBeats = beatsToAbsolute(3, settings);
   assert.ok(tMidBeats > 0 && tMidBeats < 4);
   approx(absoluteToBeats(tMidBeats, settings), 3);
 
-  // Compared to a jump at the same points: ramp packs more beats early
+  // Same endpoints as jump geometry pack fewer early beats than a ramp
   const jumpSettings = {
     ...settings,
     tempoMap: [
       { tAbs: 0, bpm: 120 },
+      { tAbs: 4.0, bpm: 120 },
       { tAbs: 4.0, bpm: 60 },
     ],
   };
-  // Jump: 4s at 120 = 8 beats (beatSec=0.5)
   approx(absoluteToBeats(4.0, jumpSettings), 8);
   assert.ok(absoluteToBeats(4.0, settings) < absoluteToBeats(4.0, jumpSettings));
 }
 
-// --- Mixed jump + ramp segments ---------------------------------------------
+// --- Mixed hold + ramp ------------------------------------------------------
 {
+  // Hold 100 for 2.4s (flat span), then ramp 100→140 over next 2.4s
   const settings = {
     bpm: 100,
     tempoMap: [
-      { tAbs: 0, bpm: 100 }, // jump hold
-      { tAbs: 2.4, bpm: 100, curve: /** @type {const} */ ("ramp") },
+      { tAbs: 0, bpm: 100 },
+      { tAbs: 2.4, bpm: 100 },
       { tAbs: 4.8, bpm: 140 },
     ],
     timeSignature: /** @type {[number, number]} */ ([4, 4]),
     downbeatOffsetSec: 0,
     gridResolution: /** @type {const} */ ("beat"),
   };
-  // 0..2.4 at 100 BPM: beatSec = 0.6 → 4 beats
   approx(absoluteToBeats(2.4, settings), 4);
   assert.equal(bpmAt(2.4, settings), 100);
-  approx(bpmAt(3.6, settings), 120); // mid ramp 100→140
-  // Full ramp mean 120, 2.4 s → 2.4 / (60/120) = 4.8 beats; total 8.8
+  approx(bpmAt(3.6, settings), 120);
   approx(absoluteToBeats(4.8, settings), 8.8, 1e-4);
   approx(beatsToAbsolute(8.8, settings), 4.8, 1e-4);
-
-  // Snap / musical still work
   approx(snapToGrid(2.3, settings), 2.4, 1e-4);
   assert.equal(formatMusicalPosition(2.4, settings), "2.1");
   const lines = gridLineTimes(settings, 8, 500);
@@ -121,7 +118,7 @@ function approx(a, b, eps = 1e-5) {
   }
 }
 
-// --- setTempoEventCurve / upsert preserve curve; normalize --------------------
+// --- setTempoEventCurve converts geometry; normalize strips curve -----------
 {
   const base = {
     bpm: 120,
@@ -129,46 +126,66 @@ function approx(a, b, eps = 1e-5) {
     timeSignature: /** @type {[number, number]} */ ([4, 4]),
     downbeatOffsetSec: 0,
   };
-  const up = upsertTempoEvent(base, 8, 140, "ramp");
-  // New point at 8 with ramp; first still jump by default
+  const up = upsertTempoEvent(base, 8, 140); // different t → ramp
   assert.equal(up.tempoMap.length, 2);
-  assert.equal(normalizeTempoCurve(up.tempoMap[1].curve), "ramp");
+  assert.equal(tempoSegmentKind(up.tempoMap[0], up.tempoMap[1]), "ramp");
 
-  const withCurve = setTempoEventCurve(
+  const asJump = setTempoEventCurve(
     { ...base, tempoMap: up.tempoMap },
     0,
-    "ramp",
+    "jump",
   );
-  assert.equal(normalizeTempoCurve(withCurve.tempoMap[0].curve), "ramp");
+  assert.ok(asJump.tempoMap.length >= 3);
+  assert.equal(
+    tempoSegmentKind(asJump.tempoMap[asJump.tempoMap.length - 2], asJump.tempoMap[asJump.tempoMap.length - 1]),
+    "jump",
+  );
+  assert.ok(
+    isSameTempoTime(
+      asJump.tempoMap[asJump.tempoMap.length - 2].tAbs,
+      asJump.tempoMap[asJump.tempoMap.length - 1].tAbs,
+    ),
+  );
 
+  // Legacy curve:jump between different times migrates to coincident pair
   const n = normalizeTempoMap(
     [
-      { tAbs: 0, bpm: 110, curve: "ramp" },
-      { tAbs: 10, bpm: 130, curve: "nope" },
+      { tAbs: 0, bpm: 110, curve: "jump" },
+      { tAbs: 10, bpm: 130 },
     ],
     110,
     0,
   );
-  assert.equal(n[0].curve, "ramp");
-  assert.equal(n[1].curve, undefined); // invalid → jump omitted
+  assert.ok(n.length >= 3);
+  assert.ok(isSameTempoTime(n[n.length - 2].tAbs, n[n.length - 1].tAbs));
+  assert.equal(n[n.length - 1].bpm, 130);
+  assert.equal(n.every((e) => e.curve == null), true);
 }
 
-// --- Persist round-trip with ramp curve -------------------------------------
+// --- Persist round-trip with geometry (no curve field) ----------------------
 {
   let p = createProject("Tempo Ramps");
   p = updateSettings(p, {
     tempoMap: [
-      { tAbs: 0, bpm: 120, curve: "ramp" },
+      { tAbs: 0, bpm: 120 },
       { tAbs: 16, bpm: 90 },
     ],
   });
-  assert.equal(p.settings.tempoMap[0].curve, "ramp");
+  assert.equal(p.settings.tempoMap[0].curve, undefined);
+  assert.equal(p.settings.tempoGeometry, "cubase");
   const json = serializeProject(p);
   const back = deserializeProject(json);
-  assert.equal(back.project.settings.tempoMap[0].curve, "ramp");
+  assert.equal(back.project.settings.tempoGeometry, "cubase");
+  assert.equal(back.project.settings.tempoMap.length, 2);
   assert.equal(back.project.settings.tempoMap[1].bpm, 90);
+  assert.equal(
+    tempoSegmentKind(
+      back.project.settings.tempoMap[0],
+      back.project.settings.tempoMap[1],
+    ),
+    "ramp",
+  );
 
-  // Musical round-trip across ramp
   const settings = back.project.settings;
   for (const t of [0, 4, 8, 12, 16, 20]) {
     const mus = absoluteToMusical(t, settings);
@@ -180,25 +197,22 @@ function approx(a, b, eps = 1e-5) {
   }
 }
 
-// --- Abs/TC independence: cue tAbs unchanged by ramp reinterpret ------------
+// --- Abs/TC independence ----------------------------------------------------
 {
   let p = createProject("Abs Stable");
   p = updateSettings(p, {
     tempoMap: [
       { tAbs: 0, bpm: 120 },
-      { tAbs: 4, bpm: 60, curve: "ramp" },
+      { tAbs: 4, bpm: 60 },
       { tAbs: 8, bpm: 120 },
     ],
   });
-  // Cue at absolute 5s stays 5s after map edits
   const tAbs = 5;
-  assert.equal(tAbs, 5);
   const beatsBefore = absoluteToBeats(tAbs, p.settings);
   p = updateSettings(p, {
-    tempoMap: setTempoEventCurve(p.settings, 0, "ramp").tempoMap,
+    tempoMap: setTempoEventCurve(p.settings, 0, "jump").tempoMap,
   });
   assert.notEqual(absoluteToBeats(tAbs, p.settings), beatsBefore);
-  // Absolute time identity still holds (storage is tAbs)
   approx(tAbs, 5);
 }
 

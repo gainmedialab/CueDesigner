@@ -4,7 +4,7 @@ import type { ProjectSettings, TempoCurve, TempoEvent } from "./types.js";
 export type TempoMapSettings = Pick<
   ProjectSettings,
   "bpm" | "timeSignature" | "downbeatOffsetSec"
-> & { tempoMap?: TempoEvent[] };
+> & { tempoMap?: TempoEvent[]; tempoGeometry?: "cubase" };
 
 /** Local clamp (avoids circular import with project.ts). */
 function clampBpmLocal(bpm: number): number {
@@ -19,7 +19,32 @@ function beatSec(bpm: number, timeSignature: [number, number]): number {
   return (60 / safeBpm) * (4 / den);
 }
 
-/** Normalize curve; unknown / missing → jump. */
+const SAME_T_EPS = 1e-6;
+
+/** True when two points share a timestamp (Cubase jump pair). */
+export function isSameTempoTime(a: number, b: number): boolean {
+  return Math.abs(a - b) <= SAME_T_EPS;
+}
+
+/**
+ * Cubase-style segment kind between consecutive points:
+ * - same tAbs → jump
+ * - different tAbs → ramp (degenerate same-BPM ramp = hold)
+ */
+export function tempoSegmentKind(
+  cur: TempoEvent,
+  next: TempoEvent | undefined,
+): "jump" | "ramp" | "hold" {
+  if (!next) return "hold";
+  if (isSameTempoTime(cur.tAbs, next.tAbs)) return "jump";
+  return "ramp";
+}
+
+/**
+ * Legacy helper: derive display kind from geometry.
+ * Kept so older UI/tests can still call normalizeTempoCurve while we migrate.
+ * Prefer tempoSegmentKind(cur, next) for real segment shape.
+ */
 export function normalizeTempoCurve(
   curve: TempoCurve | string | undefined | null,
 ): TempoCurve {
@@ -27,26 +52,64 @@ export function normalizeTempoCurve(
 }
 
 function copyEvent(ev: TempoEvent): TempoEvent {
-  const out: TempoEvent = { tAbs: ev.tAbs, bpm: ev.bpm };
-  if (normalizeTempoCurve(ev.curve) === "ramp") out.curve = "ramp";
+  // Geometry owns jump/ramp now — strip legacy curve from the live model.
+  return { tAbs: ev.tAbs, bpm: ev.bpm };
+}
+
+function quantizeTime(tAbs: number): number {
+  return Math.round(Math.max(0, tAbs) * 1e6) / 1e6;
+}
+
+/**
+ * Expand legacy jumps between different times into coincident pairs.
+ * Legacy default (omitted curve) was jump; `curve:"ramp"` stays a time span.
+ * Cubase geometry mode skips this — different timestamps already mean ramp.
+ */
+function migrateLegacyCurveEvents(
+  events: readonly TempoEvent[],
+  geometry: "cubase" | "legacy",
+): TempoEvent[] {
+  if (events.length === 0) return [];
+  if (geometry === "cubase") {
+    return events.map((ev) => ({
+      tAbs: quantizeTime(ev.tAbs),
+      bpm: clampBpmLocal(ev.bpm),
+    }));
+  }
+  const out: TempoEvent[] = [];
+  for (let i = 0; i < events.length; i += 1) {
+    const cur = events[i]!;
+    const next = events[i + 1];
+    out.push({ tAbs: quantizeTime(cur.tAbs), bpm: clampBpmLocal(cur.bpm) });
+    if (!next) continue;
+    const sameT = isSameTempoTime(cur.tAbs, next.tAbs);
+    const isLegacyJump = cur.curve !== "ramp";
+    if (!sameT && isLegacyJump && cur.bpm !== clampBpmLocal(next.bpm)) {
+      out.push({
+        tAbs: quantizeTime(next.tAbs),
+        bpm: clampBpmLocal(cur.bpm),
+      });
+    }
+  }
   return out;
 }
 
 /**
  * Sanitize / sort tempo events. Always returns ≥1 event.
- * Dedupes by tAbs (last write wins); clamps BPM; drops non-finite times.
- * Preserves `curve` (default jump omitted from stored shape when jump).
+ * Allows coincident timestamps (Cubase jumps). Strips legacy `curve`.
  */
 export function normalizeTempoMap(
   events: readonly TempoEvent[] | undefined | null,
   fallbackBpm: number,
   downbeatOffsetSec = 0,
+  geometry: "cubase" | "legacy" = "legacy",
 ): TempoEvent[] {
   const bpm0 = clampBpmLocal(fallbackBpm);
   const origin = Number.isFinite(downbeatOffsetSec)
     ? Math.max(0, downbeatOffsetSec)
     : 0;
-  const byT = new Map<number, { bpm: number; curve: TempoCurve }>();
+
+  const raw: TempoEvent[] = [];
   if (Array.isArray(events)) {
     for (const ev of events) {
       if (!ev || typeof ev !== "object") continue;
@@ -54,38 +117,57 @@ export function normalizeTempoMap(
       const bpm = Number(ev.bpm);
       if (!Number.isFinite(tAbs) || tAbs < 0) continue;
       if (!Number.isFinite(bpm) || bpm <= 0) continue;
-      // Quantize tAbs lightly so float noise does not spawn duplicates
-      const key = Math.round(tAbs * 1e6) / 1e6;
-      byT.set(key, {
+      raw.push({
+        tAbs: quantizeTime(tAbs),
         bpm: clampBpmLocal(bpm),
-        curve: normalizeTempoCurve(ev.curve),
+        ...(ev.curve === "ramp" || ev.curve === "jump"
+          ? { curve: ev.curve }
+          : {}),
       });
     }
   }
-  if (byT.size === 0) {
+
+  // Preserve relative order for coincident timestamps (hold bpm, then jump bpm).
+  const migrated = migrateLegacyCurveEvents(raw, geometry)
+    .map(copyEvent)
+    .map((ev, index) => ({ ev, index }))
+    .sort((a, b) => a.ev.tAbs - b.ev.tAbs || a.index - b.index)
+    .map(({ ev }) => ev);
+
+  // Drop exact adjacent duplicates (same t + same bpm).
+  const deduped: TempoEvent[] = [];
+  for (const ev of migrated) {
+    const prev = deduped[deduped.length - 1];
+    if (prev && isSameTempoTime(prev.tAbs, ev.tAbs) && prev.bpm === ev.bpm) {
+      continue;
+    }
+    deduped.push(ev);
+  }
+
+  if (deduped.length === 0) {
     return [{ tAbs: origin, bpm: bpm0 }];
   }
-  const sorted = [...byT.entries()]
-    .map(([tAbs, { bpm, curve }]) => {
-      const e: TempoEvent = { tAbs, bpm };
-      if (curve === "ramp") e.curve = "ramp";
-      return e;
-    })
-    .sort((a, b) => a.tAbs - b.tAbs);
 
-  // Ensure coverage from the downbeat: if the first event is after origin,
-  // prepend an event at origin using fallback (or first) BPM so early music
-  // still has a defined tempo.
-  const first = sorted[0]!;
-  if (first.tAbs > origin + 1e-9) {
-    sorted.unshift({ tAbs: origin, bpm: bpm0 });
-  } else if (Math.abs(first.tAbs - origin) <= 1e-9) {
-    // Snap first event exactly onto origin for stable math
-    const snapped: TempoEvent = { tAbs: origin, bpm: first.bpm };
-    if (normalizeTempoCurve(first.curve) === "ramp") snapped.curve = "ramp";
-    sorted[0] = snapped;
+  const first = deduped[0]!;
+  if (first.tAbs > origin + SAME_T_EPS) {
+    deduped.unshift({ tAbs: origin, bpm: bpm0 });
+  } else if (isSameTempoTime(first.tAbs, origin)) {
+    deduped[0] = { tAbs: origin, bpm: first.bpm };
+    // Keep any additional coincident points at origin (jump right at downbeat).
+    for (let i = 1; i < deduped.length; i += 1) {
+      if (!isSameTempoTime(deduped[i]!.tAbs, origin)) break;
+      deduped[i] = { tAbs: origin, bpm: deduped[i]!.bpm };
+    }
   }
-  return sorted;
+  return deduped;
+}
+
+function geometryFromSettings(
+  _settings: TempoMapSettings,
+): "cubase" | "legacy" {
+  // Runtime math always uses Cubase geometry. Legacy curve→pair migration
+  // happens once on project load in persist.ts, which then stamps tempoGeometry.
+  return "cubase";
 }
 
 /** Effective map from project settings (synthesizes from bpm when empty). */
@@ -94,6 +176,7 @@ export function tempoMapFromSettings(settings: TempoMapSettings): TempoEvent[] {
     settings.tempoMap,
     settings.bpm,
     settings.downbeatOffsetSec || 0,
+    geometryFromSettings(settings),
   );
 }
 
@@ -101,7 +184,7 @@ export function tempoMapFromSettings(settings: TempoMapSettings): TempoEvent[] {
 function segmentIndexAt(map: readonly TempoEvent[], tAbs: number): number {
   let i = 0;
   for (let k = 0; k < map.length; k++) {
-    if (map[k]!.tAbs <= tAbs + 1e-9) i = k;
+    if (map[k]!.tAbs <= tAbs + SAME_T_EPS) i = k;
     else break;
   }
   return i;
@@ -109,7 +192,7 @@ function segmentIndexAt(map: readonly TempoEvent[], tAbs: number): number {
 
 /**
  * BPM active at absolute time tAbs.
- * Jump segments hold; ramp segments linearly interpolate toward the next point.
+ * Different timestamps → linear ramp; coincident timestamps → jump.
  */
 export function bpmAt(tAbs: number, settings: TempoMapSettings): number {
   const map = tempoMapFromSettings(settings);
@@ -117,23 +200,21 @@ export function bpmAt(tAbs: number, settings: TempoMapSettings): number {
   const i = segmentIndexAt(map, t);
   const cur = map[i]!;
   const next = map[i + 1];
-  if (
-    next &&
-    normalizeTempoCurve(cur.curve) === "ramp" &&
-    next.tAbs > cur.tAbs + 1e-12
-  ) {
-    const frac = Math.max(
-      0,
-      Math.min(1, (t - cur.tAbs) / (next.tAbs - cur.tAbs)),
-    );
-    return cur.bpm + (next.bpm - cur.bpm) * frac;
+  const kind = tempoSegmentKind(cur, next);
+  if (kind === "ramp" && next) {
+    const span = next.tAbs - cur.tAbs;
+    if (span > SAME_T_EPS) {
+      const frac = Math.max(0, Math.min(1, (t - cur.tAbs) / span));
+      return cur.bpm + (next.bpm - cur.bpm) * frac;
+    }
   }
+  // Jump pair or hold: once we're at/after this index, use this point's BPM
+  // (for a jump pair at the same t, segmentIndexAt lands on the later point).
   return cur.bpm;
 }
 
 /**
- * Notated beats spanned by [t0, t1] under segment starting at `cur`
- * (optionally ramping to `next`).
+ * Notated beats spanned by [t0, t1] under segment starting at `cur`.
  */
 function beatsInInterval(
   t0: number,
@@ -144,25 +225,18 @@ function beatsInInterval(
 ): number {
   const dt = t1 - t0;
   if (!(dt > 0)) return 0;
-  if (
-    next &&
-    normalizeTempoCurve(cur.curve) === "ramp" &&
-    next.tAbs > cur.tAbs + 1e-12
-  ) {
-    // Linear BPM: ∫ bpm dt = mean(bpm at endpoints of this sub-interval) * dt
+  const kind = tempoSegmentKind(cur, next);
+  if (kind === "ramp" && next && next.tAbs > cur.tAbs + SAME_T_EPS) {
     const span = next.tAbs - cur.tAbs;
     const bpmA = cur.bpm + ((next.bpm - cur.bpm) * (t0 - cur.tAbs)) / span;
     const bpmB = cur.bpm + ((next.bpm - cur.bpm) * (t1 - cur.tAbs)) / span;
     const mean = (bpmA + bpmB) / 2;
     return dt / beatSec(mean, sig);
   }
+  // Jump (zero span) or hold uses constant BPM at `cur`
   return dt / beatSec(cur.bpm, sig);
 }
 
-/**
- * Advance `remaining` beats from tCursor inside the segment [cur → next].
- * Returns absolute time and leftover beats (0 when fully consumed).
- */
 function advanceBeatsInSegment(
   tCursor: number,
   remaining: number,
@@ -174,14 +248,16 @@ function advanceBeatsInSegment(
     next && Number.isFinite(next.tAbs)
       ? next.tAbs
       : Number.POSITIVE_INFINITY;
+  if (!(nextT > tCursor + SAME_T_EPS) && next) {
+    // Coincident jump — consume no time, move to next point
+    return { t: nextT, remaining };
+  }
   if (!(nextT > tCursor)) {
     return { t: tCursor, remaining };
   }
 
-  const isRamp =
-    next &&
-    normalizeTempoCurve(cur.curve) === "ramp" &&
-    next.tAbs > cur.tAbs + 1e-12;
+  const kind = tempoSegmentKind(cur, next);
+  const isRamp = kind === "ramp" && next && next.tAbs > cur.tAbs + SAME_T_EPS;
 
   if (!isRamp || !next) {
     const step = beatSec(cur.bpm, sig);
@@ -196,9 +272,8 @@ function advanceBeatsInSegment(
     return { t: nextT, remaining: remaining - maxBeats };
   }
 
-  // Ramp: solve k*(bpm0*dt + slope/2*dt^2) = remaining
   const den = sig[1] > 0 ? sig[1] : 4;
-  const k = den / 240; // beats per (BPM·second)
+  const k = den / 240;
   const span = next.tAbs - cur.tAbs;
   const slope = (next.bpm - cur.bpm) / span;
   const bpm0 = cur.bpm + ((next.bpm - cur.bpm) * (tCursor - cur.tAbs)) / span;
@@ -209,36 +284,29 @@ function advanceBeatsInSegment(
     return { t: nextT, remaining: Math.max(0, remaining - maxBeats) };
   }
 
-  // Constant-BPM degenerate
   if (Math.abs(slope) < 1e-12) {
     const step = beatSec(bpm0, sig);
     if (!(step > 0)) return { t: tCursor, remaining: 0 };
     return { t: tCursor + remaining * step, remaining: 0 };
   }
 
-  // a dt^2 + b dt - remaining = 0 with a = k*slope/2, b = k*bpm0
   const a = (k * slope) / 2;
   const b = k * bpm0;
   const disc = b * b + 4 * a * remaining;
   if (!(disc >= 0)) {
-    // Numerical fallback: clamp into segment
     return { t: Math.min(nextT, tCursor + maxDt), remaining: 0 };
   }
   const dt = (-b + Math.sqrt(disc)) / (2 * a);
   if (!Number.isFinite(dt) || dt < 0) {
-    // Wrong root / pathological — linear fallback with mean BPM
-    const mean = bpm0 + (slope * Math.min(maxDt, remaining / (k * Math.max(1, bpm0)))) / 2;
+    const mean =
+      bpm0 +
+      (slope * Math.min(maxDt, remaining / (k * Math.max(1, bpm0)))) / 2;
     const step = beatSec(Math.max(1, mean), sig);
     return { t: Math.min(nextT, tCursor + remaining * step), remaining: 0 };
   }
   return { t: Math.min(nextT, tCursor + dt), remaining: 0 };
 }
 
-/**
- * Cumulative notated beats from downbeat → tAbs.
- * Beat unit follows the time-signature denominator (same as grid.ts).
- * Jump and ramp segments both supported.
- */
 export function absoluteToBeats(
   tAbs: number,
   settings: TempoMapSettings,
@@ -255,6 +323,11 @@ export function absoluteToBeats(
     const cur = map[i]!;
     const next = map[i + 1];
     const nextT = next ? next.tAbs : Number.POSITIVE_INFINITY;
+    if (next && isSameTempoTime(cur.tAbs, next.tAbs)) {
+      // Zero-duration jump — advance index only
+      i += 1;
+      continue;
+    }
     const segmentEnd = Math.min(tAbs, nextT);
     beats += beatsInInterval(tCursor, segmentEnd, cur, next, sig);
     tCursor = segmentEnd;
@@ -267,7 +340,6 @@ export function absoluteToBeats(
   return beats;
 }
 
-/** Inverse of absoluteToBeats: notated beats from downbeat → absolute seconds. */
 export function beatsToAbsolute(
   beats: number,
   settings: TempoMapSettings,
@@ -280,9 +352,13 @@ export function beatsToAbsolute(
   let i = segmentIndexAt(map, origin);
   let remaining = beats;
   let tCursor = origin;
-  for (let guard = 0; guard < map.length + 4 && remaining > 1e-12; guard++) {
+  for (let guard = 0; guard < map.length + 8 && remaining > 1e-12; guard++) {
     const cur = map[i]!;
     const next = i + 1 < map.length ? map[i + 1] : undefined;
+    if (next && isSameTempoTime(cur.tAbs, next.tAbs)) {
+      i += 1;
+      continue;
+    }
     const advanced = advanceBeatsInSegment(tCursor, remaining, cur, next, sig);
     tCursor = advanced.t;
     remaining = advanced.remaining;
@@ -292,7 +368,6 @@ export function beatsToAbsolute(
     if (next && tCursor >= next.tAbs - 1e-12) {
       i += 1;
       if (i >= map.length) {
-        // Past last event — continue at final BPM forever
         i = map.length - 1;
         const step = beatSec(map[i]!.bpm, sig);
         return Math.max(0, tCursor + remaining * step);
@@ -307,10 +382,6 @@ export function beatsToAbsolute(
   return Math.max(0, tCursor);
 }
 
-/**
- * Grid step size in notated beats for the chosen resolution.
- * Independent of local BPM (seconds vary; beat fractions do not).
- */
 export function gridStepBeats(
   settings: Pick<ProjectSettings, "timeSignature" | "gridResolution">,
 ): number {
@@ -336,10 +407,23 @@ export function gridStepBeats(
 }
 
 /**
- * Insert or replace a tempo event at tAbs. Returns a new sorted map.
- * Also returns the primary bpm (first segment) for settings sync.
- * When replacing, preserves existing curve unless `curve` is passed.
+ * Insert or replace a tempo point. Geometry owns jump/ramp:
+ * - new unique tAbs → ramp to/from neighbors
+ * - upsert on existing tAbs replaces that point's BPM
+ * Optional `curve` is accepted for API compat and converted to geometry:
+ * - ramp: single point at tAbs
+ * - jump: coincident pair (prevBpm@t, newBpm@t) when possible
  */
+function editableMap(settings: TempoMapSettings): TempoEvent[] {
+  // Runtime edits always use Cubase geometry. Legacy migration happens on load.
+  return normalizeTempoMap(
+    settings.tempoMap,
+    settings.bpm,
+    settings.downbeatOffsetSec || 0,
+    "cubase",
+  ).map(copyEvent);
+}
+
 export function upsertTempoEvent(
   settings: TempoMapSettings,
   tAbs: number,
@@ -347,66 +431,99 @@ export function upsertTempoEvent(
   curve?: TempoCurve,
 ): { tempoMap: TempoEvent[]; bpm: number } {
   const origin = settings.downbeatOffsetSec || 0;
-  const t = Math.max(0, Number.isFinite(tAbs) ? tAbs : 0);
-  const map = tempoMapFromSettings(settings).map(copyEvent);
+  const t = quantizeTime(Math.max(0, Number.isFinite(tAbs) ? tAbs : 0));
+  const map = editableMap(settings);
   const clamped = clampBpmLocal(bpm);
-  // Replace nearest existing within 1 ms, else insert
-  const existing = map.findIndex((e) => Math.abs(e.tAbs - t) < 0.001);
-  if (existing >= 0) {
-    const prev = map[existing]!;
-    const nextCurve =
-      curve != null
-        ? normalizeTempoCurve(curve)
-        : normalizeTempoCurve(prev.curve);
-    const ev: TempoEvent = { tAbs: prev.tAbs, bpm: clamped };
-    if (nextCurve === "ramp") ev.curve = "ramp";
-    map[existing] = ev;
-  } else {
-    const ev: TempoEvent = { tAbs: t, bpm: clamped };
-    if (normalizeTempoCurve(curve) === "ramp") ev.curve = "ramp";
-    map.push(ev);
+
+  if (curve === "jump") {
+    // Find BPM active just before t, then write coincident jump pair at t.
+    const before = [...map].reverse().find((e) => e.tAbs < t - SAME_T_EPS);
+    const holdBpm = before?.bpm ?? map[0]?.bpm ?? clamped;
+    const withoutAtT = map.filter((e) => !isSameTempoTime(e.tAbs, t));
+    if (holdBpm === clamped) {
+      withoutAtT.push({ tAbs: t, bpm: clamped });
+    } else {
+      withoutAtT.push({ tAbs: t, bpm: holdBpm }, { tAbs: t, bpm: clamped });
+    }
+    const tempoMap = normalizeTempoMap(
+      withoutAtT,
+      clamped,
+      origin,
+      "cubase",
+    );
+    return { tempoMap, bpm: tempoMap[0]!.bpm };
   }
-  const tempoMap = normalizeTempoMap(map, clamped, origin);
+
+  // Default / ramp: single point at t (replace all coincident points at t).
+  const withoutAtT = map.filter((e) => !isSameTempoTime(e.tAbs, t));
+  withoutAtT.push({ tAbs: t, bpm: clamped });
+  const tempoMap = normalizeTempoMap(withoutAtT, clamped, origin, "cubase");
   return { tempoMap, bpm: tempoMap[0]!.bpm };
 }
 
-/** Set outgoing curve on the event at index (jump | ramp). */
+/**
+ * Convert the outgoing segment from `index` between jump and ramp geometry.
+ * - ramp: ensure next point is at a different tAbs (collapse coincident pair)
+ * - jump: ensure a coincident pair at next.tAbs (hold bpm then new bpm)
+ */
 export function setTempoEventCurve(
   settings: TempoMapSettings,
   index: number,
   curve: TempoCurve,
 ): { tempoMap: TempoEvent[]; bpm: number } {
   const origin = settings.downbeatOffsetSec || 0;
-  const map = tempoMapFromSettings(settings).map(copyEvent);
-  if (index < 0 || index >= map.length) {
+  const map = editableMap(settings);
+  if (index < 0 || index >= map.length - 1) {
     return { tempoMap: map, bpm: map[0]?.bpm ?? clampBpmLocal(settings.bpm) };
   }
-  const ev: TempoEvent = { tAbs: map[index]!.tAbs, bpm: map[index]!.bpm };
-  if (normalizeTempoCurve(curve) === "ramp") ev.curve = "ramp";
-  map[index] = ev;
-  const tempoMap = normalizeTempoMap(map, settings.bpm, origin);
+  const cur = map[index]!;
+  const next = map[index + 1]!;
+  const want = normalizeTempoCurve(curve);
+
+  if (want === "ramp") {
+    // Collapse jump pair at next.t into a single ramp endpoint with next.bpm
+    if (isSameTempoTime(cur.tAbs, next.tAbs)) {
+      // Cur is the hold bpm of a jump pair — remove cur, keep next
+      map.splice(index, 1);
+    } else if (
+      index + 2 < map.length &&
+      isSameTempoTime(next.tAbs, map[index + 2]!.tAbs)
+    ) {
+      // cur → (next hold) → (next new): drop the hold duplicate
+      map.splice(index + 1, 1);
+    }
+  } else {
+    // jump: different times → insert hold bpm at next.t before next
+    if (!isSameTempoTime(cur.tAbs, next.tAbs) && cur.bpm !== next.bpm) {
+      // Avoid double-inserting if already a jump pair
+      const alreadyJump =
+        index + 2 < map.length &&
+        isSameTempoTime(next.tAbs, map[index + 2]!.tAbs) &&
+        map[index + 1]!.bpm === cur.bpm;
+      if (!alreadyJump) {
+        map.splice(index + 1, 0, { tAbs: next.tAbs, bpm: cur.bpm });
+      }
+    }
+  }
+
+  const tempoMap = normalizeTempoMap(map, settings.bpm, origin, "cubase");
   return { tempoMap, bpm: tempoMap[0]!.bpm };
 }
 
-/** Remove a tempo event by index. Keeps ≥1 event. */
 export function removeTempoEventAt(
   settings: TempoMapSettings,
   index: number,
 ): { tempoMap: TempoEvent[]; bpm: number } {
   const origin = settings.downbeatOffsetSec || 0;
-  const map = tempoMapFromSettings(settings).map(copyEvent);
+  const map = editableMap(settings);
   if (map.length <= 1 || index < 0 || index >= map.length) {
     return { tempoMap: map, bpm: map[0]?.bpm ?? clampBpmLocal(settings.bpm) };
   }
   map.splice(index, 1);
-  const tempoMap = normalizeTempoMap(map, settings.bpm, origin);
+  const tempoMap = normalizeTempoMap(map, settings.bpm, origin, "cubase");
   return { tempoMap, bpm: tempoMap[0]!.bpm };
 }
 
-/**
- * Keep primary bpm and map[0] in sync after a primary-BPM edit.
- * Updates the first map event's bpm (the segment covering the downbeat).
- */
 export function syncTempoMapPrimaryBpm(
   settings: TempoMapSettings,
   bpm: number,
@@ -414,23 +531,20 @@ export function syncTempoMapPrimaryBpm(
   const origin = settings.downbeatOffsetSec || 0;
   const clamped = clampBpmLocal(bpm);
   const map = tempoMapFromSettings(settings).map(copyEvent);
-  // Update the event that covers the origin (last with tAbs <= origin)
   let i = 0;
   for (let k = 0; k < map.length; k++) {
-    if (map[k]!.tAbs <= origin + 1e-9) i = k;
+    if (map[k]!.tAbs <= origin + SAME_T_EPS) i = k;
     else break;
   }
-  const prev = map[i]!;
-  const ev: TempoEvent = { tAbs: prev.tAbs, bpm: clamped };
-  if (normalizeTempoCurve(prev.curve) === "ramp") ev.curve = "ramp";
-  map[i] = ev;
-  return normalizeTempoMap(map, clamped, origin);
+  map[i] = { tAbs: map[i]!.tAbs, bpm: clamped };
+  return normalizeTempoMap(
+    map,
+    clamped,
+    origin,
+    geometryFromSettings(settings),
+  );
 }
 
-/**
- * When downbeat moves, rebase the first event onto the new origin if it was
- * previously anchored at the old origin (or is the only event).
- */
 export function rebaseTempoMapDownbeat(
   settings: TempoMapSettings,
   newDownbeatSec: number,
@@ -440,9 +554,23 @@ export function rebaseTempoMapDownbeat(
   if (map.length === 0) {
     return [{ tAbs: origin, bpm: clampBpmLocal(settings.bpm) }];
   }
-  // Move first event to new origin; drop any events that would land before it
-  const first: TempoEvent = { tAbs: origin, bpm: map[0]!.bpm };
-  if (normalizeTempoCurve(map[0]!.curve) === "ramp") first.curve = "ramp";
-  const rest = map.slice(1).filter((e) => e.tAbs > origin + 1e-9);
-  return normalizeTempoMap([first, ...rest], first.bpm, origin);
+  const oldOrigin = map[0]!.tAbs;
+  // Shift only the leading coincident group onto the new origin; keep relative
+  // offsets for later points by preserving absolute times except the first group.
+  const firstBpm = map[0]!.bpm;
+  let i = 0;
+  while (i < map.length && isSameTempoTime(map[i]!.tAbs, oldOrigin)) i += 1;
+  const head = map.slice(0, Math.max(1, i)).map((e) => ({
+    tAbs: origin,
+    bpm: e.bpm,
+  }));
+  // Ensure first head bpm stays firstBpm
+  head[0] = { tAbs: origin, bpm: firstBpm };
+  const rest = map.slice(Math.max(1, i)).filter((e) => e.tAbs > origin + SAME_T_EPS);
+  return normalizeTempoMap(
+    [...head, ...rest],
+    firstBpm,
+    origin,
+    geometryFromSettings(settings),
+  );
 }

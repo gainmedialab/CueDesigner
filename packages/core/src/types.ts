@@ -68,24 +68,30 @@ export type GridResolution =
   | "1/32";
 
 /**
- * Outgoing segment shape from this tempo event to the next:
- * - `jump` — hold this BPM until the next event (piecewise constant)
- * - `ramp` — linearly interpolate BPM from this event to the next event's BPM
- * The last event's curve is unused (tempo holds forever after it).
- * Absent / legacy → treated as `jump`.
+ * Legacy segment label kept for older project files / API helpers.
+ * Live geometry is Cubase-style and does not need this field:
+ * - different timestamps → ramp between points
+ * - same timestamp (coincident pair) → jump
+ * On load, `curve: "jump"` between different times is expanded into a
+ * coincident pair so behavior is preserved.
  */
 export type TempoCurve = "jump" | "ramp";
 
 /**
- * Tempo-track event (Cubase-style points + optional ramps).
+ * Tempo-track event (Cubase-style points).
  * Times are file-relative absolute seconds.
+ * Coincident timestamps (two points at the same tAbs) encode a jump;
+ * points at different times ramp between BPMs.
  */
 export interface TempoEvent {
-  /** Absolute time where this BPM becomes active (or ramp starts). */
+  /** Absolute time for this tempo point. */
   tAbs: number;
   /** Whole BPM (integer quarter-notes per minute) at this point. */
   bpm: number;
-  /** Transition toward the next event. Default / omitted = jump. */
+  /**
+   * Legacy only — omitted on new writes. Prefer coincident points for jumps
+   * and different timestamps for ramps.
+   */
   curve?: TempoCurve;
 }
 
@@ -100,6 +106,11 @@ export interface ProjectSettings {
    * Absent on legacy files — synthesized from `bpm` + downbeat on load.
    */
   tempoMap: TempoEvent[];
+  /**
+   * `"cubase"` = geometry owns jump/ramp (same tAbs = jump, different = ramp).
+   * Absent/legacy files migrate omitted `curve` (old jump default) into coincident pairs.
+   */
+  tempoGeometry?: "cubase";
   timeSignature: [number, number];
   /** Downbeat offset in seconds from file start */
   downbeatOffsetSec: number;

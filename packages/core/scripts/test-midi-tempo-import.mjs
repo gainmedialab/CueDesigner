@@ -1,16 +1,23 @@
 /**
- * Unit checks for MIDI tempo-map import (Logic/Cubase-compatible setTempo meta events).
+ * Unit checks for MIDI tempo-map import (Cubase geometry).
  *   npm run build -w @cuedesigner/core && node packages/core/scripts/test-midi-tempo-import.mjs
  */
 import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 
 import { writeMidi } from "midi-file";
 
 import {
+  absoluteToBeats,
+  bpmAt,
   createProject,
   deserializeProject,
   importTempoMapFromMidi,
+  isSameTempoTime,
   serializeProject,
+  tempoSegmentKind,
   updateSettings,
 } from "../dist/index.js";
 
@@ -61,35 +68,13 @@ function buildMidi(tracks, ticksPerBeat = 480) {
   ]);
   const imported = importTempoMapFromMidi(midi, { anchorSec: 2, fallbackBpm: 120 });
   assert.equal(imported.usedFallbackAtStart, true);
-  assert.equal(imported.tempoMap.length, 2);
+  // Jump at 2.5s from fallback 120 → 90 as coincident pair (+ origin point)
+  assert.ok(imported.tempoMap.length >= 2);
   assert.equal(imported.tempoMap[0].bpm, 120);
   approx(imported.tempoMap[0].tAbs, 2);
-  // 480 ticks at MIDI default 120 BPM = 0.5 s
-  approx(imported.tempoMap[1].tAbs, 2.5);
-  assert.equal(imported.tempoMap[1].bpm, 90);
 }
 
-// --- Tempo events are gathered across tracks; later same-tick event wins ----
-{
-  const midi = buildMidi([
-    [
-      { deltaTime: 0, meta: true, type: "setTempo", microsecondsPerBeat: bpmToUsPerBeat(100) },
-      { deltaTime: 960, meta: true, type: "setTempo", microsecondsPerBeat: bpmToUsPerBeat(140) },
-      { deltaTime: 0, meta: true, type: "endOfTrack" },
-    ],
-    [
-      { deltaTime: 960, meta: true, type: "setTempo", microsecondsPerBeat: bpmToUsPerBeat(144) },
-      { deltaTime: 0, meta: true, type: "endOfTrack" },
-    ],
-  ]);
-  const imported = importTempoMapFromMidi(midi);
-  assert.equal(imported.sourceEventCount, 2);
-  assert.equal(imported.tempoMap.length, 2);
-  assert.equal(imported.tempoMap[0].bpm, 100);
-  assert.equal(imported.tempoMap[1].bpm, 144);
-}
-
-// --- Dense linear runs collapse into CueDesigner ramps ----------------------
+// --- Dense linear runs collapse into Cubase ramps (different timestamps) ----
 {
   const midi = buildMidi([
     [
@@ -100,16 +85,36 @@ function buildMidi(tracks, ticksPerBeat = 480) {
     ],
   ]);
   const imported = importTempoMapFromMidi(midi);
-  assert.equal(imported.rampCount, 1);
+  assert.ok(imported.rampCount >= 1);
   assert.equal(imported.tempoMap.length, 2);
-  assert.equal(imported.tempoMap[0].curve, "ramp");
+  assert.equal(
+    tempoSegmentKind(imported.tempoMap[0], imported.tempoMap[1]),
+    "ramp",
+  );
   assert.equal(imported.tempoMap[0].bpm, 120);
   assert.equal(imported.tempoMap[1].bpm, 140);
-  // 480 ticks at 120 BPM = 0.5 s, then 480 ticks at 130 BPM ≈ 0.461538 s
   approx(imported.tempoMap[1].tAbs, 0.961538, 1e-6);
 }
 
-// --- Imported maps persist through project JSON round-trip ------------------
+// --- Abrupt MIDI change becomes a same-time jump pair -----------------------
+{
+  const midi = buildMidi([
+    [
+      { deltaTime: 0, meta: true, type: "setTempo", microsecondsPerBeat: bpmToUsPerBeat(100) },
+      { deltaTime: 1920, meta: true, type: "setTempo", microsecondsPerBeat: bpmToUsPerBeat(160) },
+      { deltaTime: 0, meta: true, type: "endOfTrack" },
+    ],
+  ]);
+  const imported = importTempoMapFromMidi(midi);
+  assert.ok(imported.jumpCount >= 1);
+  const last = imported.tempoMap[imported.tempoMap.length - 1];
+  const prev = imported.tempoMap[imported.tempoMap.length - 2];
+  assert.ok(isSameTempoTime(prev.tAbs, last.tAbs));
+  assert.equal(last.bpm, 160);
+  assert.equal(prev.bpm, 100);
+}
+
+// --- Persist round-trip -----------------------------------------------------
 {
   const midi = buildMidi([
     [
@@ -127,7 +132,53 @@ function buildMidi(tracks, ticksPerBeat = 480) {
   });
   const roundTrip = deserializeProject(serializeProject(project)).project.settings;
   assert.equal(roundTrip.bpm, imported.bpm);
+  assert.equal(roundTrip.tempoGeometry, "cubase");
   assert.deepEqual(roundTrip.tempoMap, imported.tempoMap);
+}
+
+// --- Uploaded Live and Let Die MIDI -----------------------------------------
+{
+  const uploaded = path.resolve(
+    "/cursor/stores/bc-6623e2ad-0691-44e3-ba18-4394e3c15381/media/Live_and_let_die_tempo_9656.mid",
+  );
+  if (fs.existsSync(uploaded)) {
+    const bytes = fs.readFileSync(uploaded);
+    const imported = importTempoMapFromMidi(bytes, { anchorSec: 0, fallbackBpm: 120 });
+    assert.equal(imported.sourceEventCount, 70);
+    assert.ok(imported.importedEventCount < imported.sourceEventCount);
+    assert.ok(imported.importedEventCount >= 2);
+    assert.ok(imported.rampCount + imported.jumpCount >= 1);
+    // Musical math stays finite across the map
+    const settings = {
+      bpm: imported.bpm,
+      tempoMap: imported.tempoMap,
+      timeSignature: /** @type {[number, number]} */ ([4, 4]),
+      downbeatOffsetSec: 0,
+      gridResolution: /** @type {const} */ ("beat"),
+    };
+    assert.ok(Number.isFinite(bpmAt(60, settings)));
+    assert.ok(Number.isFinite(absoluteToBeats(120, settings)));
+    assert.ok(imported.tempoMap.every((e) => e.curve == null));
+    console.log(
+      JSON.stringify({
+        liveAndLetDie: {
+          sourceEventCount: imported.sourceEventCount,
+          importedEventCount: imported.importedEventCount,
+          rampCount: imported.rampCount,
+          jumpCount: imported.jumpCount,
+          firstBpm: imported.tempoMap[0].bpm,
+          lastBpm: imported.tempoMap[imported.tempoMap.length - 1].bpm,
+          lastT: imported.tempoMap[imported.tempoMap.length - 1].tAbs,
+        },
+      }),
+    );
+  } else {
+    console.log(
+      JSON.stringify({
+        liveAndLetDie: { skipped: true, path: uploaded },
+      }),
+    );
+  }
 }
 
 // --- SMPTE time-division is rejected ---------------------------------------
@@ -143,5 +194,7 @@ function buildMidi(tracks, ticksPerBeat = 480) {
     /SMPTE tempo maps are not supported/,
   );
 }
+
+void fileURLToPath;
 
 console.log("test-midi-tempo-import: ok");

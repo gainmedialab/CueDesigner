@@ -1,10 +1,11 @@
 import {
   bpmAt,
   clampBpm,
-  normalizeTempoCurve,
+  isSameTempoTime,
   removeTempoEventAt,
   setTempoEventCurve,
   tempoMapFromSettings,
+  tempoSegmentKind,
   timeToLanePercent,
   upsertTempoEvent,
   type ProjectSettings,
@@ -158,18 +159,16 @@ export function TempoTrack({
   const polyline = useMemo(() => {
     if (events.length === 0) return "";
     const pts: string[] = [];
-    // Sample ramps so the SVG path looks smooth
+    // Cubase geometry: different t → ramp samples; same t → vertical jump
     for (let i = 0; i < events.length; i++) {
       const cur = events[i]!;
       const next = events[i + 1];
       const x0 = timeToLanePercent(cur.tAbs, duration);
       const y0 = bpmToYPct(cur.bpm, lo, hi);
       pts.push(`${x0},${y0}`);
-      if (
-        next &&
-        normalizeTempoCurve(cur.curve) === "ramp" &&
-        next.tAbs > cur.tAbs
-      ) {
+      if (!next) continue;
+      const kind = tempoSegmentKind(cur, next);
+      if (kind === "ramp" && next.tAbs > cur.tAbs) {
         const steps = 12;
         for (let s = 1; s < steps; s++) {
           const t = cur.tAbs + ((next.tAbs - cur.tAbs) * s) / steps;
@@ -178,10 +177,9 @@ export function TempoTrack({
             `${timeToLanePercent(t, duration)},${bpmToYPct(bpm, lo, hi)}`,
           );
         }
-      } else if (next) {
-        // Jump: horizontal then vertical at next (Cubase-style step)
-        const x1 = timeToLanePercent(next.tAbs, duration);
-        pts.push(`${x1},${y0}`);
+      } else if (kind === "jump") {
+        // Coincident pair — vertical step at this time
+        pts.push(`${x0},${bpmToYPct(next.bpm, lo, hi)}`);
       }
     }
     // Hold to end of timeline
@@ -244,16 +242,9 @@ export function TempoTrack({
       dragIdx === 0
         ? prev.tAbs
         : snapTime(Math.max(0, hit.tAbs));
-    const curve = normalizeTempoCurve(prev.curve);
-    // Rebuild map: move this index
+    // Rebuild map: move this index (geometry from timestamps)
     const map = events.map((ev, i) =>
-      i === dragIdx
-        ? {
-            tAbs,
-            bpm: hit.bpm,
-            ...(curve === "ramp" ? { curve: "ramp" as const } : {}),
-          }
-        : { ...ev },
+      i === dragIdx ? { tAbs, bpm: hit.bpm } : { tAbs: ev.tAbs, bpm: ev.bpm },
     );
     onChangeMap(map, map[0]!.bpm);
   };
@@ -272,8 +263,8 @@ export function TempoTrack({
     if (editsLocked) return;
     if (!allowEdit()) return;
     if (idx >= events.length - 1) return; // last event has no outgoing segment
-    const cur = normalizeTempoCurve(events[idx]?.curve);
-    const nextCurve: TempoCurve = cur === "ramp" ? "jump" : "ramp";
+    const kind = tempoSegmentKind(events[idx], events[idx + 1]);
+    const nextCurve: TempoCurve = kind === "ramp" ? "jump" : "ramp";
     const next = setTempoEventCurve(settings, idx, nextCurve);
     onChangeMap(next.tempoMap, next.bpm);
   };
@@ -367,13 +358,17 @@ export function TempoTrack({
             title={
               editsLocked
                 ? showModeBanner
-                : normalizeTempoCurve(events[selectedIdx]?.curve) === "ramp"
-                  ? "Segment is Ramp — click for Jump"
-                  : "Segment is Jump — click for Ramp"
+                : tempoSegmentKind(
+                      events[selectedIdx],
+                      events[selectedIdx + 1],
+                    ) === "ramp"
+                  ? "Ramp between different times — click to make a same-time jump"
+                  : "Jump at the same time — click to spread into a ramp"
             }
             onClick={() => toggleCurve(selectedIdx)}
           >
-            {normalizeTempoCurve(events[selectedIdx]?.curve) === "ramp"
+            {tempoSegmentKind(events[selectedIdx], events[selectedIdx + 1]) ===
+            "ramp"
               ? "Ramp"
               : "Jump"}
           </button>
@@ -397,7 +392,7 @@ export function TempoTrack({
         title={
           editsLocked
             ? showModeBanner
-            : "Click to add a tempo point · drag points · select + Jump/Ramp"
+            : "Click to add a point · drag · same time = jump · different times = ramp"
         }
       >
         <svg
@@ -416,19 +411,22 @@ export function TempoTrack({
         {events.map((ev, idx) => {
           const left = timeToLanePercent(ev.tAbs, duration);
           const top = bpmToYPct(ev.bpm, lo, hi);
-          const curve = normalizeTempoCurve(ev.curve);
+          const next = events[idx + 1];
+          const kind = tempoSegmentKind(ev, next);
           const isLast = idx === events.length - 1;
+          const coincident =
+            next != null && isSameTempoTime(ev.tAbs, next.tAbs);
           return (
             <button
-              key={`${ev.tAbs}-${idx}`}
+              key={`${ev.tAbs}-${ev.bpm}-${idx}`}
               type="button"
-              className={`tempo-track-point${selectedIdx === idx ? " selected" : ""}${curve === "ramp" && !isLast ? " ramp" : ""}`}
+              className={`tempo-track-point${selectedIdx === idx ? " selected" : ""}${kind === "ramp" && !isLast ? " ramp" : ""}${coincident ? " jump-pair" : ""}`}
               style={{ left: `${left}%`, top: `${top}%` }}
               disabled={editsLocked}
               title={
                 editsLocked
                   ? showModeBanner
-                  : `${ev.bpm} BPM @ ${ev.tAbs.toFixed(3)}s${isLast ? "" : ` · ${curve}`}`
+                  : `${ev.bpm} BPM @ ${ev.tAbs.toFixed(3)}s${isLast ? "" : ` · ${kind}`}`
               }
               aria-label={`Tempo point ${idx + 1}: ${ev.bpm} BPM`}
               ref={(el) => {
