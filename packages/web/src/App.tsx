@@ -154,6 +154,7 @@ import {
   type MidiOutputInfo,
 } from "./timecodeGenerate";
 import { buildZipBlob, downloadBlob, readZipEntries } from "./zipDownload";
+import { hasOscUdp, supportsAudioOutputSinkId } from "./platformCaps";
 
 const ACCEPT_AUDIO = ".wav,.aiff,.aif,.mp3,.m4a,.ogg,audio/*";
 const ACCEPT_MIDI = ".mid,.midi,audio/midi,audio/x-midi,application/x-midi";
@@ -267,6 +268,15 @@ export function App() {
   const [midiOutputs, setMidiOutputs] = useState<MidiOutputInfo[]>([]);
   const [midiOutputId, setMidiOutputId] = useState<string>("");
   const [midiOutputsLoading, setMidiOutputsLoading] = useState(false);
+  /** Operator-facing reasons when Sync/Gen device pickers are empty / blocked. */
+  const [ltcDevicesIssue, setLtcDevicesIssue] = useState<string | null>(null);
+  const [midiInputsIssue, setMidiInputsIssue] = useState<string | null>(null);
+  const [ltcOutDevicesIssue, setLtcOutDevicesIssue] = useState<string | null>(
+    null,
+  );
+  const [midiOutputsIssue, setMidiOutputsIssue] = useState<string | null>(null);
+  /** UDP OSC is Electron-only; prefs still apply on web. */
+  const oscUdpAvailable = hasOscUdp();
   /** Session rehearsal loop — not persisted in the project file. */
   const [loopEnabled, setLoopEnabled] = useState(false);
   const [loopMode, setLoopMode] = useState<RehearsalLoopMode>("ab");
@@ -605,8 +615,11 @@ export function App() {
   const refreshLtcDevices = useCallback(async () => {
     setLtcDevicesLoading(true);
     try {
-      const devices = await TimecodeSync.listLtcAudioDevices();
+      const { devices, issue } =
+        await TimecodeSync.listLtcAudioDevicesDetailed();
       setLtcDevices(devices);
+      setLtcDevicesIssue(issue);
+      if (issue && devices.length === 0) setStatus(issue);
       const prevId = ltcRouteRef.current.deviceId;
       const nextId =
         prevId && devices.some((d) => d.deviceId === prevId)
@@ -621,9 +634,9 @@ export function App() {
       setLtcDeviceId(nextId);
       setLtcChannelIndex(nextCh);
     } catch (err) {
-      setStatus(
-        `LTC device list failed: ${err instanceof Error ? err.message : String(err)}`,
-      );
+      const msg = err instanceof Error ? err.message : String(err);
+      setLtcDevicesIssue(msg);
+      setStatus(`LTC device list failed: ${msg}`);
     } finally {
       setLtcDevicesLoading(false);
     }
@@ -632,8 +645,11 @@ export function App() {
   const refreshMidiInputs = useCallback(async () => {
     setMidiInputsLoading(true);
     try {
-      const inputs = await TimecodeSync.listMidiInputs();
+      const { devices: inputs, issue } =
+        await TimecodeSync.listMidiInputsDetailed();
       setMidiInputs(inputs);
+      setMidiInputsIssue(issue);
+      if (issue && inputs.length === 0) setStatus(issue);
       const prevId = midiRouteRef.current.inputId;
       const nextId =
         prevId && inputs.some((i) => i.id === prevId)
@@ -642,9 +658,9 @@ export function App() {
       midiRouteRef.current = { inputId: nextId };
       setMidiInputId(nextId);
     } catch (err) {
-      setStatus(
-        `MIDI input list failed: ${err instanceof Error ? err.message : String(err)}`,
-      );
+      const msg = err instanceof Error ? err.message : String(err);
+      setMidiInputsIssue(msg);
+      setStatus(`MIDI input list failed: ${msg}`);
     } finally {
       setMidiInputsLoading(false);
     }
@@ -653,8 +669,11 @@ export function App() {
   const refreshLtcOutDevices = useCallback(async () => {
     setLtcOutDevicesLoading(true);
     try {
-      const devices = await LtcGenerator.listLtcOutputDevices();
+      const { devices, issue } =
+        await LtcGenerator.listLtcOutputDevicesDetailed();
       setLtcOutDevices(devices);
+      setLtcOutDevicesIssue(issue);
+      if (issue && devices.length === 0) setStatus(issue);
       const prevId = ltcOutRouteRef.current.deviceId;
       const nextId =
         prevId && devices.some((d) => d.deviceId === prevId)
@@ -668,9 +687,9 @@ export function App() {
       setLtcOutDeviceId(nextId);
       setLtcOutChannelIndex(nextCh);
     } catch (err) {
-      setStatus(
-        `LTC output list failed: ${err instanceof Error ? err.message : String(err)}`,
-      );
+      const msg = err instanceof Error ? err.message : String(err);
+      setLtcOutDevicesIssue(msg);
+      setStatus(`LTC output list failed: ${msg}`);
     } finally {
       setLtcOutDevicesLoading(false);
     }
@@ -679,8 +698,11 @@ export function App() {
   const refreshMidiOutputs = useCallback(async () => {
     setMidiOutputsLoading(true);
     try {
-      const outputs = await MtcGenerator.listMidiOutputs();
+      const { devices: outputs, issue } =
+        await MtcGenerator.listMidiOutputsDetailed();
       setMidiOutputs(outputs);
+      setMidiOutputsIssue(issue);
+      if (issue && outputs.length === 0) setStatus(issue);
       const prevId = midiOutRouteRef.current.outputId;
       const nextId =
         prevId && outputs.some((o) => o.id === prevId)
@@ -689,19 +711,21 @@ export function App() {
       midiOutRouteRef.current = { outputId: nextId };
       setMidiOutputId(nextId);
     } catch (err) {
-      setStatus(
-        `MIDI output list failed: ${err instanceof Error ? err.message : String(err)}`,
-      );
+      const msg = err instanceof Error ? err.message : String(err);
+      setMidiOutputsIssue(msg);
+      setStatus(`MIDI output list failed: ${msg}`);
     } finally {
       setMidiOutputsLoading(false);
     }
   }, []);
 
-  // Enumerate LTC / MIDI outputs once so Generate can arm without a blank list.
+  // Defer Gen device enum until the drawer opens (avoids surprise mic/MIDI
+  // prompts on plain web page load). Electron auto-grants; web asks then.
   useEffect(() => {
-    void refreshLtcOutDevices();
-    void refreshMidiOutputs();
-  }, [refreshLtcOutDevices, refreshMidiOutputs]);
+    if (shellDrawer !== "generate") return;
+    if (generateFlavour === "ltc") void refreshLtcOutDevices();
+    else void refreshMidiOutputs();
+  }, [shellDrawer, generateFlavour, refreshLtcOutDevices, refreshMidiOutputs]);
 
   // Switch LTC / MTC / Internal (permission prompts happen here).
   // External sync is chase-only: pause file transport immediately on leave Internal.
@@ -2977,7 +3001,11 @@ export function App() {
             }`}
             aria-expanded={shellDrawer === "osc"}
             aria-controls="shell-drawer-osc"
-            title="Live OSC desk GO / record-from-console (Companion-ready)"
+            title={
+              oscUdpAvailable
+                ? "Live OSC desk GO / record-from-console (Companion-ready)"
+                : "OSC prefs + path testing — UDP Listen/Send need the desktop app"
+            }
             onClick={() => toggleShellDrawer("osc")}
           >
             <span
@@ -2990,9 +3018,9 @@ export function App() {
             <span className="shell-toggle-meta">
               {oscListening
                 ? `UDP ${oscPrefs.listenPort}`
-                : window.cueDesktop?.setOscListen
+                : oscUdpAvailable
                   ? "Off"
-                  : "Desktop"}
+                  : "UDP: desktop"}
             </span>
           </button>
           <button
@@ -3079,6 +3107,13 @@ export function App() {
                         File: <kbd>⌘N</kbd> New · <kbd>⌘O</kbd> Open ·{" "}
                         Import tempo MIDI… · <kbd>⌘S</kbd> Save · <kbd>⌘E</kbd>{" "}
                         Export
+                        {!isDesktopShell
+                          ? " (in-app File menu; ⌘/Ctrl accelerators)"
+                          : ""}
+                      </li>
+                      <li>
+                        Shortcuts: web uses page keydown; desktop claims bare
+                        letters in the shell (no double-toggle)
                       </li>
                       <li>
                         Hold <kbd>Alt</kbd> while placing / dragging to bypass
@@ -3153,7 +3188,11 @@ export function App() {
                 >
                   {ltcDevices.length === 0 ? (
                     <option value="">
-                      {ltcDevicesLoading ? "Scanning…" : "No inputs"}
+                      {ltcDevicesLoading
+                        ? "Scanning…"
+                        : ltcDevicesIssue
+                          ? "Blocked"
+                          : "No inputs"}
                     </option>
                   ) : (
                     ltcDevices.map((d) => (
@@ -3231,7 +3270,11 @@ export function App() {
                 >
                   {midiInputs.length === 0 ? (
                     <option value="">
-                      {midiInputsLoading ? "Scanning…" : "No MIDI inputs"}
+                      {midiInputsLoading
+                        ? "Scanning…"
+                        : midiInputsIssue
+                          ? "Blocked"
+                          : "No MIDI inputs"}
                     </option>
                   ) : (
                     midiInputs.map((i) => (
@@ -3279,6 +3322,16 @@ export function App() {
               </span>
             ) : null}
           </span>
+          {syncSource === "ltc" && ltcDevicesIssue ? (
+            <span className="media-cap-hint" title={ltcDevicesIssue}>
+              {ltcDevicesIssue}
+            </span>
+          ) : null}
+          {syncSource === "mtc" && midiInputsIssue ? (
+            <span className="media-cap-hint" title={midiInputsIssue}>
+              {midiInputsIssue}
+            </span>
+          ) : null}
         </div>
       ) : null}
 
@@ -3341,7 +3394,11 @@ export function App() {
                 >
                   {ltcOutDevices.length === 0 ? (
                     <option value="">
-                      {ltcOutDevicesLoading ? "Scanning…" : "No outputs"}
+                      {ltcOutDevicesLoading
+                        ? "Scanning…"
+                        : ltcOutDevicesIssue
+                          ? "Blocked"
+                          : "No outputs"}
                     </option>
                   ) : (
                     ltcOutDevices.map((d) => (
@@ -3456,7 +3513,11 @@ export function App() {
                 >
                   {midiOutputs.length === 0 ? (
                     <option value="">
-                      {midiOutputsLoading ? "Scanning…" : "No MIDI outputs"}
+                      {midiOutputsLoading
+                        ? "Scanning…"
+                        : midiOutputsIssue
+                          ? "Blocked"
+                          : "No MIDI outputs"}
                     </option>
                   ) : (
                     midiOutputs.map((o) => (
@@ -3555,6 +3616,24 @@ export function App() {
               MTC → MIDI
             </span>
           )}
+          {generateFlavour === "ltc" && ltcOutDevicesIssue ? (
+            <span className="media-cap-hint" title={ltcOutDevicesIssue}>
+              {ltcOutDevicesIssue}
+            </span>
+          ) : null}
+          {generateFlavour === "mtc" && midiOutputsIssue ? (
+            <span className="media-cap-hint" title={midiOutputsIssue}>
+              {midiOutputsIssue}
+            </span>
+          ) : null}
+          {generateFlavour === "ltc" && !supportsAudioOutputSinkId() ? (
+            <span
+              className="media-cap-hint"
+              title="LTC out needs Chromium setSinkId to bind a dedicated TC feed"
+            >
+              LTC out needs Chromium / desktop (setSinkId)
+            </span>
+          ) : null}
         </div>
       ) : null}
 
@@ -4189,18 +4268,28 @@ export function App() {
           className="shell-drawer osc-block"
           aria-label="Live OSC desk GO / record"
         >
+          {!oscUdpAvailable ? (
+            <span
+              className="osc-web-note"
+              title="UDP sockets need Node dgram in the Electron shell. Prefs still save here; CustomEvent cuedesigner-osc tests the same record/transport path."
+            >
+              UDP Listen/Send need the desktop app. Prefs + Record from GO still
+              apply; test paths via{" "}
+              <code className="osc-web-note-code">cuedesigner-osc</code>.
+            </span>
+          ) : null}
           <label
             className="grid-field osc-arm"
             title={
-              window.cueDesktop?.setOscListen
+              oscUdpAvailable
                 ? "Bind UDP listen for Companion / desk GO → record at playhead"
-                : "UDP listen requires the desktop (Electron) app"
+                : "UDP listen needs the desktop app — prefs still save for when you open Electron"
             }
           >
             <input
               type="checkbox"
-              checked={oscPrefs.listenEnabled}
-              disabled={!window.cueDesktop?.setOscListen}
+              checked={oscUdpAvailable ? oscPrefs.listenEnabled : false}
+              disabled={!oscUdpAvailable}
               onChange={(e) =>
                 patchOscPrefs({ listenEnabled: e.target.checked })
               }
@@ -4215,7 +4304,11 @@ export function App() {
               min={1}
               max={65535}
               value={oscPrefs.listenPort}
-              disabled={!window.cueDesktop?.setOscListen}
+              title={
+                oscUdpAvailable
+                  ? "UDP listen port"
+                  : "Saved for desktop — UDP bind is Electron-only"
+              }
               onChange={(e) =>
                 patchOscPrefs({
                   listenPort: Number(e.target.value) || oscPrefs.listenPort,
@@ -4238,28 +4331,39 @@ export function App() {
           </label>
           <span
             className={`sync-status osc-status${oscListening ? " osc-listening" : ""}`}
-            title={oscListenError ?? (oscListening ? "Listening" : "Off")}
+            title={
+              oscListenError ??
+              (oscListening
+                ? "Listening"
+                : oscUdpAvailable
+                  ? "Off"
+                  : "UDP unavailable in the browser")
+            }
           >
             <span className="sync-lock-dot" aria-hidden />
             {oscListening
               ? `UDP ${oscPrefs.listenPort}`
-              : window.cueDesktop?.setOscListen
+              : oscUdpAvailable
                 ? oscListenError
                   ? "Error"
                   : "Off"
-                : "Desktop only"}
+                : "UDP: desktop"}
           </span>
           <span className="osc-path-hint" title={oscCompanionHelpText()}>
             {OSC_PATHS.record}
           </span>
           <label
             className="grid-field osc-arm"
-            title="Send optional desk GO to Companion / console"
+            title={
+              oscUdpAvailable
+                ? "Send optional desk GO to Companion / console"
+                : "UDP send needs the desktop app — prefs still save"
+            }
           >
             <input
               type="checkbox"
-              checked={oscPrefs.sendEnabled}
-              disabled={!window.cueDesktop?.sendOsc}
+              checked={oscUdpAvailable ? oscPrefs.sendEnabled : false}
+              disabled={!oscUdpAvailable}
               onChange={(e) =>
                 patchOscPrefs({ sendEnabled: e.target.checked })
               }
@@ -4272,7 +4376,11 @@ export function App() {
               className="osc-host-input"
               type="text"
               value={oscPrefs.sendHost}
-              disabled={!window.cueDesktop?.sendOsc}
+              title={
+                oscUdpAvailable
+                  ? "UDP send host"
+                  : "Saved for desktop — UDP send is Electron-only"
+              }
               spellCheck={false}
               onChange={(e) => patchOscPrefs({ sendHost: e.target.value })}
             />
@@ -4285,7 +4393,11 @@ export function App() {
               min={1}
               max={65535}
               value={oscPrefs.sendPort}
-              disabled={!window.cueDesktop?.sendOsc}
+              title={
+                oscUdpAvailable
+                  ? "UDP send port"
+                  : "Saved for desktop — UDP send is Electron-only"
+              }
               onChange={(e) =>
                 patchOscPrefs({
                   sendPort: Number(e.target.value) || oscPrefs.sendPort,
@@ -4296,8 +4408,12 @@ export function App() {
           <button
             type="button"
             className="osc-send-go"
-            disabled={!oscPrefs.sendEnabled || !window.cueDesktop?.sendOsc}
-            title={`Send ${OSC_PATHS.deskGo} (Companion maps to console GO)`}
+            disabled={!oscPrefs.sendEnabled || !oscUdpAvailable}
+            title={
+              oscUdpAvailable
+                ? `Send ${OSC_PATHS.deskGo} (Companion maps to console GO)`
+                : "Desk GO UDP send needs the desktop app"
+            }
             onClick={() => void sendDeskGo()}
           >
             Desk GO

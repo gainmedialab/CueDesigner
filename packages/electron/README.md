@@ -129,9 +129,13 @@ Local/show-test builds are unsigned. Windows SmartScreen may warn until signed. 
 
 Then re-run `npm run package:win` on a **Windows** host.
 
+## Desktop ↔ web
+
+Same web UI. Electron-only: UDP OSC (`dgram`), native File Open/Save + sibling media, bare-key shortcut bridge, mic/MIDI auto-grant, `backgroundThrottling: false`. Full matrix: root [`README.md`](../../README.md) § Desktop ↔ web parity.
+
 ## Application menu
 
-The native **File** menu owns New / Open… / Open Shared… / Save / Share… / Export… (⌘ on macOS, Ctrl on Windows). On **Windows/Linux** the shell calls both `Menu.setApplicationMenu` and `win.setMenu(menu)` with `autoHideMenuBar: false` (Parallels smoke showed `setApplicationMenu` alone left no bar). On **macOS** the menu lives in the system menu bar.
+The native **File** menu owns New / Open… / Open Shared… / Import Tempo MIDI… / Save / Share… / Export… (⌘ on macOS, Ctrl on Windows). On **Windows/Linux** the shell calls both `Menu.setApplicationMenu` and `win.setMenu(menu)` with `autoHideMenuBar: false` (Parallels smoke showed `setApplicationMenu` alone left no bar). On **macOS** the menu lives in the system menu bar.
 
 Delivery is `cue:file` IPC (preload `onFileAction`) plus a `cuedesigner-file` CustomEvent fallback for string actions. **Open** / **Open Shared** use `dialog.showOpenDialog` and send file bytes; **Save** / **Share** use `dialog.showSaveDialog` via `cue:save-file`.
 

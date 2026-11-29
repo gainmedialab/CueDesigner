@@ -443,10 +443,31 @@ export class TimecodeSync {
   // --- MTC -------------------------------------------------------------------
 
   private async startMtc(): Promise<void> {
-    if (!navigator.requestMIDIAccess) {
-      throw new Error("Web MIDI unavailable in this browser");
+    if (typeof window !== "undefined" && !window.isSecureContext) {
+      throw new Error(
+        "Needs HTTPS or localhost (secure context) for Web MIDI",
+      );
     }
-    const access = await navigator.requestMIDIAccess({ sysex: true });
+    if (!navigator.requestMIDIAccess) {
+      throw new Error(
+        "Web MIDI unavailable in this browser — use Chromium or the desktop app",
+      );
+    }
+    let access: MIDIAccess;
+    try {
+      access = await navigator.requestMIDIAccess({ sysex: true });
+    } catch (err) {
+      const name =
+        err && typeof err === "object" && "name" in err
+          ? String((err as { name?: unknown }).name)
+          : "";
+      if (name === "NotAllowedError" || name === "SecurityError") {
+        throw new Error(
+          "MIDI access denied — allow MIDI in the browser prompt (or System Settings)",
+        );
+      }
+      throw err instanceof Error ? err : new Error(String(err));
+    }
     this.midiAccess = access;
     const inputs = [...access.inputs.values()];
     if (inputs.length === 0) {
@@ -497,16 +518,58 @@ export class TimecodeSync {
 
   /** Enumerate Web MIDI input ports for the MTC device picker. */
   static async listMidiInputs(): Promise<MidiInputInfo[]> {
-    if (!navigator.requestMIDIAccess) return [];
+    const result = await TimecodeSync.listMidiInputsDetailed();
+    return result.devices;
+  }
+
+  /**
+   * MIDI input enum with a reason when the list is empty / blocked
+   * (permission, insecure context, missing Web MIDI).
+   */
+  static async listMidiInputsDetailed(): Promise<{
+    devices: MidiInputInfo[];
+    issue: string | null;
+  }> {
+    if (typeof window !== "undefined" && !window.isSecureContext) {
+      return {
+        devices: [],
+        issue: "Needs HTTPS or localhost (secure context) for Web MIDI",
+      };
+    }
+    if (!navigator.requestMIDIAccess) {
+      return {
+        devices: [],
+        issue:
+          "Web MIDI unavailable in this browser — use Chromium or the desktop app",
+      };
+    }
     try {
       const access = await navigator.requestMIDIAccess({ sysex: true });
-      return [...access.inputs.values()].map((i) => ({
+      const devices = [...access.inputs.values()].map((i) => ({
         id: i.id,
         name: i.name || i.id,
         manufacturer: i.manufacturer || "",
       }));
-    } catch {
-      return [];
+      return {
+        devices,
+        issue: devices.length === 0 ? "No MIDI inputs found" : null,
+      };
+    } catch (err) {
+      const name =
+        err && typeof err === "object" && "name" in err
+          ? String((err as { name?: unknown }).name)
+          : "";
+      if (name === "NotAllowedError" || name === "SecurityError") {
+        return {
+          devices: [],
+          issue:
+            "MIDI access denied — allow MIDI in the browser prompt (or System Settings)",
+        };
+      }
+      return {
+        devices: [],
+        issue: err instanceof Error ? err.message : String(err),
+      };
     }
   }
 
@@ -516,15 +579,45 @@ export class TimecodeSync {
    * Requests mic permission once, then opens each device briefly.
    */
   static async listLtcAudioDevices(): Promise<LtcAudioDeviceInfo[]> {
-    if (!navigator.mediaDevices?.enumerateDevices) return [];
+    const result = await TimecodeSync.listLtcAudioDevicesDetailed();
+    return result.devices;
+  }
+
+  /**
+   * LTC audio-input enum with a reason when blocked (permission / secure context).
+   */
+  static async listLtcAudioDevicesDetailed(): Promise<{
+    devices: LtcAudioDeviceInfo[];
+    issue: string | null;
+  }> {
+    if (typeof window !== "undefined" && !window.isSecureContext) {
+      return {
+        devices: [],
+        issue: "Needs HTTPS or localhost (secure context) for mic / LTC",
+      };
+    }
+    if (!navigator.mediaDevices?.enumerateDevices) {
+      return {
+        devices: [],
+        issue: "Audio capture unavailable in this browser",
+      };
+    }
     // Labels + capabilities require a prior permission grant.
+    let permissionDenied = false;
     try {
       const warm = await navigator.mediaDevices.getUserMedia({
         audio: true,
         video: false,
       });
       for (const t of warm.getTracks()) t.stop();
-    } catch {
+    } catch (err) {
+      const name =
+        err && typeof err === "object" && "name" in err
+          ? String((err as { name?: unknown }).name)
+          : "";
+      if (name === "NotAllowedError" || name === "PermissionDeniedError") {
+        permissionDenied = true;
+      }
       // Still try enumerate — may only get truncated ids without labels.
     }
 
@@ -540,12 +633,32 @@ export class TimecodeSync {
         channelCount,
       });
     }
-    return out;
+    if (out.length === 0) {
+      return {
+        devices: [],
+        issue: permissionDenied
+          ? "Microphone access denied — allow in the browser prompt (or System Settings)"
+          : "No audio inputs found",
+      };
+    }
+    if (permissionDenied && out.every((d) => !d.label || d.label.startsWith("Audio input ("))) {
+      return {
+        devices: out,
+        issue:
+          "Microphone access denied — labels hidden until permission is granted",
+      };
+    }
+    return { devices: out, issue: null };
   }
 
   // --- LTC -------------------------------------------------------------------
 
   private async startLtc(): Promise<void> {
+    if (typeof window !== "undefined" && !window.isSecureContext) {
+      throw new Error(
+        "Needs HTTPS or localhost (secure context) for mic / LTC",
+      );
+    }
     if (!navigator.mediaDevices?.getUserMedia) {
       throw new Error("Audio capture unavailable in this browser");
     }
@@ -553,20 +666,34 @@ export class TimecodeSync {
     const wantCh = Math.max(0, Math.floor(this.opts.getLtcChannelIndex?.() ?? 0));
     this.ltcChannelIndex = wantCh;
 
-    const stream = await navigator.mediaDevices.getUserMedia({
-      audio: {
-        ...(deviceId ? { deviceId: { exact: deviceId } } : {}),
-        // Request a high channel count so Dante/Wing/SoundGrid open multichannel.
-        channelCount: {
-          ideal: Math.max(LTC_CHANNEL_COUNT_IDEAL, wantCh + 1),
-          min: 1,
+    let stream: MediaStream;
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({
+        audio: {
+          ...(deviceId ? { deviceId: { exact: deviceId } } : {}),
+          // Request a high channel count so Dante/Wing/SoundGrid open multichannel.
+          channelCount: {
+            ideal: Math.max(LTC_CHANNEL_COUNT_IDEAL, wantCh + 1),
+            min: 1,
+          },
+          echoCancellation: false,
+          noiseSuppression: false,
+          autoGainControl: false,
         },
-        echoCancellation: false,
-        noiseSuppression: false,
-        autoGainControl: false,
-      },
-      video: false,
-    });
+        video: false,
+      });
+    } catch (err) {
+      const name =
+        err && typeof err === "object" && "name" in err
+          ? String((err as { name?: unknown }).name)
+          : "";
+      if (name === "NotAllowedError" || name === "PermissionDeniedError") {
+        throw new Error(
+          "Microphone access denied — allow in the browser prompt (or System Settings)",
+        );
+      }
+      throw err instanceof Error ? err : new Error(String(err));
+    }
     this.mediaStream = stream;
 
     const track = stream.getAudioTracks()[0];
