@@ -433,7 +433,7 @@ function webDistIndex(): string {
     return workspaceWeb;
   }
 
-  // Packaged .app: renderer is copied next to main by prepare-renderer.mjs
+  // Packaged app: renderer is copied next to main by prepare-renderer.mjs
   if (fs.existsSync(packagedRenderer)) return packagedRenderer;
   if (fs.existsSync(workspaceWeb)) return workspaceWeb;
   return packagedRenderer;

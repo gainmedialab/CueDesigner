@@ -20,7 +20,9 @@
     "dev:web": "npm run dev -w @cuedesigner/web",
     "dev:electron": "npm run dev -w @cuedesigner/electron",
     "start:web": "npm run preview -w @cuedesigner/web",
-    "package:mac": "npm run build -w @cuedesigner/core && npm run build -w @cuedesigner/web && npm run package:mac -w @cuedesigner/electron"
+    "package:mac": "npm run build -w @cuedesigner/core && npm run build -w @cuedesigner/web && npm run package:mac -w @cuedesigner/electron",
+    "package:win": "npm run build -w @cuedesigner/core && npm run build -w @cuedesigner/web && npm run package:win -w @cuedesigner/electron",
+    "package:win:dir": "npm run build -w @cuedesigner/core && npm run build -w @cuedesigner/web && npm run package:win:dir -w @cuedesigner/electron"
   },
   "engines": {
     "node": ">=20"

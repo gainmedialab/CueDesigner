@@ -1,6 +1,6 @@
-# CueDesigner — macOS-first desktop packaging (Windows deferred).
+# CueDesigner — desktop packaging (macOS + Windows).
 # Unsigned local builds work for show-floor testing; set CSC_LINK /
-# APPLE_ID env vars on a Mac CI host when you are ready to sign/notarize.
+# APPLE_ID env vars on a packaging host when you are ready to sign.
 
 appId: com.gainmedialab.cuedesigner
 productName: CueDesigner
@@ -57,10 +57,35 @@ dmg:
 #   APPLE_ID, APPLE_APP_SPECIFIC_PASSWORD, APPLE_TEAM_ID
 # Or afterPack/afterSign hooks can call @electron/notarize.
 
+win:
+  # Unsigned local builds; set CSC_LINK / CSC_KEY_PASSWORD for Authenticode.
+  # Icon is generated from build/icon.png.
+  # On Linux/macOS cross-compile, scripts/package-win.mjs sets
+  # signAndEditExecutable=false so Wine is not required for rcedit.
+  target:
+    - target: nsis
+      arch:
+        - x64
+    - target: portable
+      arch:
+        - x64
+
+# Distinct artifact names — both NSIS and portable emit .exe.
+nsis:
+  artifactName: ${productName}-${version}-${os}-${arch}-setup.${ext}
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  shortcutName: CueDesigner
+  uninstallDisplayName: CueDesigner
+
+portable:
+  artifactName: ${productName}-${version}-${os}-${arch}-portable.${ext}
+
 linux:
   # Not a product target yet — useful for CI smoke of the unpackaged tree on Linux agents.
   target:
     - dir
   category: AudioVideo
-
-# Windows packaging is intentionally omitted until Phase 2+.

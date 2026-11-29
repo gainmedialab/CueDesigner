@@ -10,7 +10,7 @@ Timecode-controlled live-show cue programmer (desktop + web). Phase 0 foundation
 |---------|------|
 | `@cuedesigner/core` | Shared TypeScript project schema, departments, cues, persist |
 | `@cuedesigner/web` | Vite + React programmer UI |
-| `@cuedesigner/electron` | macOS-first Electron shell loading the web UI |
+| `@cuedesigner/electron` | macOS + Windows Electron shell loading the web UI |
 
 ## Requirements
 
@@ -32,14 +32,16 @@ npm run dev:web
 
 Open http://localhost:5173
 
-## Electron (macOS)
+## Electron (macOS + Windows)
 
-Build the web UI first, then run the shell unpackaged:
+Build the web UI first, then run the shell unpackaged (same commands on Mac or Windows):
 
 ```bash
 npm run build
 npm run start -w @cuedesigner/electron
 ```
+
+Unpackaged Electron prefers `packages/web/dist` over a leftover `packages/electron/renderer/` copy so packaging cannot serve a stale UI.
 
 Dev against the Vite server:
 
@@ -60,6 +62,29 @@ npm run package:mac
 
 Artifacts land in `packages/electron/release/` (`.app` inside the DMG, plus a `.zip`). Local builds are unsigned for show-floor testing — see [`packages/electron/README.md`](packages/electron/README.md) for signing / notarization env vars and universal binaries.
 
+### Package Windows (NSIS + portable)
+
+Builds core + web, copies the renderer, then runs electron-builder for **x64 NSIS setup** and a **portable** `.exe`:
+
+```bash
+npm run package:win
+```
+
+Artifacts in `packages/electron/release/`:
+
+| Artifact | Notes |
+|----------|--------|
+| `CueDesigner-<ver>-win-x64-setup.exe` | NSIS installer (choose folder; Start Menu + desktop shortcuts) |
+| `CueDesigner-<ver>-win-x64-portable.exe` | Single-file portable launch |
+
+Prefer a **Windows** packaging host for **NSIS + portable**. Linux/macOS `package:win` cross-builds the **portable** `.exe` only. CI / layout smoke without installers:
+
+```bash
+npm run package:win:dir
+```
+
+Local builds are unsigned (SmartScreen may warn). Signing / Mac–Win TC gaps: [`packages/electron/README.md`](packages/electron/README.md).
+
 ## Typecheck
 
 ```bash
@@ -74,7 +99,7 @@ npm run typecheck
 - **Cues:** Place at playhead or double-click track; select, drag-move, edit, delete
 - **Cue numbering:** Primary **per-department** numbers (decimals allowed, e.g. Lighting `5.1`, Pyro `12`); **global ordinal** is the auto show-order index from absolute time (master list / SM). Place / copy / multi-dept assign the next whole number per department. Timeline markers + cue list show the dept number; list and inspector show `#ordinal`. Exports (MagicQ / grandMA / SFX / generic) lead with dept numbers.
 - **Multi-dept:** Check **Place on** departments then **N** / Cue at playhead creates one cue per checked dept; **Copy to…** duplicates selected cue(s) onto other departments (same time, new per-dept numbers)
-- **Shell:** Electron loads the same web UI / schema on macOS
+- **Shell:** Electron loads the same web UI / schema on macOS and Windows
 
 ## Shell chrome (transport hierarchy)
 
@@ -100,7 +125,7 @@ Open the **Grid** drawer from the transport trailing chips:
 
 **Bypass:** hold **Alt** (Option on macOS) while placing a cue or dragging to keep free timing. Timeline shows a visible grid. Settings persist in `.cueproj.json` under `project.settings` (`bpm`, `timeSignature`, `downbeatOffsetSec`, `gridResolution`, `snapEnabled`, `timelineZoom`, `metronomeEnabled`, `metronomeVolume`, `fps`, `showTcOffsetSec`).
 
-**Keyboard shortcuts** (ignored while typing in inputs; no Ctrl/⌘/Alt chords). Open **?** in the transport row for the list, or **Customize…** to remap any binding (persisted in local app prefs; **Reset to Defaults** restores the table below). Electron keeps the bare-letter bridge in sync so remapped keys still reach the page on macOS.
+**Keyboard shortcuts** (ignored while typing in inputs; no Ctrl/⌘/Alt chords). Open **?** in the transport row for the list, or **Customize…** to remap any binding (persisted in local app prefs; **Reset to Defaults** restores the table below). Electron keeps the bare-letter bridge in sync so remapped keys still reach the page on macOS and Windows.
 
 | Default | Action |
 |---------|--------|
@@ -168,7 +193,7 @@ Open the **Sync** drawer (trailing chip shows lock state when collapsed). **Sync
 
 **MTC MIDI picker:** Sync → MTC requests Web MIDI access, lists input ports (`requestMIDIAccess` → `inputs`), and binds the selected port for quarter-frame / full-frame SysEx. Use an IAC loopback or a USB MIDI interface from the desk. **↻** re-scans after hot-plug.
 
-No native Electron MIDI addon in this slice — Chromium Web MIDI + Web Audio cover Mac-first desktop and web.
+No native Electron MIDI addon in this slice — Chromium Web MIDI + Web Audio cover macOS / Windows desktop and web. See [`packages/electron/README.md`](packages/electron/README.md) for Windows vs macOS packaging and minor platform gaps.
 
 ### Generate (outgoing TC)
 
