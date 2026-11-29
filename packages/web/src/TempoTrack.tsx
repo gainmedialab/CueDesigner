@@ -1,0 +1,348 @@
+import {
+  bpmAt,
+  clampBpm,
+  normalizeTempoCurve,
+  removeTempoEventAt,
+  setTempoEventCurve,
+  tempoMapFromSettings,
+  timeToLanePercent,
+  upsertTempoEvent,
+  type ProjectSettings,
+  type TempoCurve,
+  type TempoEvent,
+} from "@cuedesigner/core";
+import {
+  useCallback,
+  useMemo,
+  useRef,
+  useState,
+  type PointerEvent as ReactPointerEvent,
+} from "react";
+
+const BPM_PAD = 8; // vertical padding inside lane (px-equivalent via %)
+const MIN_BPM_SPAN = 40;
+
+function bpmRange(events: readonly TempoEvent[]): { lo: number; hi: number } {
+  let lo = Infinity;
+  let hi = -Infinity;
+  for (const e of events) {
+    lo = Math.min(lo, e.bpm);
+    hi = Math.max(hi, e.bpm);
+  }
+  if (!Number.isFinite(lo) || !Number.isFinite(hi)) {
+    return { lo: 60, hi: 180 };
+  }
+  if (hi - lo < MIN_BPM_SPAN) {
+    const mid = (lo + hi) / 2;
+    lo = mid - MIN_BPM_SPAN / 2;
+    hi = mid + MIN_BPM_SPAN / 2;
+  }
+  lo = Math.max(20, Math.floor(lo / 10) * 10 - 10);
+  hi = Math.min(400, Math.ceil(hi / 10) * 10 + 10);
+  if (hi <= lo) {
+    lo = 60;
+    hi = 180;
+  }
+  return { lo, hi };
+}
+
+function bpmToYPct(bpm: number, lo: number, hi: number): number {
+  const t = (bpm - lo) / (hi - lo);
+  return BPM_PAD + (100 - 2 * BPM_PAD) * (1 - Math.max(0, Math.min(1, t)));
+}
+
+function yPctToBpm(yPct: number, lo: number, hi: number): number {
+  const usable = 100 - 2 * BPM_PAD;
+  const t = 1 - (yPct - BPM_PAD) / usable;
+  return lo + Math.max(0, Math.min(1, t)) * (hi - lo);
+}
+
+export interface TempoTrackProps {
+  settings: ProjectSettings;
+  durationSec: number;
+  editsLocked: boolean;
+  showModeBanner: string;
+  onChangeMap: (tempoMap: TempoEvent[], bpm: number) => void;
+  allowEdit: () => boolean;
+  /** Snap absolute time when placing / dragging horizontally. */
+  snapTime: (tAbs: number) => number;
+}
+
+/**
+ * Cubase-style tempo track: timeline-adjacent BPM graph with points +
+ * jump/ramp segments. Absolute times stay file-relative; Abs/TC unchanged.
+ */
+export function TempoTrack({
+  settings,
+  durationSec,
+  editsLocked,
+  showModeBanner,
+  onChangeMap,
+  allowEdit,
+  snapTime,
+}: TempoTrackProps) {
+  const events = useMemo(
+    () => tempoMapFromSettings(settings),
+    [settings],
+  );
+  const { lo, hi } = useMemo(() => bpmRange(events), [events]);
+  const laneRef = useRef<HTMLDivElement>(null);
+  const [dragIdx, setDragIdx] = useState<number | null>(null);
+  const [selectedIdx, setSelectedIdx] = useState<number | null>(null);
+
+  const duration = Math.max(0.001, durationSec);
+
+  const clientToTimeBpm = useCallback(
+    (clientX: number, clientY: number): { tAbs: number; bpm: number } | null => {
+      const el = laneRef.current;
+      if (!el) return null;
+      const rect = el.getBoundingClientRect();
+      if (!(rect.width > 0) || !(rect.height > 0)) return null;
+      const xPct = ((clientX - rect.left) / rect.width) * 100;
+      const yPct = ((clientY - rect.top) / rect.height) * 100;
+      const tAbs = Math.max(
+        0,
+        Math.min(duration, (xPct / 100) * duration),
+      );
+      const bpm = clampBpm(yPctToBpm(yPct, lo, hi));
+      return { tAbs, bpm };
+    },
+    [duration, lo, hi],
+  );
+
+  const polyline = useMemo(() => {
+    if (events.length === 0) return "";
+    const pts: string[] = [];
+    // Sample ramps so the SVG path looks smooth
+    for (let i = 0; i < events.length; i++) {
+      const cur = events[i]!;
+      const next = events[i + 1];
+      const x0 = timeToLanePercent(cur.tAbs, duration);
+      const y0 = bpmToYPct(cur.bpm, lo, hi);
+      pts.push(`${x0},${y0}`);
+      if (
+        next &&
+        normalizeTempoCurve(cur.curve) === "ramp" &&
+        next.tAbs > cur.tAbs
+      ) {
+        const steps = 12;
+        for (let s = 1; s < steps; s++) {
+          const t = cur.tAbs + ((next.tAbs - cur.tAbs) * s) / steps;
+          const bpm = bpmAt(t, settings);
+          pts.push(
+            `${timeToLanePercent(t, duration)},${bpmToYPct(bpm, lo, hi)}`,
+          );
+        }
+      } else if (next) {
+        // Jump: horizontal then vertical at next (Cubase-style step)
+        const x1 = timeToLanePercent(next.tAbs, duration);
+        pts.push(`${x1},${y0}`);
+      }
+    }
+    // Hold to end of timeline
+    const last = events[events.length - 1]!;
+    pts.push(
+      `${timeToLanePercent(duration, duration)},${bpmToYPct(last.bpm, lo, hi)}`,
+    );
+    return pts.join(" ");
+  }, [events, duration, lo, hi, settings]);
+
+  const applyUpsert = useCallback(
+    (tAbs: number, bpm: number, curve?: TempoCurve) => {
+      const next = upsertTempoEvent(settings, tAbs, bpm, curve);
+      onChangeMap(next.tempoMap, next.bpm);
+    },
+    [settings, onChangeMap],
+  );
+
+  const onLanePointerDown = (e: ReactPointerEvent<HTMLDivElement>) => {
+    if (editsLocked) return;
+    if (e.button !== 0) return;
+    // Ignore if clicking a point (handled separately)
+    if ((e.target as HTMLElement).closest(".tempo-track-point")) return;
+    if (!allowEdit()) return;
+    const hit = clientToTimeBpm(e.clientX, e.clientY);
+    if (!hit) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const t = snapTime(hit.tAbs);
+    applyUpsert(t, hit.bpm);
+    // Select the nearest event after upsert
+    const map = upsertTempoEvent(settings, t, hit.bpm).tempoMap;
+    const idx = map.findIndex((ev) => Math.abs(ev.tAbs - t) < 0.001);
+    setSelectedIdx(idx >= 0 ? idx : null);
+  };
+
+  const onPointPointerDown = (
+    e: ReactPointerEvent<HTMLButtonElement>,
+    idx: number,
+  ) => {
+    if (editsLocked) return;
+    if (e.button !== 0) return;
+    if (!allowEdit()) return;
+    e.preventDefault();
+    e.stopPropagation();
+    setSelectedIdx(idx);
+    setDragIdx(idx);
+    (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+  };
+
+  const onPointPointerMove = (e: ReactPointerEvent<HTMLButtonElement>) => {
+    if (dragIdx == null || editsLocked) return;
+    const hit = clientToTimeBpm(e.clientX, e.clientY);
+    if (!hit) return;
+    const prev = events[dragIdx];
+    if (!prev) return;
+    // First event stays locked to downbeat time; BPM still editable
+    const tAbs =
+      dragIdx === 0
+        ? prev.tAbs
+        : snapTime(Math.max(0, hit.tAbs));
+    const curve = normalizeTempoCurve(prev.curve);
+    // Rebuild map: move this index
+    const map = events.map((ev, i) =>
+      i === dragIdx
+        ? {
+            tAbs,
+            bpm: hit.bpm,
+            ...(curve === "ramp" ? { curve: "ramp" as const } : {}),
+          }
+        : { ...ev },
+    );
+    onChangeMap(map, map[0]!.bpm);
+  };
+
+  const onPointPointerUp = (e: ReactPointerEvent<HTMLButtonElement>) => {
+    if (dragIdx == null) return;
+    try {
+      e.currentTarget.releasePointerCapture(e.pointerId);
+    } catch {
+      // already released
+    }
+    setDragIdx(null);
+  };
+
+  const toggleCurve = (idx: number) => {
+    if (editsLocked) return;
+    if (!allowEdit()) return;
+    if (idx >= events.length - 1) return; // last event has no outgoing segment
+    const cur = normalizeTempoCurve(events[idx]?.curve);
+    const nextCurve: TempoCurve = cur === "ramp" ? "jump" : "ramp";
+    const next = setTempoEventCurve(settings, idx, nextCurve);
+    onChangeMap(next.tempoMap, next.bpm);
+  };
+
+  const removeSelected = () => {
+    if (editsLocked || selectedIdx == null) return;
+    if (events.length <= 1) return;
+    if (!allowEdit()) return;
+    const next = removeTempoEventAt(settings, selectedIdx);
+    onChangeMap(next.tempoMap, next.bpm);
+    setSelectedIdx(null);
+  };
+
+  const midBpmLabel = Math.round((lo + hi) / 2);
+
+  return (
+    <div
+      className={`tempo-track${editsLocked ? " locked" : ""}`}
+      data-testid="tempo-track"
+      aria-label="Tempo track"
+    >
+      <div className="tempo-track-label">
+        <span className="tempo-track-title">Tempo</span>
+        <span className="tempo-track-scale" title="BPM range">
+          {hi}
+          <br />
+          {midBpmLabel}
+          <br />
+          {lo}
+        </span>
+        {selectedIdx != null && selectedIdx < events.length - 1 ? (
+          <button
+            type="button"
+            className="tempo-track-curve-btn"
+            disabled={editsLocked}
+            title={
+              editsLocked
+                ? showModeBanner
+                : normalizeTempoCurve(events[selectedIdx]?.curve) === "ramp"
+                  ? "Segment is Ramp — click for Jump"
+                  : "Segment is Jump — click for Ramp"
+            }
+            onClick={() => toggleCurve(selectedIdx)}
+          >
+            {normalizeTempoCurve(events[selectedIdx]?.curve) === "ramp"
+              ? "Ramp"
+              : "Jump"}
+          </button>
+        ) : null}
+        {selectedIdx != null && events.length > 1 ? (
+          <button
+            type="button"
+            className="tempo-track-remove-btn"
+            disabled={editsLocked}
+            title={editsLocked ? showModeBanner : "Remove selected tempo point"}
+            onClick={removeSelected}
+          >
+            ×
+          </button>
+        ) : null}
+      </div>
+      <div
+        ref={laneRef}
+        className="tempo-track-lane"
+        onPointerDown={onLanePointerDown}
+        title={
+          editsLocked
+            ? showModeBanner
+            : "Click to add a tempo point · drag points · select + Jump/Ramp"
+        }
+      >
+        <svg
+          className="tempo-track-svg"
+          viewBox="0 0 100 100"
+          preserveAspectRatio="none"
+          aria-hidden
+        >
+          <polyline
+            className="tempo-track-curve"
+            fill="none"
+            points={polyline}
+            vectorEffect="non-scaling-stroke"
+          />
+        </svg>
+        {events.map((ev, idx) => {
+          const left = timeToLanePercent(ev.tAbs, duration);
+          const top = bpmToYPct(ev.bpm, lo, hi);
+          const curve = normalizeTempoCurve(ev.curve);
+          const isLast = idx === events.length - 1;
+          return (
+            <button
+              key={`${ev.tAbs}-${idx}`}
+              type="button"
+              className={`tempo-track-point${selectedIdx === idx ? " selected" : ""}${curve === "ramp" && !isLast ? " ramp" : ""}`}
+              style={{ left: `${left}%`, top: `${top}%` }}
+              disabled={editsLocked}
+              title={
+                editsLocked
+                  ? showModeBanner
+                  : `${ev.bpm} BPM @ ${ev.tAbs.toFixed(3)}s${isLast ? "" : ` · ${curve}`}`
+              }
+              aria-label={`Tempo point ${idx + 1}: ${ev.bpm} BPM`}
+              onPointerDown={(e) => onPointPointerDown(e, idx)}
+              onPointerMove={onPointPointerMove}
+              onPointerUp={onPointPointerUp}
+              onPointerCancel={onPointPointerUp}
+              onDoubleClick={(e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                toggleCurve(idx);
+              }}
+            />
+          );
+        })}
+      </div>
+    </div>
+  );
+}

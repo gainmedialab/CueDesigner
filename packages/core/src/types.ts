@@ -68,14 +68,25 @@ export type GridResolution =
   | "1/32";
 
 /**
- * Piecewise-constant tempo event: BPM holds from `tAbs` until the next event.
+ * Outgoing segment shape from this tempo event to the next:
+ * - `jump` — hold this BPM until the next event (piecewise constant)
+ * - `ramp` — linearly interpolate BPM from this event to the next event's BPM
+ * The last event's curve is unused (tempo holds forever after it).
+ * Absent / legacy → treated as `jump`.
+ */
+export type TempoCurve = "jump" | "ramp";
+
+/**
+ * Tempo-track event (Cubase-style points + optional ramps).
  * Times are file-relative absolute seconds.
  */
 export interface TempoEvent {
-  /** Absolute time where this BPM becomes active. */
+  /** Absolute time where this BPM becomes active (or ramp starts). */
   tAbs: number;
-  /** Whole BPM (integer quarter-notes per minute). */
+  /** Whole BPM (integer quarter-notes per minute) at this point. */
   bpm: number;
+  /** Transition toward the next event. Default / omitted = jump. */
+  curve?: TempoCurve;
 }
 
 export interface ProjectSettings {

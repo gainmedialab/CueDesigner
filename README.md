@@ -112,7 +112,7 @@ Open the **Grid** drawer from the transport trailing chips:
 | Control | What it does |
 |---------|----------------|
 | **BPM** | Primary / first-segment tempo (whole BPM only); kept in sync with the first tempo-map event |
-| **Tempo map** | Mid-track tempo changes (`tAbs` + BPM). **+ at playhead** inserts a change; grid, snap, musical position, and Click follow the map |
+| **Tempo map** | Mid-track tempo points (`tAbs` + BPM + Jump/Ramp). **+ at playhead** inserts a point; **J/R** toggles the outgoing segment. Grid, snap, musical position, and Click follow jump holds and linear BPM ramps. Timeline **Tempo** track (under the ruler) edits the same map graphically |
 | **Time sig** | Beats per bar / beat unit (e.g. 4/4) |
 | **Downbeat** | Offset of bar 1 beat 1 from file start (seconds); shared by snap, grid, musical time, and click |
 | **Snap** | Grid resolution: Bar, Beat, 1/4, 1/8, 1/16, 1/32 |
@@ -122,7 +122,9 @@ Open the **Grid** drawer from the transport trailing chips:
 | **TC offset** | Show timecode at file start (`HH:MM:SS:FF` / `;FF` for DF) |
 | **Zoom** | Timeline horizontal zoom (`−` / slider / `+`); denser ruler + waveform peaks when zoomed |
 
-**Bypass:** hold **Alt** (Option on macOS) while placing a cue or dragging to keep free timing. Timeline shows a visible grid. Settings persist in `.cueproj.json` under `project.settings` (`bpm`, `tempoMap`, `timeSignature`, `downbeatOffsetSec`, `gridResolution`, `snapEnabled`, `timelineZoom`, `metronomeEnabled`, `metronomeVolume`, `fps`, `showTcOffsetSec`). Changing tempo **reinterprets** musical labels / snap; cue absolute times are unchanged.
+**Tempo track:** Cubase-style lane under the ruler — click to add a point, drag points (time + BPM; first point stays on the downbeat), double-click or **Jump/Ramp** to set the outgoing segment. Show Mode locks edits; Abs/TC stay absolute (`tAbs`).
+
+**Bypass:** hold **Alt** (Option on macOS) while placing a cue or dragging to keep free timing. Timeline shows a visible grid. Settings persist in `.cueproj.json` under `project.settings` (`bpm`, `tempoMap` with optional `curve: "ramp"`, `timeSignature`, `downbeatOffsetSec`, `gridResolution`, `snapEnabled`, `timelineZoom`, `metronomeEnabled`, `metronomeVolume`, `fps`, `showTcOffsetSec`). Changing tempo **reinterprets** musical labels / snap; cue absolute times are unchanged.
 
 **Keyboard shortcuts** (ignored while typing in inputs; no Ctrl/⌘/Alt chords). Open **?** in the transport row for the list, or **Customize…** to remap any binding (persisted in local app prefs; **Reset to Defaults** restores the table below). Electron keeps the bare-letter bridge in sync so remapped keys still reach the page on macOS and Windows.
 
@@ -275,7 +277,7 @@ My_Show.cueproj.zip
     "settings": {
       "bpm": 120,
       "tempoMap": [
-        { "tAbs": 0, "bpm": 120 },
+        { "tAbs": 0, "bpm": 120, "curve": "ramp" },
         { "tAbs": 32, "bpm": 140 }
       ],
       "timeSignature": [4, 4],
