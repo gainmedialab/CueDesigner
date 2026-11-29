@@ -240,7 +240,7 @@ export function App() {
   const [tempoMapListExpanded, setTempoMapListExpanded] = useState(false);
   /** Tempo map / track controls nest under Tempo ▾ (collapsed by default). */
   const [tempoMapMenuOpen, setTempoMapMenuOpen] = useState(false);
-  /** Niche timing (Downbeat / FPS / TC offset) under Timing ▾ — keep BPM/snap primary. */
+  /** Timing ▾ nests BPM / sig / downbeat / FPS / TC — Snap stays primary. */
   const [gridTimingMenuOpen, setGridTimingMenuOpen] = useState(false);
   /** Scrollport scrollLeft — drives viewport waveform redraw. */
   const [timelineScrollLeft, setTimelineScrollLeft] = useState(0);
@@ -303,12 +303,19 @@ export function App() {
   const [editMode, setEditMode] = useState<AppEditMode>("edit");
   const editsLocked = editMode === "show";
   /**
-   * Shell drawers — Sync / Generate / Loop / Grid collapse by default so the
-   * transport + Next countdown stay primary. Exclusive: one open at a time.
+   * Shell drawers — Loop / Grid / OSC collapse by default so the transport +
+   * Next countdown stay primary. Exclusive: one open at a time.
+   * Sync / Gen live in the Timecode panel (Window → Timecode…).
    */
   const [shellDrawer, setShellDrawer] = useState<
-    null | "sync" | "generate" | "loop" | "grid" | "osc"
+    null | "loop" | "grid" | "osc"
   >(null);
+  /** Floating Timecode panel — Sync chase + Gen out (not a chrome drawer). */
+  const [timecodePanelOpen, setTimecodePanelOpen] = useState(false);
+  /** Which Timecode section to emphasize when opened from a chip. */
+  const [timecodeFocus, setTimecodeFocus] = useState<"sync" | "generate">(
+    "sync",
+  );
   /** Live OSC desk GO / record — prefs persist; UDP listen is desktop-only. */
   const [oscPrefs, setOscPrefs] = useState<OscPrefs>(() => loadOscPrefs());
   const [oscListening, setOscListening] = useState(false);
@@ -332,6 +339,9 @@ export function App() {
   /** In-app File menu — web always; Windows/Linux desktop as backup; hide on macOS. */
   const [fileMenuOpen, setFileMenuOpen] = useState(false);
   const fileMenuRef = useRef<HTMLDivElement | null>(null);
+  /** In-app Window menu — web / Win-Linux backup; Timecode… lives here (not File). */
+  const [windowMenuOpen, setWindowMenuOpen] = useState(false);
+  const windowMenuRef = useRef<HTMLDivElement | null>(null);
   const isDesktopShell = Boolean(
     window.cueDesktop?.isDesktop ?? window.cueDesktop,
   );
@@ -365,6 +375,21 @@ export function App() {
   shortcutSettingsOpenRef.current = shortcutSettingsOpen;
   const fileMenuOpenRef = useRef(fileMenuOpen);
   fileMenuOpenRef.current = fileMenuOpen;
+  const windowMenuOpenRef = useRef(windowMenuOpen);
+  windowMenuOpenRef.current = windowMenuOpen;
+  const timecodePanelOpenRef = useRef(timecodePanelOpen);
+  timecodePanelOpenRef.current = timecodePanelOpen;
+  /** Same visibility rule as File — native Window menu on macOS Electron. */
+  const showInAppWindowMenu = showInAppFileMenu;
+
+  const openTimecodePanel = useCallback((focus: "sync" | "generate" = "sync") => {
+    setTimecodeFocus(focus);
+    setTimecodePanelOpen(true);
+    setShellDrawer(null);
+    setHelpOpen(false);
+    setFileMenuOpen(false);
+    setWindowMenuOpen(false);
+  }, []);
 
   const shortcutLabel = useCallback(
     (action: ShortcutAction) => formatBindingLabel(shortcutBindings[action]),
@@ -749,13 +774,18 @@ export function App() {
     }
   }, []);
 
-  // Defer Gen device enum until the drawer opens (avoids surprise mic/MIDI
+  // Defer Gen device enum until Timecode opens (avoids surprise mic/MIDI
   // prompts on plain web page load). Electron auto-grants; web asks then.
   useEffect(() => {
-    if (shellDrawer !== "generate") return;
+    if (!timecodePanelOpen) return;
     if (generateFlavour === "ltc") void refreshLtcOutDevices();
     else void refreshMidiOutputs();
-  }, [shellDrawer, generateFlavour, refreshLtcOutDevices, refreshMidiOutputs]);
+  }, [
+    timecodePanelOpen,
+    generateFlavour,
+    refreshLtcOutDevices,
+    refreshMidiOutputs,
+  ]);
 
   // Switch LTC / MTC / Internal (permission prompts happen here).
   // External sync is chase-only: pause file transport immediately on leave Internal.
@@ -1440,8 +1470,14 @@ export function App() {
       }
       if (isTextEntryTarget(e.target)) return;
 
-      // Escape closes File menu / shell drawers / help / Timing ▾ / Tempo ▾ / customize first.
+      // Escape closes Timecode / File / drawers / help / Timing ▾ / Tempo ▾ first.
       if (e.code === "Escape" || e.key === "Escape") {
+        if (timecodePanelOpenRef.current) {
+          e.preventDefault();
+          e.stopPropagation();
+          setTimecodePanelOpen(false);
+          return;
+        }
         if (gridTimingMenuOpenRef.current) {
           e.preventDefault();
           e.stopPropagation();
@@ -1456,6 +1492,7 @@ export function App() {
         }
         if (
           fileMenuOpenRef.current ||
+          windowMenuOpenRef.current ||
           helpOpenRef.current ||
           shortcutSettingsOpenRef.current ||
           shellDrawerRef.current
@@ -1463,6 +1500,7 @@ export function App() {
           e.preventDefault();
           e.stopPropagation();
           setFileMenuOpen(false);
+          setWindowMenuOpen(false);
           setHelpOpen(false);
           setShortcutSettingsOpen(false);
           setShellDrawer(null);
@@ -1494,11 +1532,14 @@ export function App() {
                     ? "save"
                     : e.code === "KeyE" && !e.shiftKey
                       ? "export"
-                      : null;
+                      : e.code === "KeyT" && !e.shiftKey
+                        ? "timecode"
+                        : null;
         if (fileAction) {
           e.preventDefault();
           e.stopPropagation();
           setFileMenuOpen(false);
+          setWindowMenuOpen(false);
           runFileActionRef.current(fileAction as CueDesktopFileAction);
           return;
         }
@@ -1619,7 +1660,7 @@ export function App() {
     return () => document.removeEventListener("pointerdown", onPointerDown, true);
   }, [helpOpen]);
 
-  // Dismiss in-app File menu on outside click.
+  // Dismiss in-app File / Window menus on outside click.
   useEffect(() => {
     if (!fileMenuOpen) return;
     const onPointerDown = (e: PointerEvent) => {
@@ -1631,6 +1672,18 @@ export function App() {
     document.addEventListener("pointerdown", onPointerDown, true);
     return () => document.removeEventListener("pointerdown", onPointerDown, true);
   }, [fileMenuOpen]);
+
+  useEffect(() => {
+    if (!windowMenuOpen) return;
+    const onPointerDown = (e: PointerEvent) => {
+      const root = windowMenuRef.current;
+      if (!root) return;
+      if (e.target instanceof Node && root.contains(e.target)) return;
+      setWindowMenuOpen(false);
+    };
+    document.addEventListener("pointerdown", onPointerDown, true);
+    return () => document.removeEventListener("pointerdown", onPointerDown, true);
+  }, [windowMenuOpen]);
 
   const clearPlaybackMedia = useCallback(() => {
     if (mediaUrl) URL.revokeObjectURL(mediaUrl);
@@ -2320,7 +2373,7 @@ export function App() {
   const loopArmed = loopEnabled && loopRegionValid;
 
   const toggleShellDrawer = useCallback(
-    (id: "sync" | "generate" | "loop" | "grid" | "osc") => {
+    (id: "loop" | "grid" | "osc") => {
       setShellDrawer((prev) => (prev === id ? null : id));
       setHelpOpen(false);
       setTempoMapMenuOpen(false);
@@ -2588,6 +2641,9 @@ export function App() {
       case "export":
         setExportOpen(true);
         break;
+      case "timecode":
+        openTimecodePanel("sync");
+        break;
       default:
         break;
     }
@@ -2655,6 +2711,7 @@ export function App() {
                 title="File menu (New, Open, Save, Share, Export)"
                 onClick={() => {
                   setFileMenuOpen((prev) => !prev);
+                  setWindowMenuOpen(false);
                   setHelpOpen(false);
                   setShellDrawer(null);
                 }}
@@ -2770,6 +2827,51 @@ export function App() {
                     >
                       <span>Export…</span>
                       <kbd>{fileAccel("E")}</kbd>
+                    </button>
+                  </li>
+                </ul>
+              ) : null}
+            </div>
+          ) : null}
+          {showInAppWindowMenu ? (
+            <div className="file-menu-wrap" ref={windowMenuRef}>
+              <button
+                type="button"
+                className={`file-menu-trigger${windowMenuOpen ? " open" : ""}`}
+                aria-haspopup="menu"
+                aria-expanded={windowMenuOpen}
+                aria-controls="topbar-window-menu"
+                title="Window menu (Timecode…)"
+                onClick={() => {
+                  setWindowMenuOpen((prev) => !prev);
+                  setFileMenuOpen(false);
+                  setHelpOpen(false);
+                  setShellDrawer(null);
+                }}
+              >
+                Window
+                <span className="file-menu-caret" aria-hidden>
+                  ▾
+                </span>
+              </button>
+              {windowMenuOpen ? (
+                <ul
+                  id="topbar-window-menu"
+                  className="file-menu"
+                  role="menu"
+                  aria-label="Window"
+                >
+                  <li role="none">
+                    <button
+                      type="button"
+                      role="menuitem"
+                      title={fileAccel("T")}
+                      onClick={() => {
+                        openTimecodePanel("sync");
+                      }}
+                    >
+                      <span>Timecode…</span>
+                      <kbd>{fileAccel("T")}</kbd>
                     </button>
                   </li>
                 </ul>
@@ -2991,17 +3093,17 @@ export function App() {
         <div className="shell-toggles" aria-label="Secondary panels">
           <button
             type="button"
-            className={`shell-toggle${shellDrawer === "sync" ? " open" : ""}${
-              syncSource !== "internal" ? " active-sync" : ""
-            }`}
-            aria-expanded={shellDrawer === "sync"}
-            aria-controls="shell-drawer-sync"
+            className={`shell-toggle${
+              timecodePanelOpen && timecodeFocus === "sync" ? " open" : ""
+            }${syncSource !== "internal" ? " active-sync" : ""}`}
+            aria-expanded={timecodePanelOpen}
+            aria-controls="timecode-panel"
             title={
               syncSource === "internal"
-                ? "Timecode sync source (Internal / LTC / MTC)"
-                : `Sync: ${syncChipLabel}${!syncStatus.fpsMatch ? " · FPS≠" : ""}`
+                ? "Timecode panel — Sync chase (Window → Timecode…)"
+                : `Timecode Sync — ${syncChipLabel}${!syncStatus.fpsMatch ? " · FPS≠" : ""}`
             }
-            onClick={() => toggleShellDrawer("sync")}
+            onClick={() => openTimecodePanel("sync")}
           >
             <span
               className={`shell-toggle-led sync-lock-${syncStatus.lock}`}
@@ -3016,17 +3118,17 @@ export function App() {
           </button>
           <button
             type="button"
-            className={`shell-toggle${shellDrawer === "generate" ? " open" : ""}${
-              generateArmed ? " active-gen" : ""
-            }`}
-            aria-expanded={shellDrawer === "generate"}
-            aria-controls="shell-drawer-generate"
+            className={`shell-toggle${
+              timecodePanelOpen && timecodeFocus === "generate" ? " open" : ""
+            }${generateArmed ? " active-gen" : ""}`}
+            aria-expanded={timecodePanelOpen}
+            aria-controls="timecode-panel"
             title={
               generateChipMeta
-                ? `Outgoing LTC / MTC generate — ${generateChipMeta}`
-                : "Outgoing LTC / MTC generate"
+                ? `Timecode Gen — ${generateChipMeta}`
+                : "Timecode panel — outgoing LTC / MTC generate"
             }
-            onClick={() => toggleShellDrawer("generate")}
+            onClick={() => openTimecodePanel("generate")}
           >
             <span
               className={`shell-toggle-led${
@@ -3067,7 +3169,7 @@ export function App() {
             }`}
             aria-expanded={shellDrawer === "grid"}
             aria-controls="shell-drawer-grid"
-            title="BPM, tempo map, Click, zoom, Follow — Tempo Track lives here"
+            title="Snap, Click, Zoom, Follow — Timing and Tempo nest under ▾"
             onClick={() => toggleShellDrawer("grid")}
           >
             Grid
@@ -3178,6 +3280,10 @@ export function App() {
                           : ""}
                       </li>
                       <li>
+                        Window: <kbd>{fileAccel("T")}</kbd> Timecode… (Sync /
+                        Gen panel)
+                      </li>
+                      <li>
                         Shortcuts: web uses page keydown; desktop claims bare
                         letters in the shell (no double-toggle)
                       </li>
@@ -3205,14 +3311,36 @@ export function App() {
         </div>
       </div>
 
-      {shellDrawer === "sync" ? (
+      {timecodePanelOpen ? (
         <div
-          id="shell-drawer-sync"
-          className="shell-drawer sync-block"
-          aria-label="Timecode sync source"
+          id="timecode-panel"
+          className="timecode-panel"
+          role="dialog"
+          aria-label="Timecode"
+          aria-modal="false"
         >
+          <div className="timecode-panel-header">
+            <h2>Timecode</h2>
+            <button
+              type="button"
+              className="timecode-panel-close"
+              title="Close Timecode panel"
+              aria-label="Close Timecode panel"
+              onClick={() => setTimecodePanelOpen(false)}
+            >
+              ×
+            </button>
+          </div>
+          <div
+            id="timecode-sync"
+            className={`timecode-section sync-block${
+              timecodeFocus === "sync" ? " focused" : ""
+            }`}
+            aria-label="Timecode sync source"
+          >
+            <h3 className="timecode-section-title">Sync</h3>
           <label className="sync-source-field">
-            Sync
+            Source
             <select
               value={syncSource}
               title="Internal = file clock. LTC/MTC = chase-only (Play/Space disabled)."
@@ -3398,17 +3526,18 @@ export function App() {
               {midiInputsIssue}
             </span>
           ) : null}
-        </div>
-      ) : null}
+          </div>
 
-      {shellDrawer === "generate" ? (
-        <div
-          id="shell-drawer-generate"
-          className="shell-drawer sync-block generate-block"
-          aria-label="Outgoing timecode generate"
-        >
+          <div
+            id="timecode-generate"
+            className={`timecode-section sync-block generate-block${
+              timecodeFocus === "generate" ? " focused" : ""
+            }`}
+            aria-label="Outgoing timecode generate"
+          >
+            <h3 className="timecode-section-title">Generate</h3>
           <label className="sync-source-field">
-            Generate
+            Flavour
             <select
               value={generateFlavour}
               title="Outgoing TC flavour — LTC (audio) or MTC (MIDI). Independent of Sync chase."
@@ -3700,6 +3829,7 @@ export function App() {
               LTC out needs Chromium / desktop (setSinkId)
             </span>
           ) : null}
+          </div>
         </div>
       ) : null}
 
@@ -3824,90 +3954,8 @@ export function App() {
         <div
           className="grid-bar-row grid-bar-settings"
           role="group"
-          aria-label="BPM and snap"
+          aria-label="Snap and timing"
         >
-        <label className="grid-field bpm-field">
-          BPM
-          <input
-            className="bpm-input"
-            type="text"
-            inputMode="numeric"
-            pattern="[0-9]*"
-            maxLength={3}
-            size={3}
-            value={bpmDraft ?? String(project.settings.bpm)}
-            readOnly={editsLocked}
-            disabled={editsLocked}
-            title={
-              editsLocked
-                ? SHOW_MODE_BANNER
-                : "Whole BPM only (integer). Clear and type, then Enter or blur to apply."
-            }
-            aria-label="BPM"
-            onChange={(e) => {
-              if (editsLocked) return;
-              const v = e.target.value;
-              if (v !== "" && !/^\d+$/.test(v)) return;
-              setBpmDraft(v);
-            }}
-            onBlur={() => {
-              if (bpmDraft == null) return;
-              const trimmed = bpmDraft.trim();
-              setBpmDraft(null);
-              if (editsLocked || trimmed === "") return;
-              const raw = Number(trimmed);
-              if (!Number.isFinite(raw)) return;
-              setProject((p) => updateSettings(p, { bpm: clampBpm(raw) }));
-            }}
-            onKeyDown={(e) => {
-              if (e.key !== "Enter") return;
-              e.preventDefault();
-              (e.target as HTMLInputElement).blur();
-            }}
-          />
-        </label>
-        <label className="grid-field">
-          Time sig
-          <span className="time-sig">
-            <input
-              type="number"
-              min={1}
-              max={32}
-              value={sigNum}
-              disabled={editsLocked}
-              aria-label="Beats per bar"
-              onChange={(e) => {
-                if (editsLocked) return;
-                const n = Number.parseInt(e.target.value, 10);
-                if (!Number.isFinite(n) || n <= 0) return;
-                setProject((p) =>
-                  updateSettings(p, {
-                    timeSignature: [n, p.settings.timeSignature[1]],
-                  }),
-                );
-              }}
-            />
-            <span>/</span>
-            <input
-              type="number"
-              min={1}
-              max={32}
-              value={sigDen}
-              disabled={editsLocked}
-              aria-label="Beat unit"
-              onChange={(e) => {
-                if (editsLocked) return;
-                const d = Number.parseInt(e.target.value, 10);
-                if (!Number.isFinite(d) || d <= 0) return;
-                setProject((p) =>
-                  updateSettings(p, {
-                    timeSignature: [p.settings.timeSignature[0], d],
-                  }),
-                );
-              }}
-            />
-          </span>
-        </label>
         <label className="grid-field">
           Snap
           <select
@@ -3950,7 +3998,7 @@ export function App() {
             data-testid="grid-timing-menu-toggle"
             aria-expanded={gridTimingMenuOpen}
             aria-controls="grid-timing-menu"
-            title="Downbeat, FPS, and show TC offset (collapsed by default)"
+            title="BPM, time signature, downbeat, FPS, and show TC offset"
             onClick={() => {
               setGridTimingMenuOpen((prev) => !prev);
               setTempoMapMenuOpen(false);
@@ -3960,8 +4008,8 @@ export function App() {
             <span className="grid-timing-menu-caret" aria-hidden>
               {gridTimingMenuOpen ? "▴" : "▾"}
             </span>
-            <span className="grid-timing-menu-meta" title="Project FPS">
-              {project.settings.fps}
+            <span className="grid-timing-menu-meta" title="Project BPM">
+              {tempoChip}
             </span>
           </button>
         </div>
@@ -4109,9 +4157,91 @@ export function App() {
             id="grid-timing-menu"
             className="grid-timing-menu"
             role="group"
-            aria-label="Downbeat, FPS, and TC offset"
+            aria-label="BPM, time signature, downbeat, FPS, and TC offset"
           >
             <div className="grid-bar-row grid-bar-timing">
+              <label className="grid-field bpm-field">
+                BPM
+                <input
+                  className="bpm-input"
+                  type="text"
+                  inputMode="numeric"
+                  pattern="[0-9]*"
+                  maxLength={3}
+                  size={3}
+                  value={bpmDraft ?? String(project.settings.bpm)}
+                  readOnly={editsLocked}
+                  disabled={editsLocked}
+                  title={
+                    editsLocked
+                      ? SHOW_MODE_BANNER
+                      : "Whole BPM only (integer). Clear and type, then Enter or blur to apply."
+                  }
+                  aria-label="BPM"
+                  onChange={(e) => {
+                    if (editsLocked) return;
+                    const v = e.target.value;
+                    if (v !== "" && !/^\d+$/.test(v)) return;
+                    setBpmDraft(v);
+                  }}
+                  onBlur={() => {
+                    if (bpmDraft == null) return;
+                    const trimmed = bpmDraft.trim();
+                    setBpmDraft(null);
+                    if (editsLocked || trimmed === "") return;
+                    const raw = Number(trimmed);
+                    if (!Number.isFinite(raw)) return;
+                    setProject((p) => updateSettings(p, { bpm: clampBpm(raw) }));
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key !== "Enter") return;
+                    e.preventDefault();
+                    (e.target as HTMLInputElement).blur();
+                  }}
+                />
+              </label>
+              <label className="grid-field">
+                Time sig
+                <span className="time-sig">
+                  <input
+                    type="number"
+                    min={1}
+                    max={32}
+                    value={sigNum}
+                    disabled={editsLocked}
+                    aria-label="Beats per bar"
+                    onChange={(e) => {
+                      if (editsLocked) return;
+                      const n = Number.parseInt(e.target.value, 10);
+                      if (!Number.isFinite(n) || n <= 0) return;
+                      setProject((p) =>
+                        updateSettings(p, {
+                          timeSignature: [n, p.settings.timeSignature[1]],
+                        }),
+                      );
+                    }}
+                  />
+                  <span>/</span>
+                  <input
+                    type="number"
+                    min={1}
+                    max={32}
+                    value={sigDen}
+                    disabled={editsLocked}
+                    aria-label="Beat unit"
+                    onChange={(e) => {
+                      if (editsLocked) return;
+                      const d = Number.parseInt(e.target.value, 10);
+                      if (!Number.isFinite(d) || d <= 0) return;
+                      setProject((p) =>
+                        updateSettings(p, {
+                          timeSignature: [p.settings.timeSignature[0], d],
+                        }),
+                      );
+                    }}
+                  />
+                </span>
+              </label>
               <label className="grid-field">
                 Downbeat
                 <input

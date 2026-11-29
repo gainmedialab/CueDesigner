@@ -32,7 +32,9 @@ type BridgedFileAction =
   | "import-tempo-midi"
   | "save"
   | "share"
-  | "export";
+  | "export"
+  /** Window → Timecode… (same IPC channel as File actions). */
+  | "timecode";
 
 /** Optional sibling audio found next to a .cueproj.json (desktop Open). */
 type SiblingMediaPayload = {
@@ -413,6 +415,13 @@ function installApplicationMenu(): Electron.Menu {
     {
       label: isMac ? "Window" : "&Window",
       submenu: [
+        {
+          label: "Timecode…",
+          accelerator: "CmdOrControl+T",
+          click: (_item, browserWindow) =>
+            sendFileAction("timecode", browserWindow),
+        },
+        { type: "separator" },
         { role: "minimize" },
         { role: "zoom" },
         ...(isMac
@@ -553,6 +562,7 @@ function fileActionFromAccelerator(input: {
   if (is("KeyS", "s") && input.shift) return "share";
   if (is("KeyS", "s") && !input.shift) return "save";
   if (is("KeyE", "e") && !input.shift) return "export";
+  if (is("KeyT", "t") && !input.shift) return "timecode";
   return null;
 }
 

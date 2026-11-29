@@ -221,7 +221,7 @@ Open the **Gen** drawer (chip shows Disarmed / Armed / Generating). **Generate**
 | **LTC out** | Dedicated Web Audio `AudioContext` + `setSinkId` + `ChannelMerger` | Transport-locked: emits only while **Internal** transport is **playing** and **Arm** is on. Pick **Out** device + **Ch**. Uses project **FPS** + **TC offset**. |
 | **MTC out** | Web MIDI `MIDIOutput.send` quarter-frames (`0xF1`) | Same transport-locked arm model. Pick **MIDI** output port (IAC / USB / desk). Switching flavour disarms the previous backend so only one outgoing clock is live. Status notes when project FPS has no exact MTC rate (23.976→24, 29.97 NDF→30). |
 
-**Arm / status:** Gen drawer **Arm** / **Disarm** toggle (not a silent checkbox). Status chip: **Disarmed** → **Armed** (press Play) → **Generating** while Internal plays; pause keeps Armed without emitting. Sync chip mirrors **Locked** / **Freewheel** / **Locking** / **Unlocked** and appends **FPS≠** on mismatch.
+**Arm / status:** **Window → Timecode…** (or Sync/Gen chips) opens the Timecode panel — Gen **Arm** / **Disarm** toggle (not a silent checkbox). Status chips: **Armed** / **Generating** while Internal plays; pause keeps Armed without emitting. Sync chip mirrors **Locked** / **Freewheel** / **Locking** / **Unlocked** and appends **FPS≠** on mismatch.
 
 **Safety:** Generate stays **disarmed** by default. LTC uses its own AudioContext (not the show-media path) — prefer a dedicated TC feed (BlackHole, Dante, interface card) and **never** route LTC into FOH or cue monitors (**LTC ≠ FOH**). MTC targets only the selected MIDI out (**MTC → MIDI**). When Sync is LTC/MTC chase, file Play is disabled so generate is silent (still transport-locked).
 

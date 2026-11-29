@@ -90,7 +90,7 @@ assert.doesNotMatch(appSrc, /UDP: desktop/);
 assert.match(appSrc, /devicePickerEmptyLabel/);
 assert.match(appSrc, /No audio inputs/);
 assert.match(appSrc, /No audio outputs/);
-assert.match(appSrc, /shellDrawer !== "generate"/);
+assert.match(appSrc, /if \(!timecodePanelOpen\) return;/);
 assert.match(appSrc, /media-cap-hint/);
 assert.match(appSrc, /cuedesigner-osc/);
 assert.match(appSrc, /cue-list-empty/);

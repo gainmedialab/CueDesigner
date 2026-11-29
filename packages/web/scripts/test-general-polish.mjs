@@ -1,5 +1,5 @@
 /**
- * Source checks for post–Phase 2 general polish.
+ * Source checks for post–Phase 2 general polish + calm Timecode / Grid UX.
  *   node packages/web/scripts/test-general-polish.mjs
  */
 import assert from "node:assert/strict";
@@ -20,6 +20,14 @@ const capsSrc = fs.readFileSync(
   path.join(__dirname, "../src/platformCaps.ts"),
   "utf8",
 );
+const mainSrc = fs.readFileSync(
+  path.join(__dirname, "../../electron/src/main.ts"),
+  "utf8",
+);
+const desktopDts = fs.readFileSync(
+  path.join(__dirname, "../src/cueDesktop.d.ts"),
+  "utf8",
+);
 
 assert.match(cssSrc, /button:focus-visible/);
 assert.match(cssSrc, /\.cue-list-empty/);
@@ -32,26 +40,44 @@ assert.match(appSrc, /const fileAccel =/);
 assert.match(appSrc, /Import Tempo MIDI…/);
 assert.match(appSrc, /Desktop only/);
 assert.doesNotMatch(appSrc, /UDP: desktop/);
-assert.match(appSrc, /Outgoing LTC \/ MTC generate"/);
 assert.match(capsSrc, /export function devicePickerEmptyLabel/);
 assert.match(appSrc, /No audio inputs/);
 assert.match(appSrc, /tempo-map-seg/);
 assert.match(cssSrc, /\.tempo-map-seg\.ramp/);
 assert.doesNotMatch(cssSrc, /\.tempo-map-curve/);
-assert.match(
-  appSrc,
-  /tempoEvents\.length > 1\s*\?\s*tempoChip\s*:\s*null/,
-);
 
-// Grid Timing ▾ nests Downbeat / FPS / TC offset; primary keeps BPM + snap.
+// Lean Grid: Snap primary; BPM/sig under Timing ▾; Tempo ▾ preserved.
 assert.match(appSrc, /gridTimingMenuOpen/);
 assert.match(appSrc, /data-testid="grid-timing-menu-toggle"/);
-assert.match(appSrc, /aria-controls="grid-timing-menu"/);
 assert.match(appSrc, /id="grid-timing-menu"/);
-assert.match(cssSrc, /\.grid-timing-menu-toggle/);
-assert.match(cssSrc, /\.grid-timing-menu\b/);
-assert.match(appSrc, /grid-bar-row grid-bar-timing/);
 assert.match(appSrc, /tempo-map-menu-toggle/);
+assert.match(cssSrc, /\.grid-timing-menu-toggle/);
+// BPM field lives inside Timing panel, not the always-visible settings row.
+assert.match(appSrc, /grid-bar-row grid-bar-timing/);
+assert.match(appSrc, /className="bpm-input"/);
+
+// Timecode panel + Window menu (not File).
+assert.match(appSrc, /timecodePanelOpen/);
+assert.match(appSrc, /openTimecodePanel/);
+assert.match(appSrc, /id="timecode-panel"/);
+assert.match(appSrc, /Timecode…/);
+assert.match(appSrc, /showInAppWindowMenu/);
+assert.match(appSrc, /case "timecode"/);
+assert.match(cssSrc, /\.timecode-panel\b/);
+assert.match(cssSrc, /\.timecode-section\b/);
+assert.match(desktopDts, /\|\s*"timecode"/);
+assert.match(mainSrc, /label: "Timecode…"/);
+assert.match(mainSrc, /\|\s*"timecode"/);
+assert.match(mainSrc, /is\("KeyT", "t"\)/);
+// Sync/Gen are chips → panel, not chrome drawers.
+assert.doesNotMatch(appSrc, /shellDrawer === "sync"/);
+assert.doesNotMatch(appSrc, /shellDrawer === "generate"/);
+assert.doesNotMatch(appSrc, /toggleShellDrawer\("sync"\)/);
+assert.doesNotMatch(appSrc, /id="shell-drawer-sync"/);
+assert.match(appSrc, /null \| "loop" \| "grid" \| "osc"/);
+// Gen enum deferred until Timecode opens.
+assert.match(appSrc, /if \(!timecodePanelOpen\) return;/);
+assert.doesNotMatch(appSrc, /shellDrawer !== "generate"/);
 
 console.log(
   JSON.stringify({
@@ -60,8 +86,8 @@ console.log(
     emptyCues: true,
     fileAccel: true,
     oscDesktopOnly: true,
-    devicePickerCopy: true,
-    gridIdleMeta: true,
-    gridTimingDisclosure: true,
+    leanGrid: true,
+    timecodePanel: true,
+    windowMenu: true,
   }),
 );

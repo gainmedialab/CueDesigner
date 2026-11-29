@@ -63,7 +63,7 @@ assert.match(appSrc, /shell-drawer-osc/);
 assert.match(cssSrc, /\.shell-toggles/);
 assert.match(cssSrc, /\.footer-safety/);
 
-// Grid drawer: primary rows + Timing ▾ / Tempo ▾ nested disclosure (collapsed by default).
+// Grid drawer: lean Snap/Click rows + Timing ▾ / Tempo ▾ (collapsed by default).
 assert.match(appSrc, /grid-bar-row grid-bar-settings/);
 assert.match(appSrc, /grid-bar-row grid-bar-playback/);
 assert.match(appSrc, /tempo-map-menu-toggle/);
@@ -82,9 +82,11 @@ assert.doesNotMatch(
   appSrc,
   /grid-bar-row grid-bar-tempo"\n\s*role="group"\n\s*aria-label="Tempo map"\n\s*data-testid="tempo-map"/,
 );
-// Niche Downbeat/FPS/TC offset only rendered inside Timing ▾ panel.
 assert.match(appSrc, /id="grid-timing-menu"/);
 assert.match(appSrc, /grid-bar-row grid-bar-timing/);
+// Sync/Gen moved to Timecode panel (not exclusive chrome drawers).
+assert.match(appSrc, /id="timecode-panel"/);
+assert.doesNotMatch(appSrc, /id="shell-drawer-sync"/);
 
 console.log(
   JSON.stringify({
