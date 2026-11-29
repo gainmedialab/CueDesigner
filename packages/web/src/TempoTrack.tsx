@@ -241,6 +241,21 @@ export function TempoTrack({
     setSelectedIdx(null);
   };
 
+  const onPointKeyDown = (
+    e: React.KeyboardEvent<HTMLButtonElement>,
+    idx: number,
+  ) => {
+    if (e.key !== "Backspace" && e.key !== "Delete") return;
+    if (editsLocked || events.length <= 1) return;
+    e.preventDefault();
+    e.stopPropagation();
+    setSelectedIdx(idx);
+    if (!allowEdit()) return;
+    const next = removeTempoEventAt(settings, idx);
+    onChangeMap(next.tempoMap, next.bpm);
+    setSelectedIdx(null);
+  };
+
   const midBpmLabel = Math.round((lo + hi) / 2);
 
   return (
@@ -334,6 +349,8 @@ export function TempoTrack({
               onPointerMove={onPointPointerMove}
               onPointerUp={onPointPointerUp}
               onPointerCancel={onPointPointerUp}
+              onFocus={() => setSelectedIdx(idx)}
+              onKeyDown={(e) => onPointKeyDown(e, idx)}
               onDoubleClick={(e) => {
                 e.preventDefault();
                 e.stopPropagation();
