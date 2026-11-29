@@ -181,6 +181,14 @@ export function App() {
   const [tcOffsetDraft, setTcOffsetDraft] = useState<string | null>(null);
   /** Local BPM field text while editing — null means show committed project BPM. */
   const [bpmDraft, setBpmDraft] = useState<string | null>(null);
+  /**
+   * Draft text for a tempo-map row BPM while typing.
+   * Committing on every keystroke (with clamp) blocked clear/replace; match primary BPM.
+   */
+  const [tempoMapBpmDraft, setTempoMapBpmDraft] = useState<{
+    index: number;
+    text: string;
+  } | null>(null);
   /** Scrollport scrollLeft — drives viewport waveform redraw. */
   const [timelineScrollLeft, setTimelineScrollLeft] = useState(0);
   /** User Follow preference — only the checkbox toggles this (latches across play/pause). */
@@ -3368,28 +3376,54 @@ export function App() {
                 />
                 <span className="unit">s</span>
                 <input
-                  type="number"
                   className="tempo-map-bpm"
-                  min={20}
-                  max={400}
-                  step={1}
-                  value={ev.bpm}
+                  type="text"
+                  inputMode="numeric"
+                  pattern="[0-9]*"
+                  maxLength={3}
+                  size={3}
+                  value={
+                    tempoMapBpmDraft?.index === idx
+                      ? tempoMapBpmDraft.text
+                      : String(ev.bpm)
+                  }
+                  readOnly={editsLocked}
                   disabled={editsLocked}
-                  title={editsLocked ? SHOW_MODE_BANNER : "BPM from this time"}
+                  title={
+                    editsLocked
+                      ? SHOW_MODE_BANNER
+                      : "Whole BPM only. Clear and type, then Enter or blur to apply."
+                  }
                   aria-label={`Tempo change ${idx + 1} BPM`}
                   onChange={(e) => {
                     if (editsLocked) return;
-                    const bpm = Number(e.target.value);
-                    if (!Number.isFinite(bpm)) return;
+                    const v = e.target.value;
+                    if (v !== "" && !/^\d+$/.test(v)) return;
+                    setTempoMapBpmDraft({ index: idx, text: v });
+                  }}
+                  onBlur={() => {
+                    if (tempoMapBpmDraft == null || tempoMapBpmDraft.index !== idx) {
+                      return;
+                    }
+                    const trimmed = tempoMapBpmDraft.text.trim();
+                    setTempoMapBpmDraft(null);
+                    if (editsLocked || trimmed === "") return;
+                    const raw = Number(trimmed);
+                    if (!Number.isFinite(raw)) return;
                     setProject((p) => {
                       const map = tempoMapFromSettings(p.settings).map(
                         (x, i) =>
                           i === idx
-                            ? { tAbs: x.tAbs, bpm: clampBpm(bpm) }
+                            ? { tAbs: x.tAbs, bpm: clampBpm(raw) }
                             : { ...x },
                       );
                       return updateSettings(p, { tempoMap: map });
                     });
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key !== "Enter") return;
+                    e.preventDefault();
+                    (e.target as HTMLInputElement).blur();
                   }}
                 />
                 <span className="unit">BPM</span>
@@ -3406,6 +3440,7 @@ export function App() {
                   onClick={() => {
                     if (editsLocked) return;
                     if (!allowShowEdit("projectSettings", "tempo map")) return;
+                    setTempoMapBpmDraft(null);
                     setProject((p) => {
                       const next = removeTempoEventAt(p.settings, idx);
                       return updateSettings(p, {
@@ -3432,6 +3467,7 @@ export function App() {
             onClick={() => {
               if (editsLocked) return;
               if (!allowShowEdit("projectSettings", "tempo map")) return;
+              setTempoMapBpmDraft(null);
               const t = applySnap(
                 currentTime,
                 project.settings,

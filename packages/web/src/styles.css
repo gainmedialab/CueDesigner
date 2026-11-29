@@ -1102,7 +1102,13 @@ button.mode-toggle.edit {
 }
 
 .tempo-map-row .tempo-map-bpm {
-  width: 4rem;
+  width: 5.5ch;
+  min-width: 5.5ch;
+  max-width: 6.5ch;
+  padding-left: 0.35rem;
+  padding-right: 0.35rem;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
 }
 
 .tempo-map-remove {
