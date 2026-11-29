@@ -26,11 +26,19 @@ type CueDesktopFileAction =
   | "share"
   | "export";
 
+/** Sibling audio attached by desktop Open when found next to the project JSON. */
+type CueDesktopSiblingMedia = {
+  name: string;
+  base64: string;
+  mimeType: string;
+};
+
 /** Open / Open Shared with file bytes from the native dialog. */
 type CueDesktopFileOpenPayload = {
   action: "open" | "open-shared";
   name: string;
   base64: string;
+  siblingMedia?: CueDesktopSiblingMedia;
 };
 
 type CueDesktopFilePayload = CueDesktopFileAction | CueDesktopFileOpenPayload;

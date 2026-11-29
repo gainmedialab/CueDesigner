@@ -135,7 +135,9 @@ The native **File** menu owns New / Open… / Open Shared… / Save / Share… /
 
 Delivery is `cue:file` IPC (preload `onFileAction`) plus a `cuedesigner-file` CustomEvent fallback for string actions. **Open** / **Open Shared** use `dialog.showOpenDialog` and send file bytes; **Save** / **Share** use `dialog.showSaveDialog` via `cue:save-file`.
 
-On Windows/Linux, Ctrl+N/O/S/E are also handled in `before-input-event`. Bare-letter transport keys (F/S/C/N/…) use the IPC bridge on **all** desktops; the renderer dedupes against DOM keydown.
+On Windows/Linux, Ctrl+N/O/S/E are also handled in `before-input-event`. Bare-letter transport keys (F/S/C/N/…) use the IPC bridge on **all** desktops; the renderer **does not** also run those letters from DOM keydown (that double-toggled Follow/Snap/Loop on Windows). CustomEvent shortcut fallback is only used when preload `onShortcut` is missing.
+
+**Open + media:** embedded `mediaDataUrl` is decoded without `fetch` (reliable under `file://`). If the project only stores `media.name`, desktop **Open** also loads a same-folder sibling file when present.
 
 On **Windows/Linux** the topbar still shows an in-app **File** dropdown as a backup (`cueDesktop.platform !== "darwin"`). macOS hides that dropdown and uses the system menu only.
 

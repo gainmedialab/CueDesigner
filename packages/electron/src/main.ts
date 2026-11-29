@@ -27,12 +27,26 @@ type BridgedFileAction =
   | "share"
   | "export";
 
+/** Optional sibling audio found next to a .cueproj.json (desktop Open). */
+type SiblingMediaPayload = {
+  name: string;
+  /** Base64 file bytes. */
+  base64: string;
+  mimeType: string;
+};
+
 /** Payload for Open / Open Shared (native dialog + file bytes). */
 type FileOpenPayload = {
   action: "open" | "open-shared";
   name: string;
   /** Base64 file bytes — structured-clone safe across contextBridge. */
   base64: string;
+  /**
+   * When Open finds `project.media.name` beside the chosen JSON (same folder)
+   * and the project has no embedded mediaDataUrl, attach those bytes so Win/Mac
+   * Open restores playback without a manual re-import.
+   */
+  siblingMedia?: SiblingMediaPayload;
 };
 
 type FileBridgePayload = BridgedFileAction | FileOpenPayload;
@@ -124,8 +138,62 @@ async function openWithNativeDialog(
       name: path.basename(filePath),
       base64: buf.toString("base64"),
     };
+
+    // Desktop Open: if JSON references media by name and didn't embed bytes,
+    // load a same-folder sibling (common show-USB layout).
+    if (action === "open") {
+      try {
+        const text = buf.toString("utf8");
+        const parsed = JSON.parse(text) as {
+          mediaDataUrl?: unknown;
+          project?: { media?: { name?: unknown; mimeType?: unknown } };
+          media?: { name?: unknown; mimeType?: unknown };
+        };
+        const hasEmbed =
+          typeof parsed.mediaDataUrl === "string" &&
+          parsed.mediaDataUrl.length > 0;
+        const mediaMeta =
+          parsed.project && typeof parsed.project === "object"
+            ? parsed.project.media
+            : parsed.media;
+        const mediaName =
+          mediaMeta && typeof mediaMeta.name === "string"
+            ? mediaMeta.name.trim()
+            : "";
+        if (!hasEmbed && mediaName && !mediaName.includes("..") && !path.isAbsolute(mediaName)) {
+          const siblingPath = path.join(path.dirname(filePath), mediaName);
+          if (fs.existsSync(siblingPath) && fs.statSync(siblingPath).isFile()) {
+            const mediaBuf = await fsp.readFile(siblingPath);
+            const mimeGuess =
+              (mediaMeta && typeof mediaMeta.mimeType === "string"
+                ? mediaMeta.mimeType
+                : "") ||
+              (mediaName.toLowerCase().endsWith(".wav")
+                ? "audio/wav"
+                : mediaName.toLowerCase().endsWith(".mp3")
+                  ? "audio/mpeg"
+                  : mediaName.toLowerCase().endsWith(".aiff") ||
+                      mediaName.toLowerCase().endsWith(".aif")
+                    ? "audio/aiff"
+                    : "application/octet-stream");
+            payload.siblingMedia = {
+              name: path.basename(siblingPath),
+              base64: mediaBuf.toString("base64"),
+              mimeType: mimeGuess,
+            };
+            console.log(
+              `[CueDesigner] Open sibling media ${payload.siblingMedia.name} (${mediaBuf.length} bytes)`,
+            );
+          }
+        }
+      } catch {
+        // Non-JSON or no sibling — still deliver the project file.
+      }
+    }
+
     console.log(
-      `[CueDesigner] File menu → ${action} (${payload.name}, ${buf.length} bytes)`,
+      `[CueDesigner] File menu → ${action} (${payload.name}, ${buf.length} bytes` +
+        `${payload.siblingMedia ? `, +sibling ${payload.siblingMedia.name}` : ""})`,
     );
     deliverFilePayload(win, payload);
   } catch (err) {
@@ -448,7 +516,8 @@ function wireShortcutBridge(win: BrowserWindow): void {
     }
 
     // Bare-letter bridge on all desktops (Follow/Snap/Click/…). preventDefault +
-    // IPC is the authoritative path; renderer dedupes if DOM keydown also fires.
+    // IPC is the authoritative path. Renderer ignores DOM for letter keys and
+    // only listens to CustomEvent when onShortcut IPC is missing (stale preload).
     const bindings =
       bridgedByWebContents.get(win.webContents) ?? DEFAULT_BRIDGED_BINDINGS;
     const action = bridgedDesktopAction(input, bindings);
@@ -456,6 +525,8 @@ function wireShortcutBridge(win: BrowserWindow): void {
 
     event.preventDefault();
     win.webContents.send("cue:shortcut", action);
+    // Fallback for stale preloads without onShortcut — modern renderer ignores
+    // this when IPC is wired (listening to both caused Win double-toggles).
     void win.webContents
       .executeJavaScript(
         `window.dispatchEvent(new CustomEvent('cuedesigner-shortcut',{detail:{action:${JSON.stringify(action)}}}))`,

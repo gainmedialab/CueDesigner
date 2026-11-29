@@ -1358,6 +1358,17 @@ export function App() {
       if (!action) return;
       e.preventDefault();
       e.stopPropagation();
+
+      // Desktop: letter keys are owned by the Electron before-input bridge.
+      // Running them here too double-toggles Follow/Snap/Loop on Windows
+      // (DOM often races ahead of async IPC even after preventDefault).
+      if (isDesktopShell) {
+        const binding = shortcutBindingsRef.current[action];
+        const letterOwnedByBridge =
+          binding.code.startsWith("Key") || /^[a-z]$/i.test(binding.key);
+        if (letterOwnedByBridge) return;
+      }
+
       // preventDefault stops focused <button> from also synthesizing click
       // (double toggle → Space looks dead). Chase-only Sync ignores play.
       runShortcutAction(
@@ -1365,7 +1376,7 @@ export function App() {
       );
     };
 
-    /** Bridge IPC + DOM keydown can both fire on some hosts — skip double toggles. */
+    /** Suppress duplicate bridge deliveries (IPC + CustomEvent). */
     const recentBridgeRef: {
       current: { action: string; at: number } | null;
     } = { current: null };
@@ -1379,6 +1390,14 @@ export function App() {
       else if (action === "place-cue") normalized = "placeCue";
       else if (action === "place-cue-free" || action === "placeCueFree") {
         normalized = "placeCueFree";
+      }
+      const recent = recentBridgeRef.current;
+      if (
+        recent &&
+        recent.action === normalized &&
+        performance.now() - recent.at < 120
+      ) {
+        return;
       }
       recentBridgeRef.current = {
         action: normalized,
@@ -1395,40 +1414,21 @@ export function App() {
       if (detail?.action) runDesktopAction(detail.action);
     };
 
-    // Capture on document so we see keys even when focus is on controls.
-    // Wrap onKeyDown to drop transport matches already handled by the bridge.
-    const onKeyDownWithDedupe = (e: KeyboardEvent) => {
-      if (!exportOpenRef.current && !isTextEntryTarget(e.target)) {
-        const matched = matchTransportShortcut(e, shortcutBindingsRef.current);
-        const recent = recentBridgeRef.current;
-        if (
-          matched &&
-          recent &&
-          performance.now() - recent.at < 100 &&
-          (recent.action === matched ||
-            (matched === "placeCue" &&
-              (recent.action === "placeCue" ||
-                recent.action === "placeCueFree")))
-        ) {
-          e.preventDefault();
-          e.stopPropagation();
-          return;
-        }
-      }
-      onKeyDown(e);
-    };
-
-    document.addEventListener("keydown", onKeyDownWithDedupe, true);
-    // Electron bare-key bridge (IPC + CustomEvent); deduped with DOM keydown.
-    window.addEventListener("cuedesigner-shortcut", onDesktopShortcut);
+    document.addEventListener("keydown", onKeyDown, true);
+    // Prefer preload IPC. CustomEvent only when onShortcut is missing (stale preload) —
+    // listening to BOTH double-toggles every bare letter on Windows.
+    const unsubDesktop = window.cueDesktop?.onShortcut((action) => {
+      runDesktopAction(action);
+    });
+    const useShortcutCustomEvent = !window.cueDesktop?.onShortcut;
+    if (useShortcutCustomEvent) {
+      window.addEventListener("cuedesigner-shortcut", onDesktopShortcut);
+    }
     const onDesktopFile = (ev: Event) => {
       const detail = (ev as CustomEvent<CueDesktopFilePayload>).detail;
       if (detail != null) runFileActionRef.current(detail);
     };
 
-    const unsubDesktop = window.cueDesktop?.onShortcut((action) => {
-      runDesktopAction(action);
-    });
     // Prefer preload IPC. CustomEvent is only for stale preloads that lack onFileAction
     // (main still dual-dispatches string actions — avoid double Save/New dialogs).
     const unsubFile = window.cueDesktop?.onFileAction?.((payload) => {
@@ -1440,8 +1440,10 @@ export function App() {
     }
 
     return () => {
-      document.removeEventListener("keydown", onKeyDownWithDedupe, true);
-      window.removeEventListener("cuedesigner-shortcut", onDesktopShortcut);
+      document.removeEventListener("keydown", onKeyDown, true);
+      if (useShortcutCustomEvent) {
+        window.removeEventListener("cuedesigner-shortcut", onDesktopShortcut);
+      }
       if (useFileCustomEvent) {
         window.removeEventListener("cuedesigner-file", onDesktopFile);
       }
@@ -1612,7 +1614,10 @@ export function App() {
     }
   };
 
-  const openProjectFromFile = async (file: File) => {
+  const openProjectFromFile = async (
+    file: File,
+    opts?: { siblingMedia?: CueDesktopSiblingMedia },
+  ) => {
     try {
       const text = await file.text();
       const { project: loaded, mediaDataUrl } = deserializeProject(text);
@@ -1629,6 +1634,7 @@ export function App() {
       setEditMode("edit");
 
       let restored = false;
+      let restoredFrom: "embed" | "idb" | "sibling" | null = null;
       let missingPrompt = false;
 
       if (mediaDataUrl) {
@@ -1638,6 +1644,7 @@ export function App() {
           loaded.media?.mimeType || mediaBlob.type || "application/octet-stream";
         await applyMediaBlob(mediaBlob, { name, mimeType }, loaded.id);
         restored = true;
+        restoredFrom = "embed";
       } else {
         const stored = await getProjectMedia(loaded.id).catch(() => null);
         if (stored) {
@@ -1648,6 +1655,27 @@ export function App() {
             { persist: false },
           );
           restored = true;
+          restoredFrom = "idb";
+        } else if (opts?.siblingMedia?.base64) {
+          const sib = opts.siblingMedia;
+          const mediaFile = fileFromBase64(
+            sib.name,
+            sib.base64,
+            sib.mimeType || "application/octet-stream",
+          );
+          await applyMediaBlob(
+            mediaFile,
+            {
+              name: sib.name || loaded.media?.name || "audio",
+              mimeType:
+                sib.mimeType ||
+                loaded.media?.mimeType ||
+                "application/octet-stream",
+            },
+            loaded.id,
+          );
+          restored = true;
+          restoredFrom = "sibling";
         } else {
           clearPlaybackMedia();
           if (loaded.media) missingPrompt = true;
@@ -1657,9 +1685,11 @@ export function App() {
       setStatus(
         `Opened ${loaded.name} (${loaded.cues.length} cues).${
           restored
-            ? " Audio restored — play/scrub ready."
+            ? restoredFrom === "sibling"
+              ? ` Audio loaded from sibling “${opts!.siblingMedia!.name}”.`
+              : " Audio restored — play/scrub ready."
             : missingPrompt
-              ? ` Media file missing (“${loaded.media!.name}”). Re-import audio to restore playback.`
+              ? ` Media file missing (“${loaded.media!.name}”). Place it next to the .cueproj.json or re-import audio.`
               : ""
         }`,
       );
@@ -2080,6 +2110,9 @@ export function App() {
       if (payload.action === "open") {
         void openProjectFromFile(
           fileFromBase64(payload.name, payload.base64, "application/json"),
+          payload.siblingMedia
+            ? { siblingMedia: payload.siblingMedia }
+            : undefined,
         );
         return;
       }

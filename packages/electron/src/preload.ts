@@ -32,10 +32,17 @@ export type CueDesktopFileAction =
   | "share"
   | "export";
 
+export type CueDesktopSiblingMedia = {
+  name: string;
+  base64: string;
+  mimeType: string;
+};
+
 export type CueDesktopFileOpenPayload = {
   action: "open" | "open-shared";
   name: string;
   base64: string;
+  siblingMedia?: CueDesktopSiblingMedia;
 };
 
 export type CueDesktopFilePayload =
@@ -81,12 +88,35 @@ function isFilePayload(value: unknown): value is CueDesktopFilePayload {
     return FILE_ACTIONS.has(value as CueDesktopFileAction);
   }
   if (!value || typeof value !== "object") return false;
-  const obj = value as { action?: unknown; name?: unknown; base64?: unknown };
-  return (
-    (obj.action === "open" || obj.action === "open-shared") &&
-    typeof obj.name === "string" &&
-    typeof obj.base64 === "string"
-  );
+  const obj = value as {
+    action?: unknown;
+    name?: unknown;
+    base64?: unknown;
+    siblingMedia?: unknown;
+  };
+  if (
+    !(obj.action === "open" || obj.action === "open-shared") ||
+    typeof obj.name !== "string" ||
+    typeof obj.base64 !== "string"
+  ) {
+    return false;
+  }
+  if (obj.siblingMedia != null) {
+    if (typeof obj.siblingMedia !== "object") return false;
+    const sib = obj.siblingMedia as {
+      name?: unknown;
+      base64?: unknown;
+      mimeType?: unknown;
+    };
+    if (
+      typeof sib.name !== "string" ||
+      typeof sib.base64 !== "string" ||
+      typeof sib.mimeType !== "string"
+    ) {
+      return false;
+    }
+  }
+  return true;
 }
 
 contextBridge.exposeInMainWorld("cueDesktop", {
