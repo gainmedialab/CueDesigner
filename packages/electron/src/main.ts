@@ -768,6 +768,8 @@ if (!gotLock) {
         applicationVersion: app.getVersion(),
         version: app.getVersion(),
         copyright: "Copyright © gainmedialab",
+        credits:
+          "Planning and export only. This software does not arm, enable, or fire pyrotechnic or SFX hardware.",
       });
     }
 

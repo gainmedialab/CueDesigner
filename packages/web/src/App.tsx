@@ -84,6 +84,8 @@ import {
   type SyncStatusSnapshot,
   type TimeDisplayMode,
   generatePhaseLabel,
+  isPyroSfxDepartmentName,
+  PYRO_SAFETY_COPY,
   syncLockChipLabel,
 } from "@cuedesigner/core";
 import {
@@ -2208,6 +2210,11 @@ export function App() {
   };
 
   const selectedCue = project.cues.find((c) => c.id === selectedCueId) ?? null;
+  const activeDept =
+    project.departments.find((d) => d.id === activeDeptId) ?? null;
+  const showPyroDeptSafety = Boolean(
+    activeDept && isPyroSfxDepartmentName(activeDept.name),
+  );
 
   const playheadPct = timeToLanePercent(currentTime, duration);
 
@@ -4430,6 +4437,11 @@ export function App() {
       <div className="workspace">
         <aside className="panel">
           <h2>Departments</h2>
+          {showPyroDeptSafety ? (
+            <p className="safety dept-pyro-safety" role="note">
+              {PYRO_SAFETY_COPY}
+            </p>
+          ) : null}
           <p className="dept-place-legend" title="Checked departments receive Cue at playhead / N">
             Place on
           </p>
@@ -5085,10 +5097,7 @@ export function App() {
       <footer className="footer">
         <span>{status}</span>
         {" · "}
-        <span className="safety">
-          Planning and export only. This software does not arm, enable, or fire
-          pyrotechnic or SFX hardware.
-        </span>
+        <span className="safety">{PYRO_SAFETY_COPY}</span>
       </footer>
 
       <ExportDialog

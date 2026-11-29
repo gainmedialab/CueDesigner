@@ -2181,6 +2181,54 @@ button kbd {
 .export-safety .safety {
   margin: 0 0 0.5rem;
   font-size: 0.8rem;
+  font-weight: 600;
+}
+
+.export-safety-note {
+  margin: 0 0 0.55rem;
+  font-size: 0.75rem;
+  color: var(--text-muted);
+  line-height: 1.35;
+}
+
+.export-ack {
+  align-items: flex-start;
+}
+
+.export-ack span {
+  font-size: 0.8rem;
+  line-height: 1.35;
+}
+
+.export-ack-stored {
+  margin: 0;
+  font-size: 0.75rem;
+  color: var(--text-muted);
+  line-height: 1.35;
+}
+
+.export-pyro-tag {
+  display: inline-block;
+  margin-left: 0.4rem;
+  font-size: 0.65rem;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  color: #c9a27a;
+  border: 1px solid rgba(201, 162, 122, 0.45);
+  border-radius: 3px;
+  padding: 0.05rem 0.3rem;
+  vertical-align: middle;
+}
+
+.dept-pyro-safety {
+  display: block;
+  margin: 0 0 0.55rem;
+  padding: 0.45rem 0.55rem;
+  font-size: 0.72rem;
+  line-height: 1.35;
+  border: 1px solid rgba(201, 162, 122, 0.35);
+  border-radius: 6px;
+  background: rgba(201, 162, 122, 0.06);
 }
 
 .modal-footer {

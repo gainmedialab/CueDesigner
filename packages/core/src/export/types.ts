@@ -83,7 +83,7 @@ export const EXPORT_FORMATS: readonly ExportFormatInfo[] = [
     id: "sfx-finale",
     label: "SFX / Finale CSV",
     description:
-      "Finale-compatible firing-script CSV (event time, prefire, module/pin, label) for FireControl G3–style import.",
+      "Planning export only: Finale-compatible script CSV (event time, prefire, module/pin, label) for FireControl G3–style import. Prefire/module/pin are planning data for the firing system — CueDesigner does not arm or fire hardware.",
     pyroSafety: true,
     certification: "certified",
   },
@@ -91,7 +91,7 @@ export const EXPORT_FORMATS: readonly ExportFormatInfo[] = [
     id: "fireone",
     label: "FireOne CSV",
     description:
-      "FireOne pyro CSV (Launch Time ms, Delay/prefire, Module, Cue/pin 1–32, label). Validate on FireOne / Finale path.",
+      "Planning export only: FireOne CSV (Launch Time ms, Delay/prefire, Module, Cue/pin 1–32, label). Prefire/delay are planning data for the firing system — validate on FireOne / Finale; CueDesigner does not arm or fire hardware.",
     pyroSafety: true,
     certification: "certified",
   },
@@ -132,5 +132,14 @@ export interface ExportFile {
   label: string;
 }
 
+/** Locked product one-liner (roadmap §8a) — department chrome, export, README, About. */
 export const PYRO_SAFETY_COPY =
   "Planning and export only. This software does not arm, enable, or fire pyrotechnic or SFX hardware.";
+
+/** First pyro/SFX export acknowledgement checkbox label (stored per user). */
+export const PYRO_ACK_LABEL =
+  "I understand this is planning and export data for the firing system — CueDesigner does not arm, enable, or fire hardware.";
+
+/** Clarifies prefire/delay/module/pin as planning fields, not ignition. */
+export const PYRO_PLANNING_FIELDS_NOTE =
+  "Prefire, delay, module, and pin (when present) are planning data for the firing system — not app-initiated ignition.";

@@ -1,5 +1,7 @@
 import {
   EXPORT_FORMATS,
+  PYRO_ACK_LABEL,
+  PYRO_PLANNING_FIELDS_NOTE,
   PYRO_SAFETY_COPY,
   buildExportPack,
   countExportCues,
@@ -8,6 +10,7 @@ import {
   type Project,
 } from "@cuedesigner/core";
 import { useEffect, useMemo, useState } from "react";
+import { loadPyroExportAck, savePyroExportAck } from "./pyroSafetyPrefs";
 import { buildZipBlob, downloadBlob } from "./zipDownload";
 
 export interface ExportDialogProps {
@@ -37,13 +40,17 @@ export function ExportDialog({
   const [perDepartment, setPerDepartment] = useState(false);
   const [sequencePoolStart, setSequencePoolStart] = useState(1);
   const [timecodePoolSlot, setTimecodePoolSlot] = useState(1);
-  const [pyroAck, setPyroAck] = useState(false);
+  /** Session checkbox; seeded from per-user localStorage on open. */
+  const [pyroAck, setPyroAck] = useState(() => loadPyroExportAck());
+  const [pyroAckStored, setPyroAckStored] = useState(() => loadPyroExportAck());
 
   // Reset dept selection to all when opening / departments change
   useEffect(() => {
     if (!open) return;
     setDeptIds(new Set(project.departments.map((d) => d.id)));
-    setPyroAck(false);
+    const stored = loadPyroExportAck();
+    setPyroAckStored(stored);
+    setPyroAck(stored);
   }, [open, project.departments]);
 
   const activeDepts = useMemo(() => {
@@ -56,6 +63,9 @@ export function ExportDialog({
   const needsPyroAck = [...selected].some(
     (id) => EXPORT_FORMATS.find((f) => f.id === id)?.pyroSafety,
   );
+  /** First pyro export: checkbox required until stored. Later: copy only. */
+  const pyroAckRequired = needsPyroAck && !pyroAckStored;
+  const pyroAckBlocksExport = pyroAckRequired && !pyroAck;
 
   if (!open) return null;
 
@@ -86,7 +96,7 @@ export function ExportDialog({
       onStatus("Export: no cues in the selected departments.");
       return;
     }
-    if (needsPyroAck && !pyroAck) {
+    if (pyroAckBlocksExport) {
       onStatus("Export: acknowledge pyro/SFX planning notice first.");
       return;
     }
@@ -101,6 +111,11 @@ export function ExportDialog({
     if (files.length === 0) {
       onStatus("Export: nothing to download.");
       return;
+    }
+
+    if (needsPyroAck && pyroAck) {
+      savePyroExportAck(true);
+      setPyroAckStored(true);
     }
 
     // Browsers block rapid multi a.click() downloads — one file stays a single
@@ -172,6 +187,9 @@ export function ExportDialog({
                         ? "Certified format"
                         : "Best-effort"}
                     </span>
+                    {fmt.pyroSafety ? (
+                      <span className="export-pyro-tag">Planning only</span>
+                    ) : null}
                     <span className="export-desc">{fmt.description}</span>
                   </span>
                 </label>
@@ -251,19 +269,26 @@ export function ExportDialog({
         )}
 
         {needsPyroAck && (
-          <section className="export-section export-safety">
+          <section
+            className="export-section export-safety"
+            aria-label="Pyro and SFX safety notice"
+          >
             <p className="safety">{PYRO_SAFETY_COPY}</p>
-            <label className="export-check">
-              <input
-                type="checkbox"
-                checked={pyroAck}
-                onChange={(e) => setPyroAck(e.target.checked)}
-              />
-              <span>
-                I understand this is planning data for the firing system — the
-                app does not arm or fire hardware.
-              </span>
-            </label>
+            <p className="export-safety-note">{PYRO_PLANNING_FIELDS_NOTE}</p>
+            {pyroAckRequired ? (
+              <label className="export-check export-ack">
+                <input
+                  type="checkbox"
+                  checked={pyroAck}
+                  onChange={(e) => setPyroAck(e.target.checked)}
+                />
+                <span>{PYRO_ACK_LABEL}</span>
+              </label>
+            ) : (
+              <p className="export-ack-stored" role="status">
+                Previously acknowledged on this device — {PYRO_ACK_LABEL}
+              </p>
+            )}
           </section>
         )}
 
@@ -276,9 +301,7 @@ export function ExportDialog({
             className="primary"
             onClick={onExport}
             disabled={
-              selected.size === 0 ||
-              cueCount === 0 ||
-              (needsPyroAck && !pyroAck)
+              selected.size === 0 || cueCount === 0 || pyroAckBlocksExport
             }
           >
             {selected.size > 1 ? "Download zip" : "Download"}

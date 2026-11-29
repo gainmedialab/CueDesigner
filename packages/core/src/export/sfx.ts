@@ -31,7 +31,8 @@ function formatEventTime(sec: number): string {
  *
  * FireControl G3 / SFX Controllers ingest Finale 3D scripts; this export is the
  * planning interchange (event time, prefire, module/pin, label) — not a native
- * G3 project. Prefire / rail / pin come from cue.fields when present:
+ * G3 project and not live arm/fire. Prefire / rail / pin come from cue.fields
+ * when present (planning data for the firing system, not app ignition):
  *   fields.prefireSec | fields.module | fields.rail | fields.pin
  *
  * Otherwise module/pin auto-increment as planning placeholders.

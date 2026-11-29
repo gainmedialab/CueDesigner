@@ -55,3 +55,16 @@ export function deleteDepartment(
 ): Department[] {
   return departments.filter((d) => d.id !== id);
 }
+
+/**
+ * True when a department name reads as pyro / SFX (seeded "Pyro/SFX" or
+ * custom names like "Pyro", "SFX Controllers"). Used for persistent safety
+ * chrome — planning/export only; never implies hardware arm/fire.
+ */
+export function isPyroSfxDepartmentName(name: string): boolean {
+  const n = name.trim().toLowerCase();
+  if (!n) return false;
+  if (n.includes("pyrotechnic")) return true;
+  // Word-ish tokens so "Audio" does not match "SFX" substrings incorrectly.
+  return /(?:^|[^a-z0-9])(?:pyro|sfx)(?:[^a-z0-9]|$)/i.test(n);
+}
