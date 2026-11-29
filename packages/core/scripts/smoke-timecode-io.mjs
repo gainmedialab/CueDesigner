@@ -10,9 +10,13 @@ import {
   encodeLtcFrameBits,
   encodeMtcQuarterFrameData,
   formatSyncTimecode,
+  fpsMatchForFrame,
   frameRateLabelToMtcRateBits,
   ltcBitsToBiphasePcm,
+  mtcRateCaveat,
   syncFrameToAbsolute,
+  syncFreewheelMs,
+  syncUnlockMs,
 } from "../dist/index.js";
 
 function assert(cond, msg) {
@@ -91,5 +95,13 @@ const assembler2 = new MtcAssembler();
 let got2 = null;
 for (const b of qf) got2 = assembler2.pushQuarterFrame(b);
 assert(got2 && got2.hours === 1 && got2.frames === 4, "qf encode roundtrip");
+
+// Polish helpers (freewheel timing + FPS / MTC caveats)
+assert(syncUnlockMs("25") > syncFreewheelMs("25"), "freewheel < unlock");
+assert(mtcRateCaveat("23.976") && mtcRateCaveat("23.976").includes("24"), "mtc 23.976");
+assert(
+  fpsMatchForFrame({ fpsLabel: null, dropFrame: true }, "25") === false,
+  "LTC DF mismatch",
+);
 
 console.log("smoke-timecode-io: ok");

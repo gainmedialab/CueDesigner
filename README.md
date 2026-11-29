@@ -188,7 +188,7 @@ Open the **Sync** drawer (trailing chip shows lock state when collapsed). **Sync
 | **LTC** | Web Audio `getUserMedia` / `enumerateDevices` → bi-phase LTC decode | **Chase-only.** Pick **Device** + **Ch** (probes channel counts for multichannel Wing / Dante / SoundGrid / aggregates). LTC is not monitored to speakers. |
 | **MTC** | Web MIDI quarter-frame + full-frame SysEx | **Chase-only.** Pick **MIDI** input port (IAC / USB / desk); **↻** re-scans. |
 
-**Chase-only rules (LTC/MTC):** switching away from Internal **pauses** file audio immediately. **Play / Pause / Space** (and scrub / home) are disabled — the playhead follows decoded show TC minus **TC offset** when **Locked** (or briefly **Freewheel** over dropouts). Unlocked external sources hold the last playhead (no file transport). Soft-seek keeps paused media aligned so returning to Internal resumes at the chase position. **FPS≠** warns when the stream rate disagrees with project **FPS**.
+**Chase-only rules (LTC/MTC):** switching away from Internal **pauses** file audio immediately. **Play / Pause / Space** (and scrub / home) are disabled — the playhead follows decoded show TC minus **TC offset** when **Locked** (or **Freewheel** over short dropouts — ~8 frame periods, then unlock after ~40). Freewheel keeps the Sync TC readout advancing; signal return re-locks without a full re-lock countdown. Unlocked external sources hold the last playhead (no file transport). Soft-seek keeps paused media aligned so returning to Internal resumes at the chase position. **FPS≠** warns on stream vs project rate (including LTC DF bit vs project DF, and MTC 23.976↔24 / 29.97 NDF↔30 caveats).
 
 **LTC device picker:** Sync → LTC requests permission, enumerates `audioinput` devices, and probes each with `channelCount: { ideal: 64 }` plus `getCapabilities` / `getSettings` so high channel-count interfaces show as e.g. `Dante Virtual Soundcard (64 ch)`. Choose the channel that carries LTC (desk LTC out, console card, etc.). **↻** re-scans after hot-plug.
 
@@ -203,9 +203,13 @@ Open the **Gen** drawer (chip shows Disarmed / Armed / Generating). **Generate**
 | Flavour | Path | Notes |
 |---------|------|--------|
 | **LTC out** | Dedicated Web Audio `AudioContext` + `setSinkId` + `ChannelMerger` | Transport-locked: emits only while **Internal** transport is **playing** and **Arm** is on. Pick **Out** device + **Ch**. Uses project **FPS** + **TC offset**. |
-| **MTC out** | Web MIDI `MIDIOutput.send` quarter-frames (`0xF1`) | Same transport-locked arm model. Pick **MIDI** output port (IAC / USB / desk). Switching flavour disarms the previous backend so only one outgoing clock is live. |
+| **MTC out** | Web MIDI `MIDIOutput.send` quarter-frames (`0xF1`) | Same transport-locked arm model. Pick **MIDI** output port (IAC / USB / desk). Switching flavour disarms the previous backend so only one outgoing clock is live. Status notes when project FPS has no exact MTC rate (23.976→24, 29.97 NDF→30). |
+
+**Arm / status:** Gen drawer **Arm** / **Disarm** toggle (not a silent checkbox). Status chip: **Disarmed** → **Armed** (press Play) → **Generating** while Internal plays; pause keeps Armed without emitting. Sync chip mirrors **Locked** / **Freewheel** / **Locking** / **Unlocked** and appends **FPS≠** on mismatch.
 
 **Safety:** Generate stays **disarmed** by default. LTC uses its own AudioContext (not the show-media path) — prefer a dedicated TC feed (BlackHole, Dante, interface card) and **never** route LTC into FOH or cue monitors (**LTC ≠ FOH**). MTC targets only the selected MIDI out (**MTC → MIDI**). When Sync is LTC/MTC chase, file Play is disabled so generate is silent (still transport-locked).
+
+**Mac / Windows:** Chromium Web Audio + Web MIDI cover both desktop builds. Mac is the certified TC host; Windows shares the same chase/generate code paths — see Mac/Win parity notes in the LTC/MTC polish internal doc for known gaps (`setSinkId` / MIDI device naming).
 
 ## Live OSC (desk GO / record-from-console)
 

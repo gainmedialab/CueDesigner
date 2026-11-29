@@ -23,6 +23,7 @@
     "test:tempo-track-ramps": "npm run build -w @cuedesigner/core && node packages/core/scripts/test-tempo-track-ramps.mjs",
     "test:tempo-track-ui": "node packages/web/scripts/test-tempo-track-prefs.mjs",
     "test:desk-exports": "npm run build -w @cuedesigner/core && node packages/core/scripts/test-desk-exports.mjs",
+    "test:ltc-mtc-polish": "npm run build -w @cuedesigner/core && node packages/core/scripts/test-ltc-mtc-polish.mjs && node packages/core/scripts/smoke-timecode-io.mjs",
     "dev:web": "npm run dev -w @cuedesigner/web",
     "dev:electron": "npm run dev -w @cuedesigner/electron",
     "start:web": "npm run preview -w @cuedesigner/web",

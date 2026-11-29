@@ -83,6 +83,8 @@ import {
   type SyncClockSource,
   type SyncStatusSnapshot,
   type TimeDisplayMode,
+  generatePhaseLabel,
+  syncLockChipLabel,
 } from "@cuedesigner/core";
 import {
   useCallback,
@@ -2428,22 +2430,11 @@ export function App() {
     setHelpOpen(false);
   }, []);
 
-  const syncChipLabel =
-    syncSource === "internal"
-      ? "Internal"
-      : syncStatus.lock === "locked"
-        ? "Locked"
-        : syncStatus.lock === "freewheel"
-          ? "Freewheel"
-          : syncStatus.lock === "locking"
-            ? "Locking"
-            : "Unlocked";
-
-  const generateChipLabel = generateStatus.emitting
-    ? "Generating"
-    : generateArmed
-      ? "Armed"
-      : "Disarmed";
+  const syncChipLabel = syncLockChipLabel(syncSource, syncStatus.lock);
+  const generateChipLabel = generatePhaseLabel(
+    generateArmed,
+    generateStatus.emitting,
+  );
 
   runFileActionRef.current = (payload: CueDesktopFilePayload) => {
     // Native dialog already chose a file (Electron Open / Open Shared).
@@ -2921,7 +2912,10 @@ export function App() {
               <span className="sync-lock-dot" />
             </span>
             Sync
-            <span className="shell-toggle-meta">{syncChipLabel}</span>
+            <span className="shell-toggle-meta">
+              {syncChipLabel}
+              {!syncStatus.fpsMatch && syncSource !== "internal" ? " · FPS≠" : ""}
+            </span>
           </button>
           <button
             type="button"
@@ -3274,21 +3268,15 @@ export function App() {
           >
             <span className="sync-lock-dot" aria-hidden />
             <span className="sync-lock-label">
-              {syncSource === "internal"
-                ? "Internal"
-                : syncStatus.lock === "locked"
-                  ? "Locked"
-                  : syncStatus.lock === "freewheel"
-                    ? "Freewheel"
-                    : syncStatus.lock === "locking"
-                      ? "Locking"
-                      : "Unlocked"}
+              {syncLockChipLabel(syncSource, syncStatus.lock)}
             </span>
             {syncStatus.tcDisplay ? (
               <span className="sync-tc">{syncStatus.tcDisplay}</span>
             ) : null}
             {!syncStatus.fpsMatch ? (
-              <span className="sync-fps-warn">FPS≠</span>
+              <span className="sync-fps-warn" title={syncStatus.detail}>
+                FPS≠
+              </span>
             ) : null}
           </span>
         </div>
@@ -3413,40 +3401,42 @@ export function App() {
               >
                 {ltcOutDevicesLoading ? "…" : "↻"}
               </button>
-              <label
-                className="generate-arm"
-                title="Arm LTC out. Emits only while Internal transport plays. Does not affect Sync chase."
-              >
-                <input
-                  type="checkbox"
-                  checked={generateArmed}
-                  disabled={
-                    ltcOutDevices.length === 0 || !ltcOutDeviceId
-                  }
-                  onChange={(e) => {
-                    const on = e.target.checked;
-                    setGenerateArmed(on);
-                    void (async () => {
-                      try {
-                        if (on) await refreshLtcOutDevices();
-                        await generateRef.current?.setArmed(on);
-                        if (on && playing) {
-                          generateRef.current?.primeFromGesture();
-                          generateRef.current?.setPlaying(true);
-                        }
-                      } catch (err) {
-                        setGenerateArmed(false);
-                        setStatus(
-                          `LTC generate arm failed: ${
-                            err instanceof Error ? err.message : String(err)
-                          }`,
-                        );
+              <button
+                type="button"
+                className={`generate-arm-btn${generateArmed ? " armed" : ""}${
+                  generateStatus.emitting ? " emitting" : ""
+                }`}
+                disabled={ltcOutDevices.length === 0 || !ltcOutDeviceId}
+                title={
+                  generateArmed
+                    ? "Disarm LTC out (closes audio graph). Does not affect Sync chase."
+                    : "Arm LTC out. Emits only while Internal Sync is playing. Does not affect Sync chase."
+                }
+                aria-pressed={generateArmed}
+                onClick={() => {
+                  const on = !generateArmed;
+                  setGenerateArmed(on);
+                  void (async () => {
+                    try {
+                      if (on) await refreshLtcOutDevices();
+                      await generateRef.current?.setArmed(on);
+                      if (on && playing) {
+                        generateRef.current?.primeFromGesture();
+                        generateRef.current?.setPlaying(true);
                       }
-                    })();
-                  }}
-                />
-                Arm
-              </label>
+                    } catch (err) {
+                      setGenerateArmed(false);
+                      setStatus(
+                        `LTC generate arm failed: ${
+                          err instanceof Error ? err.message : String(err)
+                        }`,
+                      );
+                    }
+                  })();
+                }}
+              >
+                {generateArmed ? "Disarm" : "Arm"}
+              </button>
             </>
           ) : (
             <>
@@ -3491,38 +3481,42 @@ export function App() {
               >
                 {midiOutputsLoading ? "…" : "↻"}
               </button>
-              <label
-                className="generate-arm"
-                title="Arm MTC out. Emits only while Internal transport plays. Does not affect Sync chase."
-              >
-                <input
-                  type="checkbox"
-                  checked={generateArmed}
-                  disabled={midiOutputs.length === 0 || !midiOutputId}
-                  onChange={(e) => {
-                    const on = e.target.checked;
-                    setGenerateArmed(on);
-                    void (async () => {
-                      try {
-                        if (on) await refreshMidiOutputs();
-                        await generateRef.current?.setArmed(on);
-                        if (on && playing) {
-                          generateRef.current?.primeFromGesture();
-                          generateRef.current?.setPlaying(true);
-                        }
-                      } catch (err) {
-                        setGenerateArmed(false);
-                        setStatus(
-                          `MTC generate arm failed: ${
-                            err instanceof Error ? err.message : String(err)
-                          }`,
-                        );
+              <button
+                type="button"
+                className={`generate-arm-btn${generateArmed ? " armed" : ""}${
+                  generateStatus.emitting ? " emitting" : ""
+                }`}
+                disabled={midiOutputs.length === 0 || !midiOutputId}
+                title={
+                  generateArmed
+                    ? "Disarm MTC out (stops MIDI). Does not affect Sync chase."
+                    : "Arm MTC out. Emits only while Internal Sync is playing. Does not affect Sync chase."
+                }
+                aria-pressed={generateArmed}
+                onClick={() => {
+                  const on = !generateArmed;
+                  setGenerateArmed(on);
+                  void (async () => {
+                    try {
+                      if (on) await refreshMidiOutputs();
+                      await generateRef.current?.setArmed(on);
+                      if (on && playing) {
+                        generateRef.current?.primeFromGesture();
+                        generateRef.current?.setPlaying(true);
                       }
-                    })();
-                  }}
-                />
-                Arm
-              </label>
+                    } catch (err) {
+                      setGenerateArmed(false);
+                      setStatus(
+                        `MTC generate arm failed: ${
+                          err instanceof Error ? err.message : String(err)
+                        }`,
+                      );
+                    }
+                  })();
+                }}
+              >
+                {generateArmed ? "Disarm" : "Arm"}
+              </button>
             </>
           )}
           <span
@@ -3533,11 +3527,7 @@ export function App() {
           >
             <span className="sync-lock-dot" aria-hidden />
             <span className="sync-lock-label">
-              {generateStatus.emitting
-                ? "Generating"
-                : generateArmed
-                  ? "Armed"
-                  : "Disarmed"}
+              {generatePhaseLabel(generateArmed, generateStatus.emitting)}
             </span>
             {generateStatus.tcDisplay ? (
               <span className="sync-tc">{generateStatus.tcDisplay}</span>

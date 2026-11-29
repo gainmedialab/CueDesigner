@@ -894,17 +894,38 @@ button.mode-toggle.edit {
   border-left: 1px solid var(--border);
 }
 
-.generate-arm {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.3rem;
+.generate-arm-btn {
+  padding: 0.3rem 0.65rem;
   font-size: 0.8rem;
+  font-weight: 600;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background: var(--bg);
   color: var(--text-muted);
-  user-select: none;
+  cursor: pointer;
+  min-width: 4.25rem;
 }
 
-.generate-arm input {
-  accent-color: var(--danger);
+.generate-arm-btn:hover:not(:disabled) {
+  border-color: var(--text-muted);
+  color: var(--text);
+}
+
+.generate-arm-btn.armed {
+  border-color: rgba(232, 160, 64, 0.65);
+  color: var(--playhead);
+  background: rgba(232, 160, 64, 0.08);
+}
+
+.generate-arm-btn.emitting {
+  border-color: rgba(62, 207, 142, 0.65);
+  color: #3ecf8e;
+  background: rgba(62, 207, 142, 0.08);
+}
+
+.generate-arm-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
 }
 
 .generate-status.generate-armed .sync-lock-dot {
