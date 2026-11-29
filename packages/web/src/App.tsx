@@ -157,7 +157,11 @@ import {
   type MidiOutputInfo,
 } from "./timecodeGenerate";
 import { buildZipBlob, downloadBlob, readZipEntries } from "./zipDownload";
-import { hasOscUdp, supportsAudioOutputSinkId } from "./platformCaps";
+import {
+  devicePickerEmptyLabel,
+  hasOscUdp,
+  supportsAudioOutputSinkId,
+} from "./platformCaps";
 
 const ACCEPT_AUDIO = ".wav,.aiff,.aif,.mp3,.m4a,.ogg,audio/*";
 const ACCEPT_MIDI = ".mid,.midi,audio/midi,audio/x-midi,application/x-midi";
@@ -199,7 +203,7 @@ export function App() {
   const [project, setProject] = useState<Project>(() => createProject("Untitled Show"));
   const [activeDeptId, setActiveDeptId] = useState<string>("");
   /**
-   * Departments that receive Cue-at-playhead / N.
+   * Departments that receive Cue-at-playhead (placeCue shortcut).
    * Active department stays in the set when clicked; checkboxes add/remove others.
    */
   const [placeDeptIds, setPlaceDeptIds] = useState<string[]>([]);
@@ -332,6 +336,21 @@ export function App() {
   const desktopPlatform = window.cueDesktop?.platform;
   /** macOS Electron: system menu bar only. Web + Win/Linux: show topbar File. */
   const showInAppFileMenu = desktopPlatform !== "darwin";
+  /** Accelerator glyph for the in-app File menu (native macOS menu is separate). */
+  const fileAccelIsMeta =
+    desktopPlatform === "darwin" ||
+    (desktopPlatform == null &&
+      /Mac|iPhone|iPad/i.test(
+        `${navigator.platform ?? ""} ${navigator.userAgent ?? ""}`,
+      ));
+  const fileAccel = (key: string, shift = false) =>
+    fileAccelIsMeta
+      ? shift
+        ? `⇧⌘${key}`
+        : `⌘${key}`
+      : shift
+        ? `Ctrl+Shift+${key}`
+        : `Ctrl+${key}`;
   const shellDrawerRef = useRef(shellDrawer);
   shellDrawerRef.current = shellDrawer;
   const helpOpenRef = useRef(helpOpen);
@@ -2495,8 +2514,13 @@ export function App() {
     : loopA != null || loopB != null
       ? "Set"
       : null;
+  /** Idle Grid stays label-only; meta for zoomed view or multi-point tempo map. */
   const gridChipMeta =
-    zoom > 1.001 ? `${tempoChip} · ${zoomLabel}` : tempoChip;
+    zoom > 1.001
+      ? `${tempoChip} · ${zoomLabel}`
+      : tempoEvents.length > 1
+        ? tempoChip
+        : null;
   const oscChipMeta = oscListening
     ? `UDP ${oscPrefs.listenPort}`
     : null;
@@ -2638,42 +2662,42 @@ export function App() {
                       type="button"
                       role="menuitem"
                       disabled={editsLocked}
-                      title={editsLocked ? SHOW_MODE_BANNER : "⌘/Ctrl+N"}
+                      title={editsLocked ? SHOW_MODE_BANNER : fileAccel("N")}
                       onClick={() => {
                         setFileMenuOpen(false);
                         onNewProject();
                       }}
                     >
                       <span>New</span>
-                      <kbd>⌘N</kbd>
+                      <kbd>{fileAccel("N")}</kbd>
                     </button>
                   </li>
                   <li role="none">
                     <button
                       type="button"
                       role="menuitem"
-                      title="⌘/Ctrl+O"
+                      title={fileAccel("O")}
                       onClick={() => {
                         setFileMenuOpen(false);
                         projectInputRef.current?.click();
                       }}
                     >
                       <span>Open…</span>
-                      <kbd>⌘O</kbd>
+                      <kbd>{fileAccel("O")}</kbd>
                     </button>
                   </li>
                   <li role="none">
                     <button
                       type="button"
                       role="menuitem"
-                      title="Open a teammate’s .cueproj.zip (⌘/Ctrl+Shift+O)"
+                      title={`Open a teammate’s .cueproj.zip (${fileAccel("O", true)})`}
                       onClick={() => {
                         setFileMenuOpen(false);
                         sharePackageInputRef.current?.click();
                       }}
                     >
                       <span>Open Shared…</span>
-                      <kbd>⇧⌘O</kbd>
+                      <kbd>{fileAccel("O", true)}</kbd>
                     </button>
                   </li>
                   <li role="separator" className="file-menu-sep" />
@@ -2687,7 +2711,7 @@ export function App() {
                         tempoMidiInputRef.current?.click();
                       }}
                     >
-                      <span>Import tempo MIDI…</span>
+                      <span>Import Tempo MIDI…</span>
                     </button>
                   </li>
                   <li role="separator" className="file-menu-sep" />
@@ -2695,28 +2719,28 @@ export function App() {
                     <button
                       type="button"
                       role="menuitem"
-                      title="⌘/Ctrl+S"
+                      title={fileAccel("S")}
                       onClick={() => {
                         setFileMenuOpen(false);
                         void onSaveProject();
                       }}
                     >
                       <span>Save</span>
-                      <kbd>⌘S</kbd>
+                      <kbd>{fileAccel("S")}</kbd>
                     </button>
                   </li>
                   <li role="none">
                     <button
                       type="button"
                       role="menuitem"
-                      title="Download portable .cueproj.zip (⌘/Ctrl+Shift+S)"
+                      title={`Download portable .cueproj.zip (${fileAccel("S", true)})`}
                       onClick={() => {
                         setFileMenuOpen(false);
                         void onShareProject();
                       }}
                     >
                       <span>Share…</span>
-                      <kbd>⇧⌘S</kbd>
+                      <kbd>{fileAccel("S", true)}</kbd>
                     </button>
                   </li>
                   <li role="separator" className="file-menu-sep" />
@@ -2724,14 +2748,14 @@ export function App() {
                     <button
                       type="button"
                       role="menuitem"
-                      title="⌘/Ctrl+E"
+                      title={fileAccel("E")}
                       onClick={() => {
                         setFileMenuOpen(false);
                         setExportOpen(true);
                       }}
                     >
                       <span>Export…</span>
-                      <kbd>⌘E</kbd>
+                      <kbd>{fileAccel("E")}</kbd>
                     </button>
                   </li>
                 </ul>
@@ -2983,7 +3007,11 @@ export function App() {
             }`}
             aria-expanded={shellDrawer === "generate"}
             aria-controls="shell-drawer-generate"
-            title={`Outgoing LTC / MTC generate — ${generateChipLabel}`}
+            title={
+              generateChipMeta
+                ? `Outgoing LTC / MTC generate — ${generateChipMeta}`
+                : "Outgoing LTC / MTC generate"
+            }
             onClick={() => toggleShellDrawer("generate")}
           >
             <span
@@ -3029,7 +3057,9 @@ export function App() {
             onClick={() => toggleShellDrawer("grid")}
           >
             Grid
-            <span className="shell-toggle-meta">{gridChipMeta}</span>
+            {gridChipMeta ? (
+              <span className="shell-toggle-meta">{gridChipMeta}</span>
+            ) : null}
           </button>
           <button
             type="button"
@@ -3041,7 +3071,7 @@ export function App() {
             title={
               oscUdpAvailable
                 ? "Live OSC desk GO / record-from-console (Companion-ready)"
-                : "OSC prefs + path testing — UDP Listen/Send need the desktop app (UDP: desktop)"
+                : "OSC prefs — UDP Listen/Send need the desktop app"
             }
             onClick={() => toggleShellDrawer("osc")}
           >
@@ -3125,11 +3155,12 @@ export function App() {
                         <kbd>Esc</kbd> close panels
                       </li>
                       <li>
-                        File: <kbd>⌘N</kbd> New · <kbd>⌘O</kbd> Open ·{" "}
-                        Import tempo MIDI… · <kbd>⌘S</kbd> Save · <kbd>⌘E</kbd>{" "}
-                        Export
+                        File: <kbd>{fileAccel("N")}</kbd> New ·{" "}
+                        <kbd>{fileAccel("O")}</kbd> Open · Import Tempo MIDI… ·{" "}
+                        <kbd>{fileAccel("S")}</kbd> Save ·{" "}
+                        <kbd>{fileAccel("E")}</kbd> Export
                         {!isDesktopShell
-                          ? " (in-app File menu; ⌘/Ctrl accelerators)"
+                          ? ` (in-app File menu; ${fileAccelIsMeta ? "⌘" : "Ctrl"} accelerators)`
                           : ""}
                       </li>
                       <li>
@@ -3209,11 +3240,11 @@ export function App() {
                 >
                   {ltcDevices.length === 0 ? (
                     <option value="">
-                      {ltcDevicesLoading
-                        ? "Scanning…"
-                        : ltcDevicesIssue
-                          ? "Blocked"
-                          : "No inputs"}
+                      {devicePickerEmptyLabel(
+                        ltcDevicesLoading,
+                        ltcDevicesIssue,
+                        "No audio inputs",
+                      )}
                     </option>
                   ) : (
                     ltcDevices.map((d) => (
@@ -3291,11 +3322,11 @@ export function App() {
                 >
                   {midiInputs.length === 0 ? (
                     <option value="">
-                      {midiInputsLoading
-                        ? "Scanning…"
-                        : midiInputsIssue
-                          ? "Blocked"
-                          : "No MIDI inputs"}
+                      {devicePickerEmptyLabel(
+                        midiInputsLoading,
+                        midiInputsIssue,
+                        "No MIDI inputs",
+                      )}
                     </option>
                   ) : (
                     midiInputs.map((i) => (
@@ -3415,11 +3446,11 @@ export function App() {
                 >
                   {ltcOutDevices.length === 0 ? (
                     <option value="">
-                      {ltcOutDevicesLoading
-                        ? "Scanning…"
-                        : ltcOutDevicesIssue
-                          ? "Blocked"
-                          : "No outputs"}
+                      {devicePickerEmptyLabel(
+                        ltcOutDevicesLoading,
+                        ltcOutDevicesIssue,
+                        "No audio outputs",
+                      )}
                     </option>
                   ) : (
                     ltcOutDevices.map((d) => (
@@ -3534,11 +3565,11 @@ export function App() {
                 >
                   {midiOutputs.length === 0 ? (
                     <option value="">
-                      {midiOutputsLoading
-                        ? "Scanning…"
-                        : midiOutputsIssue
-                          ? "Blocked"
-                          : "No MIDI outputs"}
+                      {devicePickerEmptyLabel(
+                        midiOutputsLoading,
+                        midiOutputsIssue,
+                        "No MIDI outputs",
+                      )}
                     </option>
                   ) : (
                     midiOutputs.map((o) => (
@@ -4300,6 +4331,28 @@ export function App() {
                         }}
                       />
                       <span className="unit">BPM</span>
+                      {idx > 0
+                        ? (() => {
+                            const prev = tempoEvents[idx - 1]!;
+                            const kind = tempoSegmentKind(prev, ev);
+                            const isJump = kind === "jump";
+                            const isRamp =
+                              kind === "ramp" && prev.bpm !== ev.bpm;
+                            if (!isJump && !isRamp) return null;
+                            return (
+                              <span
+                                className={`tempo-map-seg${isRamp ? " ramp" : ""}`}
+                                title={
+                                  isJump
+                                    ? "Jump (same timestamp as previous)"
+                                    : "Ramp (different timestamps) — edit curve on Tempo Track"
+                                }
+                              >
+                                {isJump ? "J" : "R"}
+                              </span>
+                            );
+                          })()
+                        : null}
                       <button
                         type="button"
                         className="tempo-map-remove"
@@ -4423,7 +4476,7 @@ export function App() {
                 ? oscListenError
                   ? "Error"
                   : "Off"
-                : "UDP: desktop"}
+                : "Desktop only"}
           </span>
           <span className="osc-path-hint" title={oscCompanionHelpText()}>
             {OSC_PATHS.record}
@@ -4533,7 +4586,7 @@ export function App() {
               >
                 <label
                   className="dept-place-check"
-                  title="Include in Cue at playhead / N"
+                  title={`Include in Cue at playhead / ${shortcutLabel("placeCue")}`}
                   onClick={(ev) => ev.stopPropagation()}
                 >
                   <input
@@ -4815,6 +4868,11 @@ export function App() {
 
         <aside className="panel">
           <h2>Cues</h2>
+          {project.cues.length === 0 ? (
+            <p className="cue-list-empty">
+              No cues yet — Cue ({shortcutLabel("placeCue")}) at playhead
+            </p>
+          ) : (
           <ul className="cue-list">
             {[...project.cues]
               .sort((a, b) => a.ordinalGlobal - b.ordinalGlobal)
@@ -4847,6 +4905,7 @@ export function App() {
                 );
               })}
           </ul>
+          )}
           {selectedCueIds.length > 0 && (
             <div className="inspector">
               <h2>
