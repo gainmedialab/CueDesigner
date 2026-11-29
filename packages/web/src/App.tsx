@@ -53,6 +53,7 @@ import {
   showModeBlockedStatus,
   snapToGrid,
   SYNC_CLOCK_SOURCES,
+  tempoMapFromSettings,
   TIME_DISPLAY_MODES,
   timeDisplayModeLabel,
   timeFieldLabel,
@@ -61,6 +62,8 @@ import {
   touchProject,
   updateCue,
   updateSettings,
+  upsertTempoEvent,
+  removeTempoEventAt,
   type AppEditMode,
   type CountdownDeptScope,
   type Cue,
@@ -689,11 +692,13 @@ export function App() {
       bpm: project.settings.bpm,
       timeSignature: project.settings.timeSignature,
       downbeatOffsetSec: project.settings.downbeatOffsetSec,
+      tempoMap: tempoMapFromSettings(project.settings),
     });
     m.setEnabled(project.settings.metronomeEnabled);
     m.setVolume(project.settings.metronomeVolume);
   }, [
     project.settings.bpm,
+    project.settings.tempoMap,
     project.settings.timeSignature,
     project.settings.downbeatOffsetSec,
     project.settings.metronomeEnabled,
@@ -2055,6 +2060,11 @@ export function App() {
   const clockNow = formatTime(currentTime, timeMode, project.settings);
   const clockEnd = formatTime(duration, timeMode, project.settings);
   const [sigNum, sigDen] = project.settings.timeSignature;
+  const tempoEvents = tempoMapFromSettings(project.settings);
+  const tempoChip =
+    tempoEvents.length > 1
+      ? `${project.settings.bpm}→${tempoEvents[tempoEvents.length - 1]!.bpm}`
+      : String(project.settings.bpm);
   const zoomLabel =
     zoom >= 10 ? `${Math.round(zoom)}×` : `${zoom.toFixed(1)}×`;
   const tcOffsetDisplay =
@@ -2198,7 +2208,7 @@ export function App() {
         <div className="meta">
           {project.name}
           {project.media ? ` · ${project.media.name}` : " · no media"}
-          {` · ${project.settings.bpm} BPM · ${sigNum}/${sigDen} · ${project.settings.fps}`}
+          {` · ${tempoChip} BPM · ${sigNum}/${sigDen} · ${project.settings.fps}`}
         </div>
         <div className="actions">
           {showInAppFileMenu ? (
@@ -2602,7 +2612,7 @@ export function App() {
           >
             Grid
             <span className="shell-toggle-meta">
-              {project.settings.bpm} · {zoomLabel}
+              {tempoChip} · {zoomLabel}
             </span>
           </button>
           <div className="help-wrap" ref={helpPopoverRef}>
@@ -3317,6 +3327,135 @@ export function App() {
             }}
           />
         </label>
+        <div
+          className="grid-field tempo-map-field"
+          aria-label="Tempo map"
+          data-testid="tempo-map"
+        >
+          <span title="Piecewise tempo changes (BPM holds until the next event)">
+            Tempo map
+          </span>
+          <ul className="tempo-map-list">
+            {tempoEvents.map((ev, idx) => (
+              <li key={`${ev.tAbs}-${idx}`} className="tempo-map-row">
+                <input
+                  type="number"
+                  className="tempo-map-t"
+                  min={0}
+                  step={0.001}
+                  value={ev.tAbs}
+                  disabled={editsLocked}
+                  title={
+                    editsLocked
+                      ? SHOW_MODE_BANNER
+                      : "Absolute time (s) where this BPM starts"
+                  }
+                  aria-label={`Tempo change ${idx + 1} time`}
+                  onChange={(e) => {
+                    if (editsLocked) return;
+                    const tAbs = Number(e.target.value);
+                    if (!Number.isFinite(tAbs)) return;
+                    setProject((p) => {
+                      const map = tempoMapFromSettings(p.settings).map(
+                        (x, i) =>
+                          i === idx
+                            ? { tAbs: Math.max(0, tAbs), bpm: x.bpm }
+                            : { ...x },
+                      );
+                      return updateSettings(p, { tempoMap: map });
+                    });
+                  }}
+                />
+                <span className="unit">s</span>
+                <input
+                  type="number"
+                  className="tempo-map-bpm"
+                  min={20}
+                  max={400}
+                  step={1}
+                  value={ev.bpm}
+                  disabled={editsLocked}
+                  title={editsLocked ? SHOW_MODE_BANNER : "BPM from this time"}
+                  aria-label={`Tempo change ${idx + 1} BPM`}
+                  onChange={(e) => {
+                    if (editsLocked) return;
+                    const bpm = Number(e.target.value);
+                    if (!Number.isFinite(bpm)) return;
+                    setProject((p) => {
+                      const map = tempoMapFromSettings(p.settings).map(
+                        (x, i) =>
+                          i === idx
+                            ? { tAbs: x.tAbs, bpm: clampBpm(bpm) }
+                            : { ...x },
+                      );
+                      return updateSettings(p, { tempoMap: map });
+                    });
+                  }}
+                />
+                <span className="unit">BPM</span>
+                <button
+                  type="button"
+                  className="tempo-map-remove"
+                  disabled={editsLocked || tempoEvents.length <= 1}
+                  title={
+                    editsLocked
+                      ? SHOW_MODE_BANNER
+                      : "Remove this tempo change"
+                  }
+                  aria-label={`Remove tempo change ${idx + 1}`}
+                  onClick={() => {
+                    if (editsLocked) return;
+                    if (!allowShowEdit("projectSettings", "tempo map")) return;
+                    setProject((p) => {
+                      const next = removeTempoEventAt(p.settings, idx);
+                      return updateSettings(p, {
+                        tempoMap: next.tempoMap,
+                        bpm: next.bpm,
+                      });
+                    });
+                  }}
+                >
+                  ×
+                </button>
+              </li>
+            ))}
+          </ul>
+          <button
+            type="button"
+            className="tempo-map-add"
+            disabled={editsLocked}
+            title={
+              editsLocked
+                ? SHOW_MODE_BANNER
+                : "Add a tempo change at the playhead (snapped when Magnetic snap is on)"
+            }
+            onClick={() => {
+              if (editsLocked) return;
+              if (!allowShowEdit("projectSettings", "tempo map")) return;
+              const t = applySnap(
+                currentTime,
+                project.settings,
+                false,
+              );
+              setProject((p) => {
+                const next = upsertTempoEvent(
+                  p.settings,
+                  t,
+                  p.settings.bpm,
+                );
+                return updateSettings(p, {
+                  tempoMap: next.tempoMap,
+                  bpm: next.bpm,
+                });
+              });
+              setStatus(
+                `Tempo change at ${formatAbsoluteTime(applySnap(currentTime, project.settings, false))}`,
+              );
+            }}
+          >
+            + at playhead
+          </button>
+        </div>
         <label className="grid-field">
           Time sig
           <span className="time-sig">

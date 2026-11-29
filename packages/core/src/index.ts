@@ -7,6 +7,7 @@ export * from "./sharePackage.js";
 export * from "./time.js";
 export * from "./timecodeIo.js";
 export * from "./grid.js";
+export * from "./tempoMap.js";
 export * from "./rehearsal.js";
 export * from "./showMode.js";
 export * from "./export/index.js";

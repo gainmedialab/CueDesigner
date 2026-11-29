@@ -4,6 +4,7 @@ import {
   clampTimelineZoom,
   defaultSettings,
 } from "./project.js";
+import { normalizeTempoMap } from "./tempoMap.js";
 import { isFrameRateLabel } from "./time.js";
 import {
   PROJECT_SCHEMA_VERSION,
@@ -11,6 +12,7 @@ import {
   type Project,
   type ProjectFile,
   type ProjectSettings,
+  type TempoEvent,
 } from "./types.js";
 
 export class PersistError extends Error {
@@ -75,8 +77,15 @@ function normalizeSettings(raw: unknown): ProjectSettings {
     typeof s.showTcOffsetSec === "number" && Number.isFinite(s.showTcOffsetSec)
       ? Math.max(0, s.showTcOffsetSec)
       : defaults.showTcOffsetSec;
+  const rawMap = Array.isArray(s.tempoMap)
+    ? (s.tempoMap as TempoEvent[])
+    : undefined;
+  const tempoMap = normalizeTempoMap(rawMap, bpm, downbeatOffsetSec);
+  // Primary bpm follows the first map segment (covers downbeat)
+  const primaryBpm = tempoMap[0]?.bpm ?? bpm;
   return {
-    bpm,
+    bpm: primaryBpm,
+    tempoMap,
     timeSignature,
     downbeatOffsetSec,
     gridResolution,

@@ -1,4 +1,10 @@
 import type { GridResolution, ProjectSettings } from "./types.js";
+import {
+  absoluteToBeats,
+  beatsToAbsolute,
+  bpmAt,
+  gridStepBeats,
+} from "./tempoMap.js";
 
 /** Quarter-note duration in seconds from whole BPM (standard metronome BPM). */
 export function quarterNoteSec(bpm: number): number {
@@ -27,7 +33,10 @@ export function barDurationSec(
   return beatDurationSec(bpm, timeSignature) * safeNum;
 }
 
-/** Grid step size in seconds for the chosen resolution. */
+/**
+ * Grid step size in seconds at the primary (first-segment) BPM.
+ * Prefer beat-space snap (`snapToGrid`) when a tempo map is present.
+ */
 export function gridStepSec(
   settings: Pick<ProjectSettings, "bpm" | "timeSignature" | "gridResolution">,
 ): number {
@@ -51,25 +60,47 @@ export function gridStepSec(
   }
 }
 
+/** Local step under the BPM active at tAbs (tempo-map aware). */
+export function gridStepSecAt(
+  tAbs: number,
+  settings: Pick<
+    ProjectSettings,
+    "bpm" | "timeSignature" | "downbeatOffsetSec" | "gridResolution" | "tempoMap"
+  >,
+): number {
+  const localBpm = bpmAt(tAbs, settings);
+  return gridStepSec({
+    bpm: localBpm,
+    timeSignature: settings.timeSignature,
+    gridResolution: settings.gridResolution,
+  });
+}
+
 /**
  * Snap absolute time to the nearest grid line.
  * Grid origin is `downbeatOffsetSec` (file-relative).
+ * Uses cumulative beat space so snap stays musical across tempo changes.
  */
 export function snapToGrid(
   tAbs: number,
   settings: Pick<
     ProjectSettings,
-    "bpm" | "timeSignature" | "downbeatOffsetSec" | "gridResolution"
+    | "bpm"
+    | "timeSignature"
+    | "downbeatOffsetSec"
+    | "gridResolution"
+    | "tempoMap"
   >,
   opts?: { enabled?: boolean },
 ): number {
   if (opts?.enabled === false) return Math.max(0, tAbs);
-  const step = gridStepSec(settings);
-  if (!(step > 0) || !Number.isFinite(step)) return Math.max(0, tAbs);
-  const origin = settings.downbeatOffsetSec || 0;
-  const relative = tAbs - origin;
-  const snapped = Math.round(relative / step) * step + origin;
-  return Math.max(0, snapped);
+  const stepBeats = gridStepBeats(settings);
+  if (!(stepBeats > 0) || !Number.isFinite(stepBeats)) {
+    return Math.max(0, tAbs);
+  }
+  const beats = absoluteToBeats(tAbs, settings);
+  const snappedBeats = Math.round(beats / stepBeats) * stepBeats;
+  return Math.max(0, beatsToAbsolute(snappedBeats, settings));
 }
 
 export interface MusicalPosition {
@@ -84,16 +115,14 @@ export function absoluteToMusical(
   tAbs: number,
   settings: Pick<
     ProjectSettings,
-    "bpm" | "timeSignature" | "downbeatOffsetSec"
+    "bpm" | "timeSignature" | "downbeatOffsetSec" | "tempoMap"
   >,
 ): MusicalPosition {
-  const beatSec = beatDurationSec(settings.bpm, settings.timeSignature);
   const [beatsPerBar] = settings.timeSignature;
   const safeBpb = beatsPerBar > 0 ? beatsPerBar : 4;
-  const relative = Math.max(0, tAbs - (settings.downbeatOffsetSec || 0));
+  const totalBeatsRaw = absoluteToBeats(tAbs, settings);
   // Quantize to 1/16-beat grid so exact beat boundaries never format as *.*.3
-  // (e.g. beat 2.4 must not become 2.3.3 from float error).
-  const sixteenths = Math.round((relative / beatSec) * 4 - 1e-9);
+  const sixteenths = Math.round(totalBeatsRaw * 4 - 1e-9);
   const totalBeats = Math.max(0, sixteenths) / 4;
   const barIndex = Math.floor(totalBeats / safeBpb + 1e-9);
   const beatInBar = totalBeats - barIndex * safeBpb;
@@ -112,7 +141,7 @@ export function formatMusicalPosition(
   tAbs: number,
   settings: Pick<
     ProjectSettings,
-    "bpm" | "timeSignature" | "downbeatOffsetSec"
+    "bpm" | "timeSignature" | "downbeatOffsetSec" | "tempoMap"
   >,
 ): string {
   const { bar, beat, sub } = absoluteToMusical(tAbs, settings);
@@ -178,29 +207,32 @@ export function rulerMarkTimes(
 export function musicalRulerMarkTimes(
   settings: Pick<
     ProjectSettings,
-    "bpm" | "timeSignature" | "downbeatOffsetSec"
+    "bpm" | "timeSignature" | "downbeatOffsetSec" | "tempoMap"
   >,
   durationSec: number,
   contentWidthPx: number,
   targetPx = 80,
 ): number[] {
   if (!(durationSec > 0) || !(contentWidthPx > 0)) return [];
+  // Estimate density from primary BPM, then emit via beat-space walk
   const barSec = barDurationSec(settings.bpm, settings.timeSignature);
-  const beatSec = beatDurationSec(settings.bpm, settings.timeSignature);
-  if (!(barSec > 0) || !(beatSec > 0)) return [];
+  const beatSecLocal = beatDurationSec(settings.bpm, settings.timeSignature);
+  if (!(barSec > 0) || !(beatSecLocal > 0)) return [];
   const idealSec = (targetPx / contentWidthPx) * durationSec;
-  const step = beatSec >= idealSec * 0.55 ? beatSec : barSec;
-  const origin = settings.downbeatOffsetSec || 0;
+  const stepBeats = beatSecLocal >= idealSec * 0.55 ? 1 : (() => {
+    const [num] = settings.timeSignature;
+    return num > 0 ? num : 4;
+  })();
+
+  const endBeats = absoluteToBeats(durationSec, settings);
   const marks: number[] = [];
-  const startIdx = Math.ceil((0 - origin) / step - 1e-9);
-  const endIdx = Math.floor((durationSec - origin) / step + 1e-9);
+  const startIdx = 0;
+  const endIdx = Math.floor(endBeats / stepBeats + 1e-9);
   for (let i = startIdx; i <= endIdx; i++) {
-    const t = origin + i * step;
+    const t = beatsToAbsolute(i * stepBeats, settings);
     if (t < -1e-9 || t > durationSec + 1e-9) continue;
     marks.push(Math.max(0, Math.min(durationSec, t)));
   }
-  // Only on-grid marks (Cubase-style): do not append bare durationSec — that
-  // lands between beats and draws a label with no matching snap line.
   if (marks.length === 0 || marks[0]! > 1e-9) marks.unshift(0);
   return marks;
 }
@@ -222,38 +254,40 @@ function marksAtInterval(durationSec: number, interval: number): number[] {
 /**
  * Visible grid line times from start..end (inclusive of lines in range).
  * Caps count so dense resolutions stay drawable.
+ * Walks musical beat space so lines follow mid-track tempo changes.
  */
 export function gridLineTimes(
   settings: Pick<
     ProjectSettings,
-    "bpm" | "timeSignature" | "downbeatOffsetSec" | "gridResolution"
+    | "bpm"
+    | "timeSignature"
+    | "downbeatOffsetSec"
+    | "gridResolution"
+    | "tempoMap"
   >,
   durationSec: number,
   maxLines = 500,
 ): { t: number; kind: "bar" | "beat" | "sub" }[] {
   if (!(durationSec > 0)) return [];
-  const step = gridStepSec(settings);
-  if (!(step > 0)) return [];
-  const origin = settings.downbeatOffsetSec || 0;
-  const barSec = barDurationSec(settings.bpm, settings.timeSignature);
-  const beatSec = beatDurationSec(settings.bpm, settings.timeSignature);
+  const stepBeats = gridStepBeats(settings);
+  if (!(stepBeats > 0)) return [];
+  const [beatsPerBar] = settings.timeSignature;
+  const safeBpb = beatsPerBar > 0 ? beatsPerBar : 4;
 
-  const startIdx = Math.ceil((0 - origin) / step - 1e-9);
-  const endIdx = Math.floor((durationSec - origin) / step + 1e-9);
-  const lines: { t: number; kind: "bar" | "beat" | "sub" }[] = [];
-
-  // If too dense, thin to every Nth line while keeping bar accents when possible
+  const endBeats = absoluteToBeats(durationSec, settings);
+  const startIdx = 0;
+  const endIdx = Math.floor(endBeats / stepBeats + 1e-9);
   const total = endIdx - startIdx + 1;
   const stride = total > maxLines ? Math.ceil(total / maxLines) : 1;
 
+  const lines: { t: number; kind: "bar" | "beat" | "sub" }[] = [];
   for (let i = startIdx; i <= endIdx; i += stride) {
-    const t = origin + i * step;
+    const beats = i * stepBeats;
+    const t = beatsToAbsolute(beats, settings);
     if (t < -1e-9 || t > durationSec + 1e-9) continue;
-    const rel = t - origin;
     const nearBar =
-      barSec > 0 && Math.abs(rel / barSec - Math.round(rel / barSec)) < 1e-6;
-    const nearBeat =
-      beatSec > 0 && Math.abs(rel / beatSec - Math.round(rel / beatSec)) < 1e-6;
+      Math.abs(beats / safeBpb - Math.round(beats / safeBpb)) < 1e-6;
+    const nearBeat = Math.abs(beats - Math.round(beats)) < 1e-6;
     lines.push({
       t: Math.max(0, Math.min(durationSec, t)),
       kind: nearBar ? "bar" : nearBeat ? "beat" : "sub",

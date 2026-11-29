@@ -1,5 +1,10 @@
 import { createSeededDepartments } from "./departments.js";
 import {
+  normalizeTempoMap,
+  rebaseTempoMapDownbeat,
+  syncTempoMapPrimaryBpm,
+} from "./tempoMap.js";
+import {
   PROJECT_SCHEMA_VERSION,
   type MediaRef,
   type Project,
@@ -27,6 +32,7 @@ export function clampBpm(bpm: number): number {
 export function defaultSettings(): ProjectSettings {
   return {
     bpm: 120,
+    tempoMap: [{ tAbs: 0, bpm: 120 }],
     timeSignature: [4, 4],
     downbeatOffsetSec: 0,
     gridResolution: "1/4",
@@ -44,17 +50,47 @@ export function updateSettings(
   patch: Partial<ProjectSettings>,
 ): Project {
   const next = { ...project.settings, ...patch };
+  if (patch.downbeatOffsetSec != null && Number.isFinite(patch.downbeatOffsetSec)) {
+    next.downbeatOffsetSec = Math.max(0, patch.downbeatOffsetSec);
+    // Rebase map origin unless the caller also supplied an explicit tempoMap
+    if (patch.tempoMap == null) {
+      next.tempoMap = rebaseTempoMapDownbeat(
+        { ...project.settings, ...next },
+        next.downbeatOffsetSec,
+      );
+    }
+  }
   if (patch.bpm != null) {
     next.bpm = clampBpm(patch.bpm);
+    // Keep primary segment in sync unless an explicit map was provided
+    if (patch.tempoMap == null) {
+      next.tempoMap = syncTempoMapPrimaryBpm(
+        { ...project.settings, bpm: next.bpm, tempoMap: next.tempoMap },
+        next.bpm,
+      );
+    }
+  }
+  if (patch.tempoMap != null) {
+    next.tempoMap = normalizeTempoMap(
+      patch.tempoMap,
+      next.bpm,
+      next.downbeatOffsetSec || 0,
+    );
+    next.bpm = next.tempoMap[0]?.bpm ?? next.bpm;
+  }
+  // Always ensure a sanitized map exists
+  if (!Array.isArray(next.tempoMap) || next.tempoMap.length === 0) {
+    next.tempoMap = normalizeTempoMap(
+      undefined,
+      next.bpm,
+      next.downbeatOffsetSec || 0,
+    );
   }
   if (patch.timelineZoom != null) {
     next.timelineZoom = clampTimelineZoom(patch.timelineZoom);
   }
   if (patch.metronomeVolume != null) {
     next.metronomeVolume = clampMetronomeVolume(patch.metronomeVolume);
-  }
-  if (patch.downbeatOffsetSec != null && Number.isFinite(patch.downbeatOffsetSec)) {
-    next.downbeatOffsetSec = Math.max(0, patch.downbeatOffsetSec);
   }
   return touchProject({
     ...project,
