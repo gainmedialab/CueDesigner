@@ -161,6 +161,23 @@ function applySnap(
   return snapToGrid(t, settings);
 }
 
+function sameTempoMap(
+  a: Project["settings"]["tempoMap"],
+  b: Project["settings"]["tempoMap"],
+): boolean {
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i += 1) {
+    const left = a[i]!;
+    const right = b[i]!;
+    if (Math.abs(left.tAbs - right.tAbs) > 1e-6) return false;
+    if (left.bpm !== right.bpm) return false;
+    if (normalizeTempoCurve(left.curve) !== normalizeTempoCurve(right.curve)) {
+      return false;
+    }
+  }
+  return true;
+}
+
 export function App() {
   const [project, setProject] = useState<Project>(() => createProject("Untitled Show"));
   const [activeDeptId, setActiveDeptId] = useState<string>("");
@@ -871,7 +888,23 @@ export function App() {
     };
   }, []);
 
-  const duration = project.media?.durationSec ?? 0;
+  const [sigNum, sigDen] = project.settings.timeSignature;
+  const timelineTempoEvents = tempoMapFromSettings(project.settings);
+  const lastCueTime = project.cues.reduce(
+    (max, cue) => Math.max(max, cue.tAbs),
+    0,
+  );
+  const lastTempo = timelineTempoEvents[timelineTempoEvents.length - 1] ?? null;
+  const lastTempoBeatSec =
+    lastTempo != null
+      ? (60 / Math.max(1, lastTempo.bpm)) * (4 / Math.max(1, sigDen))
+      : 0;
+  const tempoTailSec = Math.max(2, lastTempoBeatSec * Math.max(1, sigNum));
+  const duration = Math.max(
+    project.media?.durationSec ?? 0,
+    lastCueTime,
+    lastTempo != null ? lastTempo.tAbs + tempoTailSec : 0,
+  );
   durationRef.current = duration;
   const zoom = clampTimelineZoom(project.settings.timelineZoom);
   zoomRef.current = zoom;
@@ -1584,7 +1617,13 @@ export function App() {
           anchorSec: project.settings.downbeatOffsetSec,
           fallbackBpm: project.settings.bpm,
         });
+        const priorTempoMap = tempoMapFromSettings(project.settings);
+        const unchanged = sameTempoMap(priorTempoMap, imported.tempoMap);
         setTempoMapBpmDraft(null);
+        setTempoTrackVisible(true);
+        saveTempoTrackVisible(true);
+        setShellDrawer("grid");
+        setHelpOpen(false);
         setProject((p) =>
           updateSettings(p, {
             tempoMap: imported.tempoMap,
@@ -1598,8 +1637,18 @@ export function App() {
         const startNote = imported.usedFallbackAtStart
           ? ` Prepended ${imported.bpm} BPM at the current downbeat because the MIDI file's first explicit tempo change starts later.`
           : "";
+        const visibleNote =
+          imported.tempoMap.length <= 1
+            ? " This MIDI file carries only a single effective tempo point, so the track may look unchanged if the project BPM already matched it."
+            : "";
+        if (unchanged) {
+          setStatus(
+            `Imported ${file.name}, but the resulting tempo map matches the current project map.${visibleNote}`,
+          );
+          return;
+        }
         setStatus(
-          `Imported ${imported.sourceEventCount} MIDI tempo event${imported.sourceEventCount === 1 ? "" : "s"} from ${file.name} into ${imported.importedEventCount} CueDesigner tempo point${imported.importedEventCount === 1 ? "" : "s"}.${rampNote}${startNote}`,
+          `Imported ${imported.sourceEventCount} MIDI tempo event${imported.sourceEventCount === 1 ? "" : "s"} from ${file.name} into ${imported.importedEventCount} CueDesigner tempo point${imported.importedEventCount === 1 ? "" : "s"}.${rampNote}${startNote}${visibleNote}`,
         );
       } catch (err) {
         setStatus(
@@ -2124,8 +2173,7 @@ export function App() {
 
   const clockNow = formatTime(currentTime, timeMode, project.settings);
   const clockEnd = formatTime(duration, timeMode, project.settings);
-  const [sigNum, sigDen] = project.settings.timeSignature;
-  const tempoEvents = tempoMapFromSettings(project.settings);
+  const tempoEvents = timelineTempoEvents;
   const tempoChip =
     tempoEvents.length > 1
       ? `${project.settings.bpm}→${tempoEvents[tempoEvents.length - 1]!.bpm}`
