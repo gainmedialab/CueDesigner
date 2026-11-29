@@ -664,6 +664,14 @@ button.mode-toggle.edit {
   padding-right: var(--chrome-pad-x);
 }
 
+/* Grid drawer uses stacked rows — override shared wrap. */
+.shell-drawer.grid-bar {
+  flex-direction: column;
+  flex-wrap: nowrap;
+  align-items: stretch;
+  gap: 0.4rem;
+}
+
 .shell-drawer.generate-block {
   margin-left: 0;
   padding-left: var(--chrome-pad-x);
@@ -1145,10 +1153,53 @@ button.mode-toggle.edit {
 
 .grid-bar {
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.85rem 1.1rem;
+  flex-direction: column;
+  flex-wrap: nowrap;
+  align-items: stretch;
+  gap: 0.4rem;
   background: transparent;
+}
+
+.grid-bar-row {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 0.45rem 0.7rem;
+  min-width: 0;
+  /* Prefer fitting the row; allow wrap only as last resort on very narrow widths. */
+  overflow-x: auto;
+  padding-bottom: 0.05rem;
+}
+
+.grid-bar-settings,
+.grid-bar-playback {
+  /* Timing / click-zoom rows — each one intentional line. */
+}
+
+.grid-bar-tempo {
+  border-top: 1px solid rgba(42, 52, 68, 0.65);
+  padding-top: 0.35rem;
+  gap: 0.4rem 0.65rem;
+}
+
+.grid-bar-tempo-list {
+  flex-wrap: wrap;
+  overflow-x: visible;
+  padding-left: 0;
+  gap: 0.35rem 0.65rem;
+}
+
+.grid-bar .tc-offset-input {
+  width: 6.75rem;
+  padding: 0.25rem 0.4rem;
+}
+
+.grid-bar .zoom-slider {
+  width: 5.5rem;
+}
+
+.grid-bar .click-vol-slider {
+  width: 4.25rem;
 }
 
 .grid-field {
@@ -1157,6 +1208,7 @@ button.mode-toggle.edit {
   gap: 0.4rem;
   font-size: 0.8rem;
   color: var(--text-muted);
+  flex-shrink: 0;
 }
 
 .grid-field input[type="number"] {
@@ -1174,10 +1226,11 @@ button.mode-toggle.edit {
   font-variant-numeric: tabular-nums;
 }
 
-.tempo-map-field {
-  align-items: flex-start;
-  flex-wrap: wrap;
-  max-width: 100%;
+.tempo-map-label {
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--text-muted);
+  flex-shrink: 0;
 }
 
 .tempo-map-visibility {
@@ -1229,16 +1282,19 @@ button.mode-toggle.edit {
   margin: 0;
   padding: 0;
   display: flex;
-  flex-direction: column;
-  gap: 0.3rem;
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem 0.75rem;
   width: 100%;
-  max-width: min(100%, 28rem);
+  max-width: 100%;
 }
 
 .tempo-map-list.dense {
+  flex-direction: column;
+  align-items: flex-start;
   max-height: 9.5rem;
   overflow-y: auto;
-  padding-right: 0.2rem;
   border: 1px solid var(--border);
   border-radius: 6px;
   padding: 0.35rem;
@@ -1249,20 +1305,28 @@ button.mode-toggle.edit {
   display: inline-flex;
   align-items: center;
   gap: 0.3rem;
+  font-size: 0.8rem;
+  color: var(--text-muted);
 }
 
 .tempo-map-row .tempo-map-t {
-  width: 5.5rem;
+  width: 4.5rem;
+  padding: 0.25rem 0.35rem;
+  font-size: 0.8rem;
 }
 
 .tempo-map-row .tempo-map-bpm {
   width: 5.5ch;
   min-width: 5.5ch;
   max-width: 6.5ch;
-  padding-left: 0.35rem;
-  padding-right: 0.35rem;
+  padding: 0.25rem 0.35rem;
   text-align: center;
+  font-size: 0.8rem;
   font-variant-numeric: tabular-nums;
+}
+
+.tempo-map-row .unit {
+  font-size: 0.75rem;
 }
 
 .tempo-map-curve {

@@ -58,6 +58,15 @@ assert.match(appSrc, /shell-drawer-osc/);
 assert.match(cssSrc, /\.shell-toggles/);
 assert.match(cssSrc, /\.footer-safety/);
 
+// Grid drawer: explicit horizontal rows (not one wrapped scatter).
+assert.match(appSrc, /grid-bar-row grid-bar-settings/);
+assert.match(appSrc, /grid-bar-row grid-bar-playback/);
+assert.match(appSrc, /grid-bar-row grid-bar-tempo/);
+assert.match(cssSrc, /\.grid-bar-row/);
+assert.match(cssSrc, /flex-direction:\s*column/);
+assert.match(cssSrc, /\.grid-bar-tempo/);
+assert.match(cssSrc, /\.grid-bar-playback/);
+
 console.log(
   JSON.stringify({
     ok: true,
