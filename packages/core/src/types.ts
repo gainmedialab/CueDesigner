@@ -67,9 +67,28 @@ export type GridResolution =
   | "1/16"
   | "1/32";
 
-export interface ProjectSettings {
-  /** Tempo as whole BPM only (integer quarter-notes per minute). */
+/**
+ * Piecewise-constant tempo event: BPM holds from `tAbs` until the next event.
+ * Times are file-relative absolute seconds.
+ */
+export interface TempoEvent {
+  /** Absolute time where this BPM becomes active. */
+  tAbs: number;
+  /** Whole BPM (integer quarter-notes per minute). */
   bpm: number;
+}
+
+export interface ProjectSettings {
+  /**
+   * Primary / first-segment tempo (whole BPM only).
+   * Kept in sync with `tempoMap[0]` (segment covering the downbeat).
+   */
+  bpm: number;
+  /**
+   * Mid-track tempo changes (sorted by tAbs). Always ≥1 event after normalize.
+   * Absent on legacy files — synthesized from `bpm` + downbeat on load.
+   */
+  tempoMap: TempoEvent[];
   timeSignature: [number, number];
   /** Downbeat offset in seconds from file start */
   downbeatOffsetSec: number;

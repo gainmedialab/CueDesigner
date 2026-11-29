@@ -1,5 +1,6 @@
 import type { FrameRateLabel, ProjectSettings } from "./types.js";
-import { beatDurationSec, formatMusicalPosition } from "./grid.js";
+import { formatMusicalPosition } from "./grid.js";
+import { beatsToAbsolute } from "./tempoMap.js";
 
 /** Display / edit mode for clocks, ruler, cue list, and inspector. */
 export type TimeDisplayMode = "absolute" | "timecode" | "musical";
@@ -283,17 +284,16 @@ export function parseShowTimecode(
   return Math.max(0, showSec - (settings.showTcOffsetSec || 0));
 }
 
-/** Convert musical bar.beat(.sub) → absolute seconds. */
+/** Convert musical bar.beat(.sub) → absolute seconds (tempo-map aware). */
 export function musicalToAbsolute(
   bar: number,
   beat: number,
   sub: number,
   settings: Pick<
     ProjectSettings,
-    "bpm" | "timeSignature" | "downbeatOffsetSec"
+    "bpm" | "timeSignature" | "downbeatOffsetSec" | "tempoMap"
   >,
 ): number {
-  const beatSec = beatDurationSec(settings.bpm, settings.timeSignature);
   const [beatsPerBar] = settings.timeSignature;
   const safeBpb = beatsPerBar > 0 ? beatsPerBar : 4;
   const safeBar = Math.max(1, Math.floor(bar));
@@ -301,7 +301,7 @@ export function musicalToAbsolute(
   const safeSub = Math.min(3, Math.max(0, Math.floor(sub)));
   const totalBeats =
     (safeBar - 1) * safeBpb + (safeBeat - 1) + safeSub / 4;
-  return Math.max(0, (settings.downbeatOffsetSec || 0) + totalBeats * beatSec);
+  return Math.max(0, beatsToAbsolute(totalBeats, settings));
 }
 
 /** Parse "bar.beat" or "bar.beat.sub" → absolute seconds. */
@@ -309,7 +309,7 @@ export function parseMusicalPosition(
   input: string,
   settings: Pick<
     ProjectSettings,
-    "bpm" | "timeSignature" | "downbeatOffsetSec"
+    "bpm" | "timeSignature" | "downbeatOffsetSec" | "tempoMap"
   >,
 ): number | null {
   const trimmed = input.trim();
@@ -345,6 +345,7 @@ export function formatTime(
   settings: Pick<
     ProjectSettings,
     | "bpm"
+    | "tempoMap"
     | "timeSignature"
     | "downbeatOffsetSec"
     | "fps"
@@ -372,6 +373,7 @@ export function parseTime(
   settings: Pick<
     ProjectSettings,
     | "bpm"
+    | "tempoMap"
     | "timeSignature"
     | "downbeatOffsetSec"
     | "fps"

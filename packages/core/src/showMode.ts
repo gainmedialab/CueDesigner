@@ -12,7 +12,7 @@ export const SHOW_MODE_BANNER = "Show Mode — edits locked";
 
 /** Confirm dialog when leaving Show Mode for Edit Mode. */
 export const SHOW_MODE_EXIT_CONFIRM =
-  "Exit Show Mode and allow edits? Cue create/move/delete, departments, and BPM/grid changes will be unlocked.";
+  "Exit Show Mode and allow edits? Cue create/move/delete, departments, and BPM/tempo map/grid changes will be unlocked.";
 
 /** Status line when a locked action is attempted. */
 export function showModeBlockedStatus(action: string): string {
