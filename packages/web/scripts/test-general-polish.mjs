@@ -51,19 +51,23 @@ assert.match(tempoTrackSrc, /tempo-track-add-btn/);
 assert.doesNotMatch(cssSrc, /\.tempo-map-curve/);
 assert.doesNotMatch(cssSrc, /\.tempo-map-seg/);
 
-// Lean Grid: Snap primary; BPM/sig under Timing ▾; Tempo track chip toggles lane.
+// Lean Grid: Snap primary; BPM/sig under Timing ▾; Tempo Track via Window menu.
 assert.match(appSrc, /gridTimingMenuOpen/);
 assert.match(appSrc, /data-testid="grid-timing-menu-toggle"/);
 assert.match(appSrc, /id="grid-timing-menu"/);
-assert.match(appSrc, /data-testid="tempo-track-toggle"/);
-assert.match(appSrc, /Tempo track/);
+assert.match(appSrc, /openTempoTrackFromMenu/);
+assert.match(appSrc, /Tempo Track/);
+assert.doesNotMatch(appSrc, /data-testid="tempo-track-toggle"/);
 assert.doesNotMatch(appSrc, /tempoMapMenuOpen/);
 assert.doesNotMatch(appSrc, /Tempo map/);
 assert.match(cssSrc, /\.grid-timing-menu-toggle/);
-assert.match(cssSrc, /\.tempo-track-toggle/);
+assert.doesNotMatch(cssSrc, /\.tempo-track-toggle/);
 // BPM field lives inside Timing panel, not the always-visible settings row.
 assert.match(appSrc, /grid-bar-row grid-bar-timing/);
 assert.match(appSrc, /className="bpm-input"/);
+// Time sig inputs are 2-digit compact fields.
+assert.match(cssSrc, /\.time-sig input/);
+assert.match(appSrc, /maxLength=\{2\}/);
 
 // Timecode panel + Window menu (not File).
 assert.match(appSrc, /timecodePanelOpen/);
@@ -72,30 +76,48 @@ assert.match(appSrc, /id="timecode-panel"/);
 assert.match(appSrc, /Timecode…/);
 assert.match(appSrc, /showInAppWindowMenu/);
 assert.match(appSrc, /case "timecode"/);
+assert.match(appSrc, /case "tempo-track"/);
 assert.match(cssSrc, /\.timecode-panel\b/);
 assert.match(cssSrc, /\.timecode-section\b/);
 assert.match(desktopDts, /\|\s*"timecode"/);
+assert.match(desktopDts, /\|\s*"tempo-track"/);
 assert.match(mainSrc, /label: "Timecode…"/);
+assert.match(mainSrc, /label: "Tempo Track"/);
 assert.match(mainSrc, /\|\s*"timecode"/);
+assert.match(mainSrc, /\|\s*"tempo-track"/);
 assert.match(mainSrc, /is\("KeyT", "t"\)/);
-// Preload must whitelist "timecode" or Window → Timecode… is silently dropped.
+// Preload must whitelist Window actions or they are silently dropped.
 const preloadSrc = fs.readFileSync(
   path.join(__dirname, "../../electron/src/preload.ts"),
   "utf8",
 );
 assert.match(preloadSrc, /\|\s*"timecode"/);
+assert.match(preloadSrc, /\|\s*"tempo-track"/);
 assert.match(
   preloadSrc,
   /FILE_ACTIONS = new Set<CueDesktopFileAction>\(\[[^\]]*"[^"]*timecode"/s,
 );
+assert.match(
+  preloadSrc,
+  /FILE_ACTIONS = new Set<CueDesktopFileAction>\(\[[^\]]*"[^"]*tempo-track"/s,
+);
 assert.match(appSrc, /dualPathFileActions/);
 assert.match(appSrc, /"timecode"/);
-// Sync/Gen are chips → panel, not chrome drawers.
+assert.match(appSrc, /"tempo-track"/);
+// Sync/Gen collapsed into one Timecode chip → panel, not chrome drawers.
+assert.match(appSrc, /data-testid="timecode-chip"/);
+assert.match(appSrc, /timecodeChipMeta/);
+assert.doesNotMatch(appSrc, />\s*Sync\s*\n/);
+assert.doesNotMatch(appSrc, />\s*Gen\s*\n/);
 assert.doesNotMatch(appSrc, /shellDrawer === "sync"/);
 assert.doesNotMatch(appSrc, /shellDrawer === "generate"/);
 assert.doesNotMatch(appSrc, /toggleShellDrawer\("sync"\)/);
 assert.doesNotMatch(appSrc, /id="shell-drawer-sync"/);
 assert.match(appSrc, /null \| "loop" \| "grid" \| "osc"/);
+// Sections chip lives on the transport shell-toggles row.
+assert.match(appSrc, /data-testid="sections-track-toggle"/);
+assert.match(appSrc, /sectionsChipMeta/);
+assert.match(appSrc, /active-sections/);
 // Gen enum deferred until Timecode opens.
 assert.match(appSrc, /if \(!timecodePanelOpen\) return;/);
 assert.doesNotMatch(appSrc, /shellDrawer !== "generate"/);
@@ -120,6 +142,9 @@ console.log(
     fileAccel: true,
     oscDesktopOnly: true,
     leanGrid: true,
+    timecodeChip: true,
+    tempoViaWindow: true,
+    sectionsOnChrome: true,
     timecodePanel: true,
     windowMenu: true,
   }),

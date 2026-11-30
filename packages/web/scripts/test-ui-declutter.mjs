@@ -29,11 +29,13 @@ assert.match(appSrc, /className="safety footer-safety"/);
 assert.match(appSrc, /className="safety dept-pyro-safety"/);
 
 // Idle chip meta gated — no permanent Disarmed / Off / Hidden / BPM wall.
+assert.match(appSrc, /timecodeChipMeta/);
 assert.match(appSrc, /generateChipMeta/);
 assert.match(appSrc, /loopChipMeta/);
 assert.match(appSrc, /oscChipMeta/);
 assert.match(appSrc, /syncChipMeta/);
 assert.match(appSrc, /gridChipMeta/);
+assert.match(appSrc, /sectionsChipMeta/);
 assert.doesNotMatch(
   appSrc,
   /shell-toggle-meta">\{\s*generateChipLabel\s*\}/,
@@ -43,8 +45,8 @@ assert.match(
   /gridChipMeta \? \(\s*<span className="shell-toggle-meta">\{gridChipMeta\}<\/span>/,
 );
 assert.doesNotMatch(appSrc, /tempo-toggle/);
-assert.match(appSrc, /data-testid="tempo-track-toggle"/);
-assert.match(appSrc, /Tempo track/);
+assert.doesNotMatch(appSrc, /data-testid="tempo-track-toggle"/);
+assert.match(appSrc, /openTempoTrackFromMenu/);
 assert.doesNotMatch(appSrc, /Show Tempo Track/);
 assert.doesNotMatch(appSrc, /tempoMapMenuOpen/);
 assert.doesNotMatch(appSrc, /Tempo map/);
@@ -66,17 +68,15 @@ assert.match(appSrc, /shell-drawer-osc/);
 assert.match(cssSrc, /\.shell-toggles/);
 assert.match(cssSrc, /\.footer-safety/);
 
-// Grid drawer: lean Snap/Click rows + Timing ▾ + Tempo track chip.
+// Grid drawer: lean Snap/Click rows + Timing ▾ (Tempo Track via Window).
 assert.match(appSrc, /grid-bar-row grid-bar-settings/);
 assert.match(appSrc, /grid-bar-row grid-bar-playback/);
-assert.match(appSrc, /tempo-track-toggle/);
-assert.match(appSrc, /toggleTempoTrackVisible/);
+assert.match(appSrc, /openTempoTrackFromMenu/);
 assert.match(appSrc, /gridTimingMenuOpen/);
 assert.match(appSrc, /data-testid="grid-timing-menu-toggle"/);
-assert.match(appSrc, /data-testid="tempo-track-toggle"/);
 assert.match(cssSrc, /\.grid-bar-row/);
 assert.match(cssSrc, /flex-direction:\s*column/);
-assert.match(cssSrc, /\.tempo-track-toggle/);
+assert.doesNotMatch(cssSrc, /\.tempo-track-toggle/);
 assert.match(cssSrc, /\.grid-timing-menu-toggle/);
 assert.doesNotMatch(cssSrc, /\.tempo-map-menu-toggle/);
 assert.doesNotMatch(cssSrc, /\.grid-tempo-map-menu/);
@@ -85,16 +85,21 @@ assert.doesNotMatch(appSrc, /grid-bar-tempo/);
 assert.doesNotMatch(appSrc, /tempo-map-list/);
 assert.match(appSrc, /id="grid-timing-menu"/);
 assert.match(appSrc, /grid-bar-row grid-bar-timing/);
-// Sync/Gen moved to Timecode panel (not exclusive chrome drawers).
+// Sync/Gen collapsed into Timecode chip + panel (not exclusive chrome drawers).
 assert.match(appSrc, /id="timecode-panel"/);
+assert.match(appSrc, /data-testid="timecode-chip"/);
 assert.doesNotMatch(appSrc, /id="shell-drawer-sync"/);
+// Sections chip on transport shell-toggles row.
+assert.match(appSrc, /data-testid="sections-track-toggle"/);
+assert.match(appSrc, /active-sections/);
 
 console.log(
   JSON.stringify({
     ok: true,
     footerShort: true,
     idleChipMetaGated: true,
-    tempoInGrid: true,
+    tempoViaWindow: true,
+    sectionsOnChrome: true,
     redundantChromeTrimmed: true,
   }),
 );

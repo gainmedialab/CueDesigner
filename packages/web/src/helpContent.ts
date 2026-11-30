@@ -36,7 +36,7 @@ export const HELP_SECTIONS: HelpSection[] = [
     ],
     bullets: [
       "Primary transport: Play · clock · scrub · Next countdown · Cue at playhead",
-      "Trailing chips: Loop · Grid · OSC (Sync/Gen open via Window → Timecode…)",
+      "Trailing chips: Timecode · Sections · Loop · Grid · OSC",
       "File menu owns New / Open / Save / Share / Export (native on Electron)",
       "Help menu: this panel, Keyboard Shortcuts…, Alpha testing notes",
     ],
@@ -82,7 +82,8 @@ export const HELP_SECTIONS: HelpSection[] = [
       "Click — metronome on the beat grid while playing (C); Vol sets level",
       "Zoom / Follow — − / slider / + or G / H; Follow (F) keeps the playhead in view",
       "Timing ▾ — BPM, time signature, downbeat, FPS, TC offset (Show Mode locks edits)",
-      "Tempo track / Sections chips — toggle Arrangement-style lanes under the ruler",
+      "Sections chip (transport row) — Arrangement-style named ranges under the ruler",
+      "Window → Tempo Track — Cubase-style tempo lane (Jump/Ramp)",
       "Hold Alt / Option while placing or during a normal drag to bypass snap",
       "Ctrl/⌘ + wheel zooms toward the cursor",
     ],
@@ -91,7 +92,7 @@ export const HELP_SECTIONS: HelpSection[] = [
     id: "tempo",
     title: "Tempo track",
     paragraphs: [
-      "The Tempo track chip toggles the Cubase-style tempo lane under the ruler. Different timestamps = ramp; same timestamp = jump. Edit Jump/Ramp on the lane; + playhead inserts at the playhead.",
+      "Window → Tempo Track shows the Cubase-style tempo lane under the ruler. Different timestamps = ramp; same timestamp = jump. Edit Jump/Ramp on the lane; + playhead inserts at the playhead.",
     ],
     bullets: [
       "Grid, snap, musical position, and Click follow jump holds and linear BPM ramps",
@@ -105,7 +106,7 @@ export const HELP_SECTIONS: HelpSection[] = [
     id: "sections",
     title: "Sections track",
     paragraphs: [
-      "The Sections chip (Grid drawer) toggles an Arrangement-style lane for named song ranges — same family as the Tempo track. Sections persist in the project file.",
+      "The Sections chip (transport row) toggles an Arrangement-style lane for named song ranges — same family as the Tempo track. Sections persist in the project file.",
     ],
     bullets: [
       "Drag on the lane to draw a range, or + at playhead; edge handles resize",
@@ -122,7 +123,7 @@ export const HELP_SECTIONS: HelpSection[] = [
     id: "timecode",
     title: "Timecode window (Sync / Gen)",
     paragraphs: [
-      "Window → Timecode… (⌘/Ctrl+T) opens the floating Timecode panel. Sync and Gen chips also open it. Sync chooses the show clock; Generate is independent outgoing TC.",
+      "Window → Timecode… (⌘/Ctrl+T) or the Timecode chip opens the floating panel. Sync chooses the show clock; Generate is independent outgoing TC.",
     ],
     bullets: [
       "Sync Internal — file clock; Play / Space / scrub work",
@@ -184,7 +185,7 @@ export const HELP_SECTIONS: HelpSection[] = [
     ],
     bullets: [
       "Blocks create/move/delete cues, dept edits, BPM/grid/FPS/TC edits, New, Import audio",
-      "Still allowed: transport, Follow, zoom, time mode, Sync, Gen, Loop, Click, Save / Share / Export, Open",
+      "Still allowed: transport, Follow, zoom, time mode, Timecode, Loop, Click, Save / Share / Export, Open",
       "Toggle Edit Mode / Show Mode in the top bar; exit asks for confirm",
       "Open Shared defaults to Show Mode",
     ],
