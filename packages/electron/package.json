@@ -1,8 +1,8 @@
 {
   "name": "@cuedesigner/electron",
-  "version": "0.1.0",
+  "version": "0.1.0-alpha.5",
   "private": true,
-  "description": "CueDesigner desktop shell (macOS + Windows Electron)",
+  "description": "CueDesigner desktop shell (macOS + Windows Electron) — alpha",
   "author": "gainmedialab",
   "main": "dist/main.js",
   "scripts": {
@@ -12,8 +12,8 @@
     "start": "node -e \"console.log('[CueDesigner] Electron start: rebuilding main/preload before launch')\" && npm run build && node scripts/prepare-renderer.mjs && electron .",
     "prepare:renderer": "node scripts/prepare-renderer.mjs",
     "prepackage": "npm run build && npm run prepare:renderer",
-    "package:mac": "node scripts/ensure-macos.mjs && npm run prepackage && electron-builder --config electron-builder.yml --mac --publish never",
-    "package:win": "node scripts/ensure-windows.mjs && npm run prepackage && node scripts/package-win.mjs",
+    "package:mac": "node scripts/ensure-macos.mjs && node scripts/ensure-alpha-version.mjs && npm run prepackage && node scripts/package-mac.mjs",
+    "package:win": "node scripts/ensure-windows.mjs && node scripts/ensure-alpha-version.mjs && npm run prepackage && node scripts/package-win.mjs",
     "package:win:dir": "npm run prepackage && node scripts/package-win.mjs --dir-only",
     "package:dir": "npm run prepackage && electron-builder --config electron-builder.yml --dir --publish never"
   },

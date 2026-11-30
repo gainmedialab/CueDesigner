@@ -33,7 +33,13 @@ export type CueDesktopFileAction =
   | "share"
   | "export"
   /** Window → Timecode… (same cue:file channel as File actions). */
-  | "timecode";
+  | "timecode"
+  /** Help → CueDesigner Help… */
+  | "help"
+  /** Help → Keyboard Shortcuts… */
+  | "shortcuts"
+  /** Help → Alpha Testing… */
+  | "help-alpha";
 
 export type CueDesktopSiblingMedia = {
   name: string;
@@ -86,6 +92,9 @@ const FILE_ACTIONS = new Set<CueDesktopFileAction>([
   "share",
   "export",
   "timecode",
+  "help",
+  "shortcuts",
+  "help-alpha",
 ]);
 
 function isFilePayload(value: unknown): value is CueDesktopFilePayload {

@@ -52,15 +52,21 @@ npm run dev:web
 CUEDESIGNER_DEV_URL=http://localhost:5173 npm run dev:electron
 ```
 
-### Package a macOS DMG / zip
+### Package a macOS DMG / zip (alpha)
 
-Requires a **macOS** host. Builds core + web, copies the renderer into the Electron package, then runs electron-builder:
+Requires a **macOS** host and the PR branch (not stale `main`). Version must be **`0.1.0-alpha.N`** — if About shows plain `0.1.0`, you built the wrong ref. Builds core + web, copies the renderer, then electron-builder:
 
 ```bash
-npm run package:mac
+git checkout cursor/mac-alpha-installer-377e && git pull
+node -p "require('./packages/electron/package.json').version"   # → 0.1.0-alpha.5
+# if prior hdiutil detach failed: hdiutil detach /dev/diskN -force
+rm -rf packages/electron/renderer packages/electron/release
+npm run package:mac   # refuses plain 0.1.0; expects CueDesigner-0.1.0-alpha.5-mac-*.dmg
 ```
 
-Artifacts land in `packages/electron/release/` (`.app` inside the DMG, plus a `.zip`). Local builds are unsigned for show-floor testing — see [`packages/electron/README.md`](packages/electron/README.md) for signing / notarization env vars and universal binaries.
+Artifact: `packages/electron/release/CueDesigner-0.1.0-alpha.5-mac-<arch>.dmg` (+ `.zip`). Discard any `CueDesigner-0.1.0-mac-*.dmg`. Quit old app, replace `/Applications/CueDesigner.app`, confirm About + title = **0.1.0-alpha.5**. Full steps: [`ALPHA.md`](ALPHA.md).
+
+Help: menu bar **Help** (after Window) · topbar **Help ▾** · **?** docs panel.
 
 ### Package Windows (NSIS + portable)
 
@@ -101,9 +107,9 @@ npm run typecheck
 
 ## Shell chrome (transport hierarchy)
 
-The default Edit / Show Mode shell keeps **Play · clock · scrub · Next countdown · Cue at playhead** on the primary transport row. Secondary controls use progressive disclosure (macOS HIG–aligned) via trailing chips — **Sync**, **Gen**, **Loop**, **Grid**, **OSC** — each opening one exclusive drawer. Armed / locked / generating / listening states stay visible on the chips when drawers are closed. Keyboard shortcuts live in a **?** help popover (also **?** / Shift+/); **Esc** dismisses drawers and help. Intended for desktop / Electron at ~1280px+; not a mobile layout pass.
+The default Edit / Show Mode shell keeps **Play · clock · scrub · Next countdown · Cue at playhead** on the primary transport row. Secondary controls use progressive disclosure (macOS HIG–aligned) via trailing chips — **Sync**, **Gen**, **Loop**, **Grid**, **OSC**. Sync/Gen open the floating **Timecode** panel (**Window → Timecode…**); Loop / Grid / OSC open exclusive drawers. Armed / locked / generating / listening states stay visible on the chips when closed. **?** opens Keyboard Shortcuts (also **Help → Keyboard Shortcuts…**); **Help → CueDesigner Help…** opens the operator guide. **Esc** dismisses panels and drawers. Intended for desktop / Electron at ~1280px+; not a mobile layout pass.
 
-**File menu (HIG):** New / Open / Open Shared / **Import Tempo MIDI…** / Save / Share / Export live under **File** — native application menu in Electron (with ⌘/Ctrl accelerators), in-app **File** dropdown on web (and as a Win/Linux desktop backup). Topbar chrome keeps **Edit Mode / Show Mode** and primary **Import audio**.
+**File menu (HIG):** New / Open / Open Shared / **Import Tempo MIDI…** / Save / Share / Export live under **File** — native application menu in Electron (with ⌘/Ctrl accelerators), in-app **File** dropdown on web (and as a Win/Linux desktop backup). **Help** menu: CueDesigner Help… / Keyboard Shortcuts… / Alpha Testing…. Topbar chrome keeps **Edit Mode / Show Mode** and primary **Import audio**.
 
 ### Desktop ↔ web parity
 

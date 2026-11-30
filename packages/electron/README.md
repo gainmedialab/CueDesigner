@@ -34,9 +34,9 @@ npm run start -w @cuedesigner/electron
 
 Unpackaged Electron prefers `packages/web/dist` over any leftover `renderer/` folder so a prior `package:mac` / `package:win` cannot serve a stale UI after you rebuild. Packaged apps still load `renderer/` from inside the app bundle.
 
-## Package a macOS app
+## Package a macOS app (alpha)
 
-Produces a runnable `.app` plus **DMG** and **zip** under `packages/electron/release/`:
+Produces a runnable `.app` plus **DMG** and **zip** under `packages/electron/release/`. `package:mac` runs `ensure-alpha-version.mjs` (refuses plain `0.1.0`) and `package-mac.mjs` (passes `-c.extraMetadata.version` so the DMG is e.g. `CueDesigner-0.1.0-alpha.5-mac-arm64.dmg`). About / window title must match — plain `0.1.0` means a stale pre–PR #33 app. If `hdiutil detach` exits 16: `hdiutil detach /dev/diskN -force`, then `rm -rf release` and re-run.
 
 ```bash
 # from repo root (builds core → web → electron, copies renderer, runs electron-builder)
@@ -49,6 +49,8 @@ Or from this package after a full `npm run build` at the root:
 npm run package:mac -w @cuedesigner/electron
 ```
 
+**Must run on macOS.** Linux CI can smoke-pack with `package:dir` but cannot emit a real DMG/zip (`ensure-macos.mjs` refuses). Colleague alpha: Aleš (or any Mac) runs `npm run package:mac` and shares the DMG/zip — see repo [`ALPHA.md`](../../ALPHA.md).
+
 ### Host architecture
 
 Default targets match the Mac you build on (`arm64` or `x64`). For a universal binary on a Mac with both Electron arch downloads available:
@@ -59,9 +61,16 @@ npm run package:mac -- --universal
 
 (`package:mac` already forwards electron-builder flags after `--`.)
 
-### Unsigned vs signed / notarized
+### Unsigned vs signed / notarized (alpha honesty)
 
-Local/show-test builds are **unsigned** (`identity: null` in `electron-builder.yml`) so operators can open the DMG after right-click → Open (or `xattr -cr` once).
+**Alpha status:** builds are **unsigned** (`identity: null` in `electron-builder.yml`) and **not notarized**. Gatekeeper will block a normal double-click.
+
+**Tester install:**
+
+1. Open the DMG → drag CueDesigner to Applications (or run from the image).
+2. **Right-click** → **Open** → confirm Open.
+3. If still blocked: `xattr -cr /Applications/CueDesigner.app`, then right-click → Open again.
+4. Grant Mic / MIDI when chasing or generating TC.
 
 When you have an Apple Developer account, set on the packaging Mac:
 
@@ -135,9 +144,9 @@ Same web UI. Electron-only: UDP OSC (`dgram`), native File Open/Save + sibling m
 
 ## Application menu
 
-The native **File** menu owns New / Open… / Open Shared… / Import Tempo MIDI… / Save / Share… / Export… (⌘ on macOS, Ctrl on Windows). On **Windows/Linux** the shell calls both `Menu.setApplicationMenu` and `win.setMenu(menu)` with `autoHideMenuBar: false` (Parallels smoke showed `setApplicationMenu` alone left no bar). On **macOS** the menu lives in the system menu bar.
+The native **File** menu owns New / Open… / Open Shared… / Import Tempo MIDI… / Save / Share… / Export… (⌘ on macOS, Ctrl on Windows). **Window → Timecode…** opens Sync/Gen. **Help** owns CueDesigner Help… / Keyboard Shortcuts… (⌘/Ctrl+/) / Alpha Testing… (About stays under the app menu on macOS). On **Windows/Linux** the shell calls both `Menu.setApplicationMenu` and `win.setMenu(menu)` with `autoHideMenuBar: false` (Parallels smoke showed `setApplicationMenu` alone left no bar). On **macOS** the menu lives in the system menu bar.
 
-Delivery is `cue:file` IPC (preload `onFileAction`) plus a `cuedesigner-file` CustomEvent fallback for string actions. Preload `FILE_ACTIONS` must include every string action (including **Window → Timecode…** / `"timecode"`) or the bridge drops it. **Open** / **Open Shared** use `dialog.showOpenDialog` and send file bytes; **Save** / **Share** use `dialog.showSaveDialog` via `cue:save-file`.
+Delivery is `cue:file` IPC (preload `onFileAction`) plus a `cuedesigner-file` CustomEvent fallback for string actions. Preload `FILE_ACTIONS` must include every string action (including **Window → Timecode…** / `"timecode"` and Help `"help"` / `"shortcuts"` / `"help-alpha"`) or the bridge drops it. **Open** / **Open Shared** use `dialog.showOpenDialog` and send file bytes; **Save** / **Share** use `dialog.showSaveDialog` via `cue:save-file`.
 
 On Windows/Linux, Ctrl+N/O/S/E are also handled in `before-input-event`. Bare-letter transport keys (F/S/C/N/…) use the IPC bridge on **all** desktops; the renderer **does not** also run those letters from DOM keydown (that double-toggled Follow/Snap/Loop on Windows). CustomEvent shortcut fallback is only used when preload `onShortcut` is missing.
 
