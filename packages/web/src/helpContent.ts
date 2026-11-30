@@ -171,6 +171,7 @@ export const HELP_SECTIONS: HelpSection[] = [
       "Double-click a track to place; drag to move (Show Mode blocks); multi-drag moves the selection together",
       "Alt/⌥-drag — copy selected cue(s), keeping relative spacing",
       "Copy to… — duplicate selected cue(s) onto other departments",
+      "Copy track cues… (Departments panel) — copy every cue from one department track onto another at the same times; new per-dept numbers. Distinct from Copy section cues…",
       "⌘/Ctrl-click multi-select",
       "Pyro/SFX department shows planning-only safety copy",
     ],

@@ -2309,6 +2309,10 @@ button kbd {
   margin: 0.35rem 0 0.15rem;
 }
 
+.track-copy-panel {
+  margin-top: 0.75rem;
+}
+
 .inspector label {
   display: flex;
   flex-direction: column;

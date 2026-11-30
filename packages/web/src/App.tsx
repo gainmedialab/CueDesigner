@@ -2,6 +2,7 @@ import {
   addDepartment,
   clampBpm,
   clampTimelineZoom,
+  copyAllCuesBetweenDepartments,
   copyCuesBetweenSections,
   copyCuesToDepartments,
   updateSection as updateProjectSection,
@@ -221,6 +222,10 @@ export function App() {
   /** Department targets for Copy to… (other depts only). */
   const [copyTargetDeptIds, setCopyTargetDeptIds] = useState<string[]>([]);
   const [copyPanelOpen, setCopyPanelOpen] = useState(false);
+  /** Copy all cues from one department track onto another (not section copy). */
+  const [trackCopyPanelOpen, setTrackCopyPanelOpen] = useState(false);
+  const [trackCopySourceId, setTrackCopySourceId] = useState<string>("");
+  const [trackCopyTargetId, setTrackCopyTargetId] = useState<string>("");
   /** Copy cues from one section into another (relative offsets). */
   const [sectionCopySourceId, setSectionCopySourceId] = useState<string>("");
   const [sectionCopyTargetId, setSectionCopyTargetId] = useState<string>("");
@@ -4976,6 +4981,152 @@ export function App() {
               </>
             )}
           </div>
+          {project.departments.length >= 2 ? (
+            <div className="copy-to-panel track-copy-panel">
+              {!trackCopyPanelOpen ? (
+                <button
+                  type="button"
+                  data-testid="track-copy-open"
+                  disabled={editsLocked}
+                  title={
+                    editsLocked
+                      ? SHOW_MODE_BANNER
+                      : "Copy every cue from one department track onto another (same times, new cue numbers) — not section copy"
+                  }
+                  onClick={() => {
+                    if (!allowShowEdit("copyCue", "copy cue")) return;
+                    const source =
+                      (activeDeptId &&
+                        project.departments.find((d) => d.id === activeDeptId)) ||
+                      project.departments[0]!;
+                    const target =
+                      project.departments.find((d) => d.id !== source.id) ??
+                      project.departments[1]!;
+                    setTrackCopySourceId(source.id);
+                    setTrackCopyTargetId(target.id);
+                    setTrackCopyPanelOpen(true);
+                  }}
+                >
+                  Copy track cues…
+                </button>
+              ) : (
+                <>
+                  <p className="copy-to-label">Copy all cues between tracks</p>
+                  <p className="hint">
+                    Copies every cue on the source department onto the target
+                    at the same times (relative gaps kept). New per-dept
+                    numbers. Not the same as Copy section cues….
+                  </p>
+                  <label className="section-copy-field">
+                    From track
+                    <select
+                      data-testid="track-copy-source"
+                      value={trackCopySourceId}
+                      disabled={editsLocked}
+                      onChange={(e) => {
+                        const next = e.target.value;
+                        setTrackCopySourceId(next);
+                        if (next === trackCopyTargetId) {
+                          const other = project.departments.find(
+                            (d) => d.id !== next,
+                          );
+                          if (other) setTrackCopyTargetId(other.id);
+                        }
+                      }}
+                    >
+                      {project.departments.map((d) => (
+                        <option key={d.id} value={d.id}>
+                          {d.name}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <label className="section-copy-field">
+                    Onto track
+                    <select
+                      data-testid="track-copy-target"
+                      value={trackCopyTargetId}
+                      disabled={editsLocked}
+                      onChange={(e) => setTrackCopyTargetId(e.target.value)}
+                    >
+                      {project.departments.map((d) => (
+                        <option
+                          key={d.id}
+                          value={d.id}
+                          disabled={d.id === trackCopySourceId}
+                        >
+                          {d.name}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <div className="copy-to-actions">
+                    <button
+                      type="button"
+                      className="primary"
+                      data-testid="track-copy-confirm"
+                      disabled={
+                        editsLocked ||
+                        !trackCopySourceId ||
+                        !trackCopyTargetId ||
+                        trackCopySourceId === trackCopyTargetId
+                      }
+                      onClick={() => {
+                        if (!allowShowEdit("copyCue", "copy cue")) return;
+                        const sourceDept = project.departments.find(
+                          (d) => d.id === trackCopySourceId,
+                        );
+                        const targetDept = project.departments.find(
+                          (d) => d.id === trackCopyTargetId,
+                        );
+                        if (!sourceDept || !targetDept) return;
+                        if (sourceDept.id === targetDept.id) return;
+                        const sourceCount = project.cues.filter(
+                          (c) => c.departmentId === sourceDept.id,
+                        ).length;
+                        const { cues: nextCues, createdIds } =
+                          copyAllCuesBetweenDepartments(project.cues, {
+                            sourceDepartmentId: sourceDept.id,
+                            targetDepartmentIds: [targetDept.id],
+                            idFactory: createId,
+                          });
+                        if (createdIds.length === 0) {
+                          setStatus(
+                            sourceCount === 0
+                              ? `Copy track cues: ${sourceDept.name} has no cues.`
+                              : "Copy track cues: nothing to copy (pick a different target track).",
+                          );
+                          return;
+                        }
+                        setProject((p) =>
+                          touchProject({ ...p, cues: nextCues }),
+                        );
+                        setSelectedCueIds(createdIds);
+                        setActiveDeptId(targetDept.id);
+                        setPlaceDeptIds((prev) =>
+                          prev.includes(targetDept.id)
+                            ? prev
+                            : [...prev, targetDept.id],
+                        );
+                        setTrackCopyPanelOpen(false);
+                        setStatus(
+                          `Copied ${createdIds.length} cue${createdIds.length === 1 ? "" : "s"} ${sourceDept.name} → ${targetDept.name} (track).`,
+                        );
+                      }}
+                    >
+                      Copy
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setTrackCopyPanelOpen(false)}
+                    >
+                      Cancel
+                    </button>
+                  </div>
+                </>
+              )}
+            </div>
+          ) : null}
         </aside>
 
         <main className="timeline-wrap">

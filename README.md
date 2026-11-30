@@ -104,7 +104,7 @@ npm run typecheck
 - **Departments:** Seeded defaults (Pyro/SFX, Lighting, Audio, Cameras) + add / rename / recolour / delete
 - **Cues:** Place at playhead or double-click track; select, drag-move, edit, delete
 - **Cue numbering:** Primary **per-department** numbers (decimals allowed, e.g. Lighting `5.1`, Pyro `12`); **global ordinal** is the auto show-order index from absolute time (master list / SM). Place / copy / multi-dept assign the next whole number per department. Timeline markers + cue list show the dept number; list and inspector show `#ordinal`. Exports (MagicQ / grandMA / SFX / generic) lead with dept numbers.
-- **Multi-dept:** Check **Place on** departments then **N** / Cue at playhead creates one cue per checked dept; **Copy to…** duplicates selected cue(s) onto other departments (same time, new per-dept numbers)
+- **Multi-dept:** Check **Place on** departments then **N** / Cue at playhead creates one cue per checked dept; **Copy to…** duplicates selected cue(s) onto other departments (same time, new per-dept numbers); **Copy track cues…** (Departments panel) copies every cue from one department track onto another (same times, new numbers — not section copy)
 - **Shell:** Electron loads the same web UI / schema on macOS and Windows
 
 ## Shell chrome (transport hierarchy)

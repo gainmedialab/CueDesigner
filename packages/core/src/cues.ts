@@ -118,6 +118,7 @@ export function placeCuesOnDepartments(
  * Copy selected cues onto other departments at the same absolute times.
  * Preserves label, note, fade, and fields; assigns new per-dept cue numbers.
  * Same-department targets are skipped (use place/duplicate on the source track).
+ * Relative spacing between sources is preserved (identical `tAbs` values).
  */
 export function copyCuesToDepartments(
   cues: Cue[],
@@ -164,6 +165,34 @@ export function copyCuesToDepartments(
     }
   }
   return { cues: next, createdIds };
+}
+
+/**
+ * Copy every cue on a source department track onto one or more target
+ * department tracks at the same absolute times (relative gaps preserved).
+ * New per-dept cue numbers via nextDeptCueNumber. Same-dept targets skipped.
+ * Distinct from section copy (time-range → time-range).
+ */
+export function copyAllCuesBetweenDepartments(
+  cues: Cue[],
+  input: {
+    sourceDepartmentId: string;
+    targetDepartmentIds: string[];
+    idFactory: () => string;
+  },
+): { cues: Cue[]; createdIds: string[] } {
+  const sourceDepartmentId = input.sourceDepartmentId;
+  if (!sourceDepartmentId) {
+    return { cues, createdIds: [] };
+  }
+  const sourceCueIds = cues
+    .filter((c) => c.departmentId === sourceDepartmentId)
+    .map((c) => c.id);
+  return copyCuesToDepartments(cues, {
+    sourceCueIds,
+    targetDepartmentIds: input.targetDepartmentIds,
+    idFactory: input.idFactory,
+  });
 }
 
 export function updateCue(
