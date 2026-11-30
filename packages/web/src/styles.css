@@ -395,7 +395,8 @@ button.mode-toggle.edit {
 .shell-toggle.active-gen,
 .shell-toggle.active-loop,
 .shell-toggle.active-osc,
-.shell-toggle.active-tempo {
+.shell-toggle.active-tempo,
+.shell-toggle.active-sections {
   color: var(--text);
 }
 
@@ -411,7 +412,8 @@ button.mode-toggle.edit {
   border-color: rgba(62, 207, 142, 0.4);
 }
 
-.shell-toggle.active-tempo:not(.open) {
+.shell-toggle.active-tempo:not(.open),
+.shell-toggle.active-sections {
   border-color: rgba(61, 139, 253, 0.35);
 }
 
@@ -432,7 +434,8 @@ button.mode-toggle.edit {
 .shell-toggle.active-gen .shell-toggle-meta,
 .shell-toggle.active-loop .shell-toggle-meta,
 .shell-toggle.active-osc .shell-toggle-meta,
-.shell-toggle.active-tempo .shell-toggle-meta {
+.shell-toggle.active-tempo .shell-toggle-meta,
+.shell-toggle.active-sections .shell-toggle-meta {
   color: var(--text);
 }
 
@@ -1210,8 +1213,7 @@ button.mode-toggle.edit {
   padding-bottom: 0.05rem;
 }
 
-.grid-timing-menu-toggle,
-.tempo-track-toggle {
+.grid-timing-menu-toggle {
   margin-left: auto;
   display: inline-flex;
   align-items: center;
@@ -1227,18 +1229,12 @@ button.mode-toggle.edit {
   cursor: pointer;
 }
 
-.tempo-track-toggle {
-  margin-left: 0;
-}
-
-.grid-timing-menu-toggle:hover,
-.tempo-track-toggle:hover {
+.grid-timing-menu-toggle:hover {
   color: var(--text);
   border-color: #3d4d66;
 }
 
-.grid-timing-menu-toggle.open,
-.tempo-track-toggle.on {
+.grid-timing-menu-toggle.open {
   color: var(--text);
   border-color: #3d4d66;
   background: #1c2430;
@@ -1250,16 +1246,14 @@ button.mode-toggle.edit {
   opacity: 0.8;
 }
 
-.grid-timing-menu-toggle .grid-timing-menu-meta,
-.tempo-track-toggle .tempo-track-toggle-meta {
+.grid-timing-menu-toggle .grid-timing-menu-meta {
   font-weight: 500;
   font-family: var(--mono);
   font-size: 0.68rem;
   color: var(--text-muted);
 }
 
-.grid-timing-menu-toggle.open .grid-timing-menu-meta,
-.tempo-track-toggle.on .tempo-track-toggle-meta {
+.grid-timing-menu-toggle.open .grid-timing-menu-meta {
   color: var(--text);
 }
 
@@ -1785,11 +1779,18 @@ button.mode-toggle.edit {
 .time-sig {
   display: inline-flex;
   align-items: center;
-  gap: 0.25rem;
+  gap: 0.2rem;
 }
 
+/* Numerator / denominator — max 2 digits (e.g. 16/16). */
 .time-sig input {
-  width: 2.75rem;
+  width: 2.75ch;
+  min-width: 2.75ch;
+  max-width: 3.25ch;
+  padding-left: 0.3rem;
+  padding-right: 0.3rem;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
 }
 
 .grid-field.checkbox kbd,

@@ -429,6 +429,34 @@ export function App() {
     setHelpMenuOpen(false);
   }, []);
 
+  /** Window → Tempo Track — show + focus the lane (toggle off when already open). */
+  const openTempoTrackFromMenu = useCallback(() => {
+    setTempoTrackVisible((prev) => {
+      const next = !prev;
+      saveTempoTrackVisible(next);
+      setStatus(
+        next
+          ? "Tempo track shown — edit Jump/Ramp points under the ruler."
+          : "Tempo track hidden.",
+      );
+      if (next) {
+        queueMicrotask(() => {
+          document
+            .querySelector<HTMLElement>('[data-testid="tempo-track"]')
+            ?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+        });
+      }
+      return next;
+    });
+    setShellDrawer(null);
+    setHelpOpen(false);
+    setDocsHelpOpen(false);
+    setFileMenuOpen(false);
+    setWindowMenuOpen(false);
+    setHelpMenuOpen(false);
+    setGridTimingMenuOpen(false);
+  }, []);
+
   const openDocsHelp = useCallback((section: HelpSectionId = "overview") => {
     setHelpSectionId(section);
     setDocsHelpOpen(true);
@@ -1705,6 +1733,7 @@ export function App() {
     //   newer actions from FILE_ACTIONS while main still dual-dispatches them)
     const dualPathFileActions = new Set([
       "timecode",
+      "tempo-track",
       "help",
       "shortcuts",
       "help-alpha",
@@ -2712,21 +2741,6 @@ export function App() {
     };
   }, [handleOscAction, handleOscPacketBytes]);
 
-  const toggleTempoTrackVisible = useCallback(() => {
-    setTempoTrackVisible((prev) => {
-      const next = !prev;
-      saveTempoTrackVisible(next);
-      setStatus(
-        next
-          ? "Tempo track shown — edit Jump/Ramp points under the ruler."
-          : "Tempo track hidden.",
-      );
-      return next;
-    });
-    setHelpOpen(false);
-    setGridTimingMenuOpen(false);
-  }, []);
-
   const toggleSectionsTrackVisible = useCallback(() => {
     setSectionsTrackVisible((prev) => {
       const next = !prev;
@@ -2754,6 +2768,10 @@ export function App() {
       : `${syncChipLabel}${!syncStatus.fpsMatch ? " · FPS≠" : ""}`;
   const generateChipMeta =
     generateArmed || generateStatus.emitting ? generateChipLabel : null;
+  /** Combined Timecode chip — Sync chase + Gen out status on one control. */
+  const timecodeChipMeta = [syncChipMeta, generateChipMeta]
+    .filter(Boolean)
+    .join(" · ") || null;
   const loopChipMeta = loopArmed
     ? "On"
     : loopA != null || loopB != null
@@ -2766,6 +2784,8 @@ export function App() {
       : tempoEvents.length > 1
         ? tempoChip
         : null;
+  const sectionsChipMeta =
+    project.sections.length > 0 ? String(project.sections.length) : null;
   const oscChipMeta = oscListening
     ? `UDP ${oscPrefs.listenPort}`
     : null;
@@ -2821,6 +2841,9 @@ export function App() {
         break;
       case "timecode":
         openTimecodePanel("sync");
+        break;
+      case "tempo-track":
+        openTempoTrackFromMenu();
         break;
       case "help":
         openDocsHelp("overview");
@@ -3029,7 +3052,7 @@ export function App() {
                 aria-haspopup="menu"
                 aria-expanded={windowMenuOpen}
                 aria-controls="topbar-window-menu"
-                title="Window menu (Timecode…)"
+                title="Window menu (Timecode…, Tempo Track)"
                 onClick={() => {
                   setWindowMenuOpen((prev) => !prev);
                   setFileMenuOpen(false);
@@ -3061,6 +3084,21 @@ export function App() {
                     >
                       <span>Timecode…</span>
                       <kbd>{fileAccel("T")}</kbd>
+                    </button>
+                  </li>
+                  <li role="none">
+                    <button
+                      type="button"
+                      role="menuitem"
+                      aria-checked={tempoTrackVisible}
+                      title="Show or hide the Tempo track under the ruler"
+                      onClick={() => {
+                        openTempoTrackFromMenu();
+                      }}
+                    >
+                      <span>
+                        {tempoTrackVisible ? "✓ Tempo Track" : "Tempo Track"}
+                      </span>
                     </button>
                   </li>
                 </ul>
@@ -3344,45 +3382,21 @@ export function App() {
         <div className="shell-toggles" aria-label="Secondary panels">
           <button
             type="button"
-            className={`shell-toggle${
-              timecodePanelOpen && timecodeFocus === "sync" ? " open" : ""
-            }${syncSource !== "internal" ? " active-sync" : ""}`}
+            className={`shell-toggle${timecodePanelOpen ? " open" : ""}${
+              syncSource !== "internal" ? " active-sync" : ""
+            }${generateArmed ? " active-gen" : ""}`}
             aria-expanded={timecodePanelOpen}
             aria-controls="timecode-panel"
+            data-testid="timecode-chip"
             title={
-              syncSource === "internal"
-                ? "Timecode panel — Sync chase (Window → Timecode…)"
-                : `Timecode Sync — ${syncChipLabel}${!syncStatus.fpsMatch ? " · FPS≠" : ""}`
+              timecodeChipMeta
+                ? `Timecode — ${timecodeChipMeta}`
+                : "Timecode panel — Sync chase + Gen out (Window → Timecode…)"
             }
             onClick={() => openTimecodePanel("sync")}
           >
             <span
-              className={`shell-toggle-led sync-lock-${syncStatus.lock}`}
-              aria-hidden
-            >
-              <span className="sync-lock-dot" />
-            </span>
-            Sync
-            {syncChipMeta ? (
-              <span className="shell-toggle-meta">{syncChipMeta}</span>
-            ) : null}
-          </button>
-          <button
-            type="button"
-            className={`shell-toggle${
-              timecodePanelOpen && timecodeFocus === "generate" ? " open" : ""
-            }${generateArmed ? " active-gen" : ""}`}
-            aria-expanded={timecodePanelOpen}
-            aria-controls="timecode-panel"
-            title={
-              generateChipMeta
-                ? `Timecode Gen — ${generateChipMeta}`
-                : "Timecode panel — outgoing LTC / MTC generate"
-            }
-            onClick={() => openTimecodePanel("generate")}
-          >
-            <span
-              className={`shell-toggle-led${
+              className={`shell-toggle-led sync-lock-${syncStatus.lock}${
                 generateStatus.emitting
                   ? " generate-emitting"
                   : generateArmed
@@ -3393,9 +3407,26 @@ export function App() {
             >
               <span className="sync-lock-dot" />
             </span>
-            Gen
-            {generateChipMeta ? (
-              <span className="shell-toggle-meta">{generateChipMeta}</span>
+            Timecode
+            {timecodeChipMeta ? (
+              <span className="shell-toggle-meta">{timecodeChipMeta}</span>
+            ) : null}
+          </button>
+          <button
+            type="button"
+            className={`shell-toggle${sectionsTrackVisible ? " active-sections" : ""}`}
+            aria-pressed={sectionsTrackVisible}
+            data-testid="sections-track-toggle"
+            title={
+              sectionsTrackVisible
+                ? "Hide Sections track (named song ranges under the ruler)"
+                : "Show Sections track — draw named Arrangement-style ranges"
+            }
+            onClick={toggleSectionsTrackVisible}
+          >
+            Sections
+            {sectionsChipMeta ? (
+              <span className="shell-toggle-meta">{sectionsChipMeta}</span>
             ) : null}
           </button>
           <button
@@ -3416,11 +3447,11 @@ export function App() {
           <button
             type="button"
             className={`shell-toggle${shellDrawer === "grid" ? " open" : ""}${
-              tempoTrackVisible || sectionsTrackVisible ? " active-tempo" : ""
+              tempoTrackVisible ? " active-tempo" : ""
             }`}
             aria-expanded={shellDrawer === "grid"}
             aria-controls="shell-drawer-grid"
-            title="Snap, Click, Zoom, Follow — Timing ▾, Tempo track, Sections track"
+            title="Snap, Click, Zoom, Follow — Timing ▾ (Window → Tempo Track)"
             onClick={() => toggleShellDrawer("grid")}
           >
             Grid
@@ -3536,8 +3567,8 @@ export function App() {
                           : ""}
                       </li>
                       <li>
-                        Window: <kbd>{fileAccel("T")}</kbd> Timecode… (Sync /
-                        Gen panel)
+                        Window: <kbd>{fileAccel("T")}</kbd> Timecode… · Tempo
+                        Track
                       </li>
                       <li>
                         Shortcuts: web uses page keydown; desktop claims bare
@@ -3556,8 +3587,8 @@ export function App() {
                       </li>
                       <li>⌘/Ctrl-click multi-select cues</li>
                       <li>
-                        Sections track (Grid chip): draw ranges; Inspector list
-                        renames inline; Copy section cues…
+                        Sections chip: draw ranges; Inspector list renames
+                        inline; Copy section cues…
                       </li>
                       <li>
                         Full docs: menu bar{" "}
@@ -4305,50 +4336,6 @@ export function App() {
               {tempoChip}
             </span>
           </button>
-          <button
-            type="button"
-            className={`tempo-track-toggle${tempoTrackVisible ? " on" : ""}`}
-            data-testid="tempo-track-toggle"
-            aria-pressed={tempoTrackVisible}
-            title={
-              tempoTrackVisible
-                ? "Hide Tempo track (Jump/Ramp lane under the ruler)"
-                : "Show Tempo track — edit Jump/Ramp points under the ruler"
-            }
-            onClick={toggleTempoTrackVisible}
-          >
-            Tempo track
-            {tempoEvents.length > 1 ? (
-              <span
-                className="tempo-track-toggle-meta"
-                title={`${tempoEvents.length} tempo points`}
-              >
-                {tempoEvents.length} pt
-              </span>
-            ) : null}
-          </button>
-          <button
-            type="button"
-            className={`tempo-track-toggle sections-track-toggle${sectionsTrackVisible ? " on" : ""}`}
-            data-testid="sections-track-toggle"
-            aria-pressed={sectionsTrackVisible}
-            title={
-              sectionsTrackVisible
-                ? "Hide Sections track (named song ranges under the ruler)"
-                : "Show Sections track — draw named Arrangement-style ranges"
-            }
-            onClick={toggleSectionsTrackVisible}
-          >
-            Sections
-            {project.sections.length > 0 ? (
-              <span
-                className="tempo-track-toggle-meta"
-                title={`${project.sections.length} section${project.sections.length === 1 ? "" : "s"}`}
-              >
-                {project.sections.length}
-              </span>
-            ) : null}
-          </button>
         </div>
 
         <div
@@ -4513,16 +4500,26 @@ export function App() {
                 Time sig
                 <span className="time-sig">
                   <input
-                    type="number"
-                    min={1}
-                    max={32}
+                    type="text"
+                    inputMode="numeric"
+                    pattern="[0-9]*"
+                    maxLength={2}
+                    size={2}
                     value={sigNum}
                     disabled={editsLocked}
                     aria-label="Beats per bar"
+                    title={
+                      editsLocked
+                        ? SHOW_MODE_BANNER
+                        : "Beats per bar (1–32)"
+                    }
                     onChange={(e) => {
                       if (editsLocked) return;
-                      const n = Number.parseInt(e.target.value, 10);
-                      if (!Number.isFinite(n) || n <= 0) return;
+                      const raw = e.target.value;
+                      if (raw !== "" && !/^\d{1,2}$/.test(raw)) return;
+                      if (raw === "") return;
+                      const n = Number.parseInt(raw, 10);
+                      if (!Number.isFinite(n) || n <= 0 || n > 32) return;
                       setProject((p) =>
                         updateSettings(p, {
                           timeSignature: [n, p.settings.timeSignature[1]],
@@ -4532,16 +4529,26 @@ export function App() {
                   />
                   <span>/</span>
                   <input
-                    type="number"
-                    min={1}
-                    max={32}
+                    type="text"
+                    inputMode="numeric"
+                    pattern="[0-9]*"
+                    maxLength={2}
+                    size={2}
                     value={sigDen}
                     disabled={editsLocked}
                     aria-label="Beat unit"
+                    title={
+                      editsLocked
+                        ? SHOW_MODE_BANNER
+                        : "Beat unit (1–32)"
+                    }
                     onChange={(e) => {
                       if (editsLocked) return;
-                      const d = Number.parseInt(e.target.value, 10);
-                      if (!Number.isFinite(d) || d <= 0) return;
+                      const raw = e.target.value;
+                      if (raw !== "" && !/^\d{1,2}$/.test(raw)) return;
+                      if (raw === "") return;
+                      const d = Number.parseInt(raw, 10);
+                      if (!Number.isFinite(d) || d <= 0 || d > 32) return;
                       setProject((p) =>
                         updateSettings(p, {
                           timeSignature: [p.settings.timeSignature[0], d],
@@ -5290,7 +5297,7 @@ export function App() {
           <h2>Sections</h2>
           {project.sections.length === 0 ? (
             <p className="cue-list-empty">
-              No sections — enable Sections in Grid and drag on the lane
+              No sections — enable Sections and drag on the lane
             </p>
           ) : (
             <ul className="cue-list section-list" data-testid="section-list">

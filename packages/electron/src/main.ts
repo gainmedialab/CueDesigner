@@ -36,6 +36,8 @@ type BridgedFileAction =
   | "export"
   /** Window → Timecode… (same IPC channel as File actions). */
   | "timecode"
+  /** Window → Tempo Track (show / hide tempo lane). */
+  | "tempo-track"
   /** Help → ShowCueDesigner Help… */
   | "help"
   /** Help → Keyboard Shortcuts… (deep-link to ? popover). */
@@ -496,6 +498,11 @@ function installApplicationMenu(): Electron.Menu {
           accelerator: "CmdOrControl+T",
           click: (_item, browserWindow) =>
             sendFileAction("timecode", browserWindow),
+        },
+        {
+          label: "Tempo Track",
+          click: (_item, browserWindow) =>
+            sendFileAction("tempo-track", browserWindow),
         },
         { type: "separator" },
         { role: "minimize" },

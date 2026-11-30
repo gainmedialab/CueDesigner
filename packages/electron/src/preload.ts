@@ -34,6 +34,8 @@ export type CueDesktopFileAction =
   | "export"
   /** Window → Timecode… (same cue:file channel as File actions). */
   | "timecode"
+  /** Window → Tempo Track (show / hide tempo lane). */
+  | "tempo-track"
   /** Help → ShowCueDesigner Help… */
   | "help"
   /** Help → Keyboard Shortcuts… */
@@ -92,6 +94,7 @@ const FILE_ACTIONS = new Set<CueDesktopFileAction>([
   "share",
   "export",
   "timecode",
+  "tempo-track",
   "help",
   "shortcuts",
   "help-alpha",

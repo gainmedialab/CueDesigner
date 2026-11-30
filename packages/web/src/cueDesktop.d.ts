@@ -19,7 +19,8 @@ type CueDesktopShortcutAction =
 
 /**
  * Native application menu → renderer (Electron).
- * Document actions come from File; `timecode` from Window; Help menu actions below.
+ * Document actions come from File; `timecode` / `tempo-track` from Window;
+ * Help menu actions below.
  */
 type CueDesktopFileAction =
   | "new"
@@ -30,6 +31,7 @@ type CueDesktopFileAction =
   | "share"
   | "export"
   | "timecode"
+  | "tempo-track"
   | "help"
   | "shortcuts"
   | "help-alpha";
