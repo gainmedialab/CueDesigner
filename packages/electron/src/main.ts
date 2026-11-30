@@ -11,6 +11,7 @@ import {
 import * as fs from "node:fs";
 import * as fsp from "node:fs/promises";
 import * as path from "node:path";
+import { pathToFileURL } from "node:url";
 import {
   getOscListenState,
   sendOscPacket,
@@ -20,6 +21,35 @@ import {
 
 const isDev = !app.isPackaged;
 const DEV_URL = process.env.CUEDESIGNER_DEV_URL?.trim() || "";
+
+/** Sibling media beside a .socd — hard cap so Open cannot IPC-base64 multi‑GB WAV. */
+const SIBLING_MEDIA_MAX_BYTES = 32 * 1024 * 1024;
+
+/** CSP for the local renderer (file:// or Vite DEV_URL). */
+const RENDERER_CSP = [
+  "default-src 'self'",
+  "script-src 'self'",
+  "style-src 'self' 'unsafe-inline'",
+  "font-src 'self'",
+  "img-src 'self' data: blob:",
+  "media-src 'self' blob: data:",
+  "connect-src 'self'",
+  "worker-src 'self' blob:",
+  "object-src 'none'",
+  "base-uri 'self'",
+  "form-action 'self'",
+  "frame-ancestors 'none'",
+].join("; ");
+
+/** Only http(s) leave the app via openExternal — block file:, javascript:, etc. */
+function isSafeExternalUrl(raw: string): boolean {
+  try {
+    const u = new URL(raw);
+    return u.protocol === "https:" || u.protocol === "http:";
+  } catch {
+    return false;
+  }
+}
 
 /** Offline show machines: keep chase / audio clocks alive when unfocused. */
 app.commandLine.appendSwitch("disable-renderer-backgrounding");
@@ -191,28 +221,45 @@ async function openWithNativeDialog(
             : "";
         if (!hasEmbed && mediaName && !mediaName.includes("..") && !path.isAbsolute(mediaName)) {
           const siblingPath = path.join(path.dirname(filePath), mediaName);
-          if (fs.existsSync(siblingPath) && fs.statSync(siblingPath).isFile()) {
-            const mediaBuf = await fsp.readFile(siblingPath);
-            const mimeGuess =
-              (mediaMeta && typeof mediaMeta.mimeType === "string"
-                ? mediaMeta.mimeType
-                : "") ||
-              (mediaName.toLowerCase().endsWith(".wav")
-                ? "audio/wav"
-                : mediaName.toLowerCase().endsWith(".mp3")
-                  ? "audio/mpeg"
-                  : mediaName.toLowerCase().endsWith(".aiff") ||
-                      mediaName.toLowerCase().endsWith(".aif")
-                    ? "audio/aiff"
-                    : "application/octet-stream");
-            payload.siblingMedia = {
-              name: path.basename(siblingPath),
-              base64: mediaBuf.toString("base64"),
-              mimeType: mimeGuess,
-            };
-            console.log(
-              `[ShowCueDesigner] Open sibling media ${payload.siblingMedia.name} (${mediaBuf.length} bytes)`,
-            );
+          // Resolve + ensure the sibling stays under the project folder (no symlink escape).
+          const projectDir = path.resolve(path.dirname(filePath));
+          const resolvedSibling = path.resolve(siblingPath);
+          const underProject =
+            resolvedSibling === projectDir ||
+            resolvedSibling.startsWith(projectDir + path.sep);
+          if (
+            underProject &&
+            fs.existsSync(resolvedSibling) &&
+            fs.statSync(resolvedSibling).isFile()
+          ) {
+            const mediaStat = fs.statSync(resolvedSibling);
+            if (mediaStat.size > SIBLING_MEDIA_MAX_BYTES) {
+              console.warn(
+                `[ShowCueDesigner] Skipping sibling media ${path.basename(resolvedSibling)} — ${mediaStat.size} bytes exceeds ${SIBLING_MEDIA_MAX_BYTES} cap`,
+              );
+            } else {
+              const mediaBuf = await fsp.readFile(resolvedSibling);
+              const mimeGuess =
+                (mediaMeta && typeof mediaMeta.mimeType === "string"
+                  ? mediaMeta.mimeType
+                  : "") ||
+                (mediaName.toLowerCase().endsWith(".wav")
+                  ? "audio/wav"
+                  : mediaName.toLowerCase().endsWith(".mp3")
+                    ? "audio/mpeg"
+                    : mediaName.toLowerCase().endsWith(".aiff") ||
+                        mediaName.toLowerCase().endsWith(".aif")
+                      ? "audio/aiff"
+                      : "application/octet-stream");
+              payload.siblingMedia = {
+                name: path.basename(resolvedSibling),
+                base64: mediaBuf.toString("base64"),
+                mimeType: mimeGuess,
+              };
+              console.log(
+                `[ShowCueDesigner] Open sibling media ${payload.siblingMedia.name} (${mediaBuf.length} bytes)`,
+              );
+            }
           }
         }
       } catch {
@@ -829,7 +876,11 @@ function createWindow(): void {
       preload: fs.existsSync(preload) ? preload : undefined,
       contextIsolation: true,
       nodeIntegration: false,
+      nodeIntegrationInWorker: false,
+      nodeIntegrationInSubFrames: false,
       sandbox: true,
+      webSecurity: true,
+      allowRunningInsecureContent: false,
       spellcheck: false,
       backgroundThrottling: false,
     },
@@ -865,17 +916,38 @@ function createWindow(): void {
   wireShortcutBridge(win);
 
   win.webContents.setWindowOpenHandler(({ url }) => {
-    void shell.openExternal(url);
+    if (isSafeExternalUrl(url)) {
+      void shell.openExternal(url);
+    } else {
+      console.warn(`[ShowCueDesigner] blocked openExternal: ${url}`);
+    }
     return { action: "deny" };
   });
 
   // Stay on the local UI — no surprise navigations on a show machine.
   win.webContents.on("will-navigate", (event, url) => {
-    const allowed =
-      (DEV_URL && url.startsWith(DEV_URL)) ||
-      url.startsWith("file://") ||
-      url.startsWith("devtools://");
-    if (!allowed) event.preventDefault();
+    if (url.startsWith("devtools://")) return;
+    if (DEV_URL && url.startsWith(DEV_URL)) return;
+    // Packaged / unpackaged file:// — only the renderer tree, not arbitrary files.
+    try {
+      const index = webDistIndex();
+      const rendererRoot = pathToFileURL(path.dirname(index)).href.replace(
+        /\/$/,
+        "",
+      );
+      const normalized = url.split("#")[0]!.split("?")[0]!;
+      if (
+        normalized === pathToFileURL(index).href ||
+        normalized === rendererRoot ||
+        normalized.startsWith(`${rendererRoot}/`)
+      ) {
+        return;
+      }
+    } catch {
+      /* fall through to block */
+    }
+    console.warn(`[ShowCueDesigner] blocked navigation: ${url}`);
+    event.preventDefault();
   });
 
   if (isDev && DEV_URL) {
@@ -923,6 +995,13 @@ if (!gotLock) {
     wireOscIpc();
     wireShortcutBindingIpc();
     installApplicationMenu();
+
+    // CSP header for every renderer response (file:// + http DEV_URL).
+    session.defaultSession.webRequest.onHeadersReceived((details, callback) => {
+      const headers = { ...(details.responseHeaders ?? {}) };
+      headers["Content-Security-Policy"] = [RENDERER_CSP];
+      callback({ responseHeaders: headers });
+    });
 
     if (process.platform === "darwin") {
       // About must show ShowCueDesigner + full semver (e.g. 0.1.0-alpha.6).

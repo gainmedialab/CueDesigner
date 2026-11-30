@@ -25,6 +25,9 @@ type ListenResult =
 
 type SendResult = { ok: true } | { ok: false; error: string };
 
+/** Max OSC UDP datagram we accept (desk GO is tiny). */
+const MAX_OSC_PACKET_BYTES = 64 * 1024;
+
 let socket: dgram.Socket | null = null;
 let listenPort = 9000;
 let lastError: string | null = null;
@@ -92,6 +95,12 @@ export function setOscListen(opts: {
     });
 
     s.on("message", (msg, rinfo) => {
+      if (msg.length > MAX_OSC_PACKET_BYTES) {
+        console.warn(
+          `[ShowCueDesigner] OSC drop oversized packet (${msg.length} bytes) from ${rinfo.address}`,
+        );
+        return;
+      }
       broadcastPacket({
         packetBase64: Buffer.from(msg).toString("base64"),
         fromAddress: rinfo.address,
@@ -107,6 +116,20 @@ export function setOscListen(opts: {
   });
 }
 
+/** Hostnames / IPv4 only — reject URLs, paths, NUL, whitespace. */
+function isSafeOscHost(host: string): boolean {
+  const h = host.trim();
+  if (!h || h.length > 253) return false;
+  if (h.includes("\0") || /[\s/\\?#]/.test(h)) return false;
+  // IPv4
+  if (/^(\d{1,3}\.){3}\d{1,3}$/.test(h)) return true;
+  // Hostname / localhost (labels with letters, digits, hyphen)
+  if (/^[a-zA-Z0-9]([a-zA-Z0-9-]*[a-zA-Z0-9])?(\.[a-zA-Z0-9]([a-zA-Z0-9-]*[a-zA-Z0-9])?)*$/.test(h)) {
+    return true;
+  }
+  return false;
+}
+
 /** Send a pre-encoded OSC packet (renderer encodes via core). */
 export function sendOscPacket(opts: {
   host: string;
@@ -114,6 +137,9 @@ export function sendOscPacket(opts: {
   packetBase64: string;
 }): Promise<SendResult> {
   const host = (opts.host || "").trim() || "127.0.0.1";
+  if (!isSafeOscHost(host)) {
+    return Promise.resolve({ ok: false, error: "Invalid OSC host" });
+  }
   const port =
     Number.isFinite(opts.port) && opts.port >= 1 && opts.port <= 65535
       ? Math.trunc(opts.port)
@@ -126,6 +152,9 @@ export function sendOscPacket(opts: {
   }
   if (bytes.length === 0) {
     return Promise.resolve({ ok: false, error: "Empty OSC packet" });
+  }
+  if (bytes.length > MAX_OSC_PACKET_BYTES) {
+    return Promise.resolve({ ok: false, error: "OSC packet too large" });
   }
 
   return new Promise((resolve) => {
