@@ -1688,6 +1688,26 @@ button.mode-toggle.edit {
   color: var(--text-muted);
 }
 
+.section-inspector {
+  margin-top: 0.55rem;
+  margin-bottom: 0.55rem;
+}
+
+.section-inspector input[type="color"] {
+  width: 2.5rem;
+  height: 1.6rem;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: transparent;
+  cursor: pointer;
+}
+
+.section-inspector input[type="color"]:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
 .section-copy-panel {
   margin-bottom: 0.75rem;
 }

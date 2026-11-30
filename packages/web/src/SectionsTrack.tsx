@@ -399,7 +399,7 @@ export function SectionsTrack({
         title={
           editsLocked
             ? showModeBanner
-            : "Drag to draw a section · drag block to move · edges to resize · double-click name to rename"
+            : "Drag to draw · drag block to move · edges to resize · double-click (or F2) to rename"
         }
       >
         {sections.map((section) => {
@@ -419,18 +419,37 @@ export function SectionsTrack({
                 width: `${width}%`,
                 ["--section-color" as string]: section.color,
               }}
-              title={`${section.name} · ${formatPlayheadTime(section.tStart)} → ${formatPlayheadTime(section.tEnd)}`}
-              onPointerDown={(e) => startBlockDrag(e, section, "move")}
+              title={`${section.name} · ${formatPlayheadTime(section.tStart)} → ${formatPlayheadTime(section.tEnd)} · double-click to rename`}
+              onPointerDown={(e) => {
+                // Double-click renames — skip drag so the block does not jump.
+                if (e.detail >= 2) {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  onSelectSection(section.id);
+                  onSeekSection?.(section);
+                  if (editsLocked) return;
+                  if (!allowEdit()) return;
+                  setRenameId(section.id);
+                  setRenameDraft(section.name);
+                  return;
+                }
+                startBlockDrag(e, section, "move");
+              }}
               onDoubleClick={(e) => {
+                // Handled on pointerdown (detail>=2); keep for accessibility.
                 e.preventDefault();
                 e.stopPropagation();
-                onSelectSection(section.id);
-                onSeekSection?.(section);
-                if (editsLocked) return;
-                setRenameId(section.id);
-                setRenameDraft(section.name);
               }}
               onKeyDown={(e: ReactKeyboardEvent<HTMLDivElement>) => {
+                if (e.key === "F2" || (e.key === "Enter" && selected)) {
+                  e.preventDefault();
+                  onSelectSection(section.id);
+                  if (editsLocked) return;
+                  if (!allowEdit()) return;
+                  setRenameId(section.id);
+                  setRenameDraft(section.name);
+                  return;
+                }
                 if (!isDeleteKey(e.key, e.code)) return;
                 e.preventDefault();
                 onSelectSection(section.id);
