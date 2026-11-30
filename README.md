@@ -135,10 +135,10 @@ Open the **Grid** drawer from the transport trailing chips:
 
 | Control | What it does |
 |---------|----------------|
-| **BPM** | Under **Timing ▾** — primary / first-segment tempo (whole BPM only); kept in sync with the first tempo-map event |
-| **Tempo track** | Chip toggles the timeline Tempo lane (under the ruler). Edit Jump/Ramp points there; **+ playhead** inserts at the playhead. Grid, snap, musical position, and Click follow jump holds and linear BPM ramps |
+| **BPM** | Primary / first-segment tempo (whole BPM only); kept in sync with the first tempo-map event |
+| **Tempo track** | Window → Tempo Track toggles the timeline Tempo lane (under the ruler). Edit Jump/Ramp points there; **+ playhead** inserts at the playhead. Grid, snap, musical position, and Click follow jump holds and linear BPM ramps |
 | **Sections** | Chip toggles the Arrangement-style Sections lane (named song ranges under the ruler). Drag to draw, edges to resize, double-click to rename. Inspector lists sections (click jumps playhead); **Copy section cues…** pastes into another section keeping relative offsets |
-| **Time sig** | Under **Timing ▾** — beats per bar / beat unit (e.g. 4/4) |
+| **Time sig** | Beats per bar / beat unit (e.g. 4/4) |
 | **Downbeat** | Offset of bar 1 beat 1 from file start (seconds); shared by snap, grid, musical time, and click |
 | **Snap** | Grid resolution: Bar, Beat, 1/4, 1/8, 1/16, 1/32 |
 | **Magnetic snap** | When on, place/drag snaps to the grid |

@@ -51,19 +51,20 @@ assert.match(tempoTrackSrc, /tempo-track-add-btn/);
 assert.doesNotMatch(cssSrc, /\.tempo-map-curve/);
 assert.doesNotMatch(cssSrc, /\.tempo-map-seg/);
 
-// Lean Grid: Snap primary; BPM/sig under Timing ▾; Tempo Track via Window menu.
-assert.match(appSrc, /gridTimingMenuOpen/);
-assert.match(appSrc, /data-testid="grid-timing-menu-toggle"/);
-assert.match(appSrc, /id="grid-timing-menu"/);
+// Flat Grid: Snap/Click/Follow + always-visible BPM/timing; Tempo Track via Window.
+assert.match(appSrc, /data-testid="grid-drawer"/);
+assert.match(appSrc, /grid-bar-row grid-bar-controls/);
+assert.match(appSrc, /grid-bar-row grid-bar-timing/);
+assert.doesNotMatch(appSrc, /gridTimingMenuOpen/);
+assert.doesNotMatch(appSrc, /grid-timing-menu-toggle/);
+assert.doesNotMatch(appSrc, /id="grid-timing-menu"/);
 assert.match(appSrc, /openTempoTrackFromMenu/);
 assert.match(appSrc, /Tempo Track/);
 assert.doesNotMatch(appSrc, /data-testid="tempo-track-toggle"/);
 assert.doesNotMatch(appSrc, /tempoMapMenuOpen/);
 assert.doesNotMatch(appSrc, /Tempo map/);
-assert.match(cssSrc, /\.grid-timing-menu-toggle/);
+assert.doesNotMatch(cssSrc, /\.grid-timing-menu-toggle/);
 assert.doesNotMatch(cssSrc, /\.tempo-track-toggle/);
-// BPM field lives inside Timing panel, not the always-visible settings row.
-assert.match(appSrc, /grid-bar-row grid-bar-timing/);
 assert.match(appSrc, /className="bpm-input"/);
 // Time sig inputs are 2-digit compact fields.
 assert.match(cssSrc, /\.time-sig input/);

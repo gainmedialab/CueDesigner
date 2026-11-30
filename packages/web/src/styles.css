@@ -699,7 +699,7 @@ button.mode-toggle.edit {
   flex-direction: column;
   flex-wrap: nowrap;
   align-items: stretch;
-  gap: 0.4rem;
+  gap: 0.3rem;
 }
 
 .shell-toggle-led.generate-armed .sync-lock-dot {
@@ -1198,7 +1198,7 @@ button.mode-toggle.edit {
   flex-direction: column;
   flex-wrap: nowrap;
   align-items: stretch;
-  gap: 0.4rem;
+  gap: 0.3rem;
   background: transparent;
 }
 
@@ -1206,68 +1206,15 @@ button.mode-toggle.edit {
   display: flex;
   flex-wrap: nowrap;
   align-items: center;
-  gap: 0.45rem 0.7rem;
+  gap: 0.4rem 0.65rem;
   min-width: 0;
   /* Prefer fitting the row; allow wrap only as last resort on very narrow widths. */
   overflow-x: auto;
   padding-bottom: 0.05rem;
 }
 
-.grid-timing-menu-toggle {
-  margin-left: auto;
-  display: inline-flex;
-  align-items: center;
-  gap: 0.3rem;
-  flex-shrink: 0;
-  border: 1px solid var(--border);
-  background: var(--bg);
-  color: var(--text-muted);
-  border-radius: 6px;
-  padding: 0.22rem 0.5rem;
-  font-size: 0.76rem;
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.grid-timing-menu-toggle:hover {
-  color: var(--text);
-  border-color: #3d4d66;
-}
-
-.grid-timing-menu-toggle.open {
-  color: var(--text);
-  border-color: #3d4d66;
-  background: #1c2430;
-  box-shadow: inset 0 0 0 1px rgba(61, 139, 253, 0.35);
-}
-
-.grid-timing-menu-caret {
-  font-size: 0.65rem;
-  opacity: 0.8;
-}
-
-.grid-timing-menu-toggle .grid-timing-menu-meta {
-  font-weight: 500;
-  font-family: var(--mono);
-  font-size: 0.68rem;
-  color: var(--text-muted);
-}
-
-.grid-timing-menu-toggle.open .grid-timing-menu-meta {
-  color: var(--text);
-}
-
-.grid-timing-menu {
-  display: flex;
-  flex-direction: column;
-  gap: 0.35rem;
-  border-top: 1px solid rgba(42, 52, 68, 0.65);
-  padding-top: 0.4rem;
-  min-width: 0;
-}
-
 .grid-bar-timing {
-  gap: 0.45rem 0.75rem;
+  gap: 0.4rem 0.65rem;
 }
 
 .grid-bar .tc-offset-input {
