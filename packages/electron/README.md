@@ -36,7 +36,7 @@ Unpackaged Electron prefers `packages/web/dist` over any leftover `renderer/` fo
 
 ## Package a macOS app (alpha)
 
-Produces a runnable `.app` plus **DMG** and **zip** under `packages/electron/release/`. Artifact names include the alpha version from `package.json` (e.g. `CueDesigner-0.1.0-alpha.4-mac-arm64.dmg`). About / window title must show that same `0.1.0-alpha.N` — plain `0.1.0` means a stale pre–PR #33 build.
+Produces a runnable `.app` plus **DMG** and **zip** under `packages/electron/release/`. `package:mac` runs `ensure-alpha-version.mjs` (refuses plain `0.1.0`) and `package-mac.mjs` (passes `-c.extraMetadata.version` so the DMG is e.g. `CueDesigner-0.1.0-alpha.5-mac-arm64.dmg`). About / window title must match — plain `0.1.0` means a stale pre–PR #33 app. If `hdiutil detach` exits 16: `hdiutil detach /dev/diskN -force`, then `rm -rf release` and re-run.
 
 ```bash
 # from repo root (builds core → web → electron, copies renderer, runs electron-builder)

@@ -54,10 +54,28 @@ const alphaDocs = fs.readFileSync(
   "utf8",
 );
 
-assert.match(String(electronPkg.version), /alpha/i);
-assert.match(String(rootPkg.version), /alpha/i);
+assert.match(String(electronPkg.version), /^0\.1\.0-alpha\.\d+$/);
+assert.match(String(rootPkg.version), /^0\.1\.0-alpha\.\d+$/);
 assert.match(rootPkg.scripts["package:mac"] ?? "", /package:mac/);
 assert.match(rootPkg.scripts["test:mac-alpha-help"] ?? "", /test-mac-alpha-help/);
+assert.match(
+  electronPkg.scripts["package:mac"] ?? "",
+  /ensure-alpha-version\.mjs/,
+);
+assert.match(electronPkg.scripts["package:mac"] ?? "", /package-mac\.mjs/);
+const ensureAlpha = fs.readFileSync(
+  path.join(__dirname, "../../electron/scripts/ensure-alpha-version.mjs"),
+  "utf8",
+);
+const packageMac = fs.readFileSync(
+  path.join(__dirname, "../../electron/scripts/package-mac.mjs"),
+  "utf8",
+);
+assert.match(ensureAlpha, /Refusing to package version/);
+assert.match(ensureAlpha, /0\.1\.0-alpha/);
+assert.match(packageMac, /extraMetadata\.version/);
+assert.match(packageMac, /expectedPrefix/);
+assert.match(packageMac, /hdiutil detach/);
 
 assert.match(builderYml, /identity:\s*null/);
 assert.match(builderYml, /dmg/);
@@ -135,9 +153,11 @@ assert.match(appSrc, /showInAppHelpMenu = true/);
 assert.match(appSrc, /data-testid="help-toggle"/);
 assert.match(appSrc, /openDocsHelp\("overview"\)/);
 assert.match(appSrc, /data-testid="help-open-docs-from-shortcuts"/);
-assert.match(alphaMd, /0\.1\.0-alpha\.4/);
+assert.match(alphaMd, /0\.1\.0-alpha\.5/);
 assert.match(alphaMd, /Wrong build check/);
-assert.match(alphaMd, /CueDesigner-0\.1\.0-alpha\.4-mac-/);
+assert.match(alphaMd, /CueDesigner-0\.1\.0-alpha\.5-mac-/);
+assert.match(alphaMd, /Refusing to package version|refuses/i);
+assert.match(alphaMd, /hdiutil detach/);
 
 console.log(
   JSON.stringify({

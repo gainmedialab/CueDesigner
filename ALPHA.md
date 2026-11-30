@@ -1,82 +1,78 @@
 # CueDesigner — macOS alpha testing
 
-Colleague alpha for the desktop show programmer. Build **`0.1.0-alpha.4`** from branch **`cursor/mac-alpha-installer-377e`** (PR #33) on a Mac.
+Colleague alpha for the desktop show programmer. Build **`0.1.0-alpha.5`** from branch **`cursor/mac-alpha-installer-377e`** (PR #33) on a Mac.
 
 ## Wrong build check (read this first)
 
-If **CueDesigner → About CueDesigner** shows **`Version 0.1.0 (0.1.0)`**, you are **not** running the PR #33 package (that build has no Help menu). Quit the old app and replace it with a fresh `#33` DMG (steps below). About must show **`0.1.0-alpha.4`**. The window title bar should also read `CueDesigner 0.1.0-alpha.4`.
+| Signal | Meaning |
+|--------|---------|
+| About / title **`0.1.0`** | Stale pre–PR #33 app — **no Help** |
+| DMG named `CueDesigner-0.1.0-mac-*.dmg` | Built from non-alpha `package.json` — **discard** |
+| About / title / DMG **`0.1.0-alpha.5`** | Correct PR #33 package |
+
+`npm run package:mac` now **refuses** to run unless `packages/electron/package.json` is `0.1.0-alpha.N`.
 
 ## Build the Mac package (on a Mac)
 
 ```bash
-# 1) Use the PR branch (not main)
 git fetch origin
 git checkout cursor/mac-alpha-installer-377e
 git pull origin cursor/mac-alpha-installer-377e
 
-# 2) Confirm version before packaging
 node -p "require('./packages/electron/package.json').version"
-# → must print: 0.1.0-alpha.4
+# → must print: 0.1.0-alpha.5
 
-# 3) Clean + package
 npm install
+
+# Clean previous mounts / artifacts (hdiutil exit 16 = volume busy)
+hdiutil detach /dev/disk6 -force 2>/dev/null || true
+# use the diskN from your log if not disk6
 rm -rf packages/electron/renderer packages/electron/release
+
 npm run package:mac
 ```
+
+If packaging prints `Refusing to package version "0.1.0"`, you are not on the PR branch (or package.json is wrong) — fix the checkout before continuing.
 
 ### Artifact filename (exact)
 
 | Arch | DMG |
 |------|-----|
-| Apple Silicon | `packages/electron/release/CueDesigner-0.1.0-alpha.4-mac-arm64.dmg` |
-| Intel | `packages/electron/release/CueDesigner-0.1.0-alpha.4-mac-x64.dmg` |
+| Apple Silicon | `packages/electron/release/CueDesigner-0.1.0-alpha.5-mac-arm64.dmg` |
+| Intel | `packages/electron/release/CueDesigner-0.1.0-alpha.5-mac-x64.dmg` |
 
-Also produced: matching `.zip`, and `mac*/CueDesigner.app`.
+**Do not install** any `CueDesigner-0.1.0-mac-*.dmg` (missing `-alpha.N`).
 
-### Install / replace the running app
+### Install / replace
 
 ```bash
-# Quit CueDesigner completely (Cmd+Q), then:
+# Quit CueDesigner completely (Cmd+Q)
 rm -rf /Applications/CueDesigner.app
-# Open the NEW dmg (filename must contain 0.1.0-alpha.4), drag CueDesigner → Applications
+# Open CueDesigner-0.1.0-alpha.5-mac-*.dmg → drag to Applications
 # First launch: right-click → Open  (or: xattr -cr /Applications/CueDesigner.app)
 ```
 
-Confirm **About = 0.1.0-alpha.4** (and title bar). If About is still `0.1.0`, Spotlight/Dock opened a leftover copy — search for other `CueDesigner.app` and remove them.
+Confirm **About** and window title = **`0.1.0-alpha.5`**. Menu bar should end **… Window · Help**.
 
-Linux/CI **cannot** produce a real DMG — `package:mac` refuses non-Darwin hosts.
+## Gatekeeper
 
-## Gatekeeper / signing
+Alpha builds are **unsigned** and **not notarized**. Right-click → Open, or `xattr -cr` once.
 
-Alpha builds are **unsigned** (`identity: null`) and **not notarized**. Right-click → Open, or `xattr -cr` once. Signing env vars: [`packages/electron/README.md`](packages/electron/README.md).
-
-## Where Help lives (only on 0.1.0-alpha.4+)
+## Where Help lives (0.1.0-alpha.5+)
 
 | Path | What |
 |------|------|
-| Menu bar **Help → CueDesigner Help…** | Full Help panel (must appear after Window) |
-| Menu bar **Help → Keyboard Shortcuts…** | Shortcut list |
+| Menu bar **Help → CueDesigner Help…** | Full Help panel |
+| Menu bar **Help → Keyboard Shortcuts…** | Shortcuts |
 | Menu bar **Help → Alpha Testing…** | Alpha section |
-| Topbar **Help ▾** | Same three items (always shown) |
-| In-window **?** | Opens full Help panel |
-| `ALPHA.md` / `docs/alpha-testing.md` | Repo tester notes |
+| Topbar **Help ▾** / **?** | Same docs panel |
 
-## Smoke (PR #33)
+## Smoke
 
-1. About + title bar = **0.1.0-alpha.4**
-2. Menu bar ends with **… Window · Help**
-3. Help → CueDesigner Help… / topbar Help / ?
-4. File New/Open/Save/Share/Export
-5. Window → Timecode…
-6. Grid / Tempo track / Loop / OSC / Show Mode as needed
+1. About + title = **0.1.0-alpha.5**
+2. Menu bar **… Window · Help**
+3. Help / File / Window → Timecode… / Grid / Show Mode as needed
 
-## Known alpha limits
+## Bug reports
 
-- Unsigned / not notarized
-- No auto-update — replace `.app` manually
-- Web has no UDP OSC; TC needs real/virtual devices
-- Licensing not in this alpha
-
-## How to report bugs
-
-Include macOS version + chip, **exact About version string**, repro steps, Sync mode, Show Mode on/off, screenshot of menu bar.
+Include exact About version, macOS + chip, repro, Sync/Show Mode, menu-bar screenshot.

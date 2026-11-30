@@ -58,12 +58,13 @@ Requires a **macOS** host and the PR branch (not stale `main`). Version must be 
 
 ```bash
 git checkout cursor/mac-alpha-installer-377e && git pull
-node -p "require('./packages/electron/package.json').version"   # → 0.1.0-alpha.4
+node -p "require('./packages/electron/package.json').version"   # → 0.1.0-alpha.5
+# if prior hdiutil detach failed: hdiutil detach /dev/diskN -force
 rm -rf packages/electron/renderer packages/electron/release
-npm run package:mac
+npm run package:mac   # refuses plain 0.1.0; expects CueDesigner-0.1.0-alpha.5-mac-*.dmg
 ```
 
-Artifact: `packages/electron/release/CueDesigner-0.1.0-alpha.4-mac-<arch>.dmg` (+ `.zip`). Quit old app, replace `/Applications/CueDesigner.app`, confirm About + window title show **0.1.0-alpha.4**. **Unsigned / not notarized** — right-click → Open or `xattr -cr`. Full steps: [`ALPHA.md`](ALPHA.md).
+Artifact: `packages/electron/release/CueDesigner-0.1.0-alpha.5-mac-<arch>.dmg` (+ `.zip`). Discard any `CueDesigner-0.1.0-mac-*.dmg`. Quit old app, replace `/Applications/CueDesigner.app`, confirm About + title = **0.1.0-alpha.5**. Full steps: [`ALPHA.md`](ALPHA.md).
 
 Help: menu bar **Help** (after Window) · topbar **Help ▾** · **?** docs panel.
 

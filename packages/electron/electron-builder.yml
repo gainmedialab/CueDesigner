@@ -10,8 +10,8 @@ copyright: Copyright © gainmedialab
 artifactName: ${productName}-${version}-${os}-${arch}.${ext}
 
 # Avoid shipping the scoped workspace name (@cuedesigner/electron) into the binary.
-# Version for About / CFBundleShortVersionString comes from this package's
-# package.json (must be 0.1.0-alpha.N for PR #33 builds — plain 0.1.0 = stale main).
+# Version for About / artifact names: package.json + package-mac.mjs passes
+# -c.extraMetadata.version explicitly. ensure-alpha-version.mjs refuses plain 0.1.0.
 extraMetadata:
   name: cuedesigner
 
@@ -52,7 +52,9 @@ mac:
     - zip
 
 dmg:
-  title: CueDesigner ${version}
+  # Keep title free of prerelease punctuation — some hdiutil paths are picky.
+  # Artifact filename still uses full ${version} (0.1.0-alpha.N).
+  title: CueDesigner
   writeUpdateInfo: false
 
 # Optional notarization (Apple Developer). Leave unset for unsigned local DMG/zip.
