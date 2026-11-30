@@ -225,6 +225,13 @@ export function App() {
   const [sectionCopySourceId, setSectionCopySourceId] = useState<string>("");
   const [sectionCopyTargetId, setSectionCopyTargetId] = useState<string>("");
   const [sectionCopyPanelOpen, setSectionCopyPanelOpen] = useState(false);
+  /**
+   * Opt-in: limit section copy to the current cue selection.
+   * Default off so a leftover single-cue selection (common after placing on
+   * Lighting / Audio / …) does not silently copy only that one cue.
+   */
+  const [sectionCopySelectedOnly, setSectionCopySelectedOnly] =
+    useState(false);
   /** Selected Arrangement section (lane + inspector list). */
   const [selectedSectionId, setSelectedSectionId] = useState<string | null>(
     null,
@@ -5304,6 +5311,10 @@ export function App() {
                       sorted.find((s) => s.id !== source.id) ?? sorted[1]!;
                     setSectionCopySourceId(source.id);
                     setSectionCopyTargetId(target.id);
+                    // Default: copy every cue in the source (all departments).
+                    // Opt-in selection filter — leftover single-cue selection
+                    // after placing on Lighting must not silently copy one cue.
+                    setSectionCopySelectedOnly(false);
                     setSectionCopyPanelOpen(true);
                   }}
                 >
@@ -5341,11 +5352,29 @@ export function App() {
                     </select>
                   </label>
                   <p className="hint">
-                    Preserves each cue’s offset from the source section start.
-                    {selectedCueIds.length > 0
-                      ? " Selection limits which cues are copied."
-                      : " All cues in the source section are copied."}
+                    Preserves each cue’s offset from the source section start
+                    for every department (Pyro, Lighting, …). New per-dept
+                    numbers follow place / Copy to….
                   </p>
+                  {selectedCueIds.length > 0 ? (
+                    <label
+                      className="export-check section-copy-selected-only"
+                      title="When off, all cues in the source section are copied (recommended). When on, only the current selection that also falls in the source is copied."
+                    >
+                      <input
+                        type="checkbox"
+                        data-testid="section-copy-selected-only"
+                        checked={sectionCopySelectedOnly}
+                        disabled={editsLocked}
+                        onChange={(e) =>
+                          setSectionCopySelectedOnly(e.target.checked)
+                        }
+                      />
+                      <span>
+                        Selected cues only ({selectedCueIds.length})
+                      </span>
+                    </label>
+                  ) : null}
                   <div className="copy-to-actions">
                     <button
                       type="button"
@@ -5372,13 +5401,16 @@ export function App() {
                             targetSection: target,
                             idFactory: createId,
                             sourceCueIds:
+                              sectionCopySelectedOnly &&
                               selectedCueIds.length > 0
                                 ? selectedCueIds
                                 : undefined,
                           });
                         if (createdIds.length === 0) {
                           setStatus(
-                            "Copy section cues: nothing to copy (empty source or selection outside section).",
+                            sectionCopySelectedOnly
+                              ? "Copy section cues: nothing to copy (selection empty or outside source section)."
+                              : "Copy section cues: nothing to copy (empty source section).",
                           );
                           return;
                         }
@@ -5388,6 +5420,7 @@ export function App() {
                         setSelectedCueIds(createdIds);
                         setSelectedSectionId(target.id);
                         setSectionCopyPanelOpen(false);
+                        setSectionCopySelectedOnly(false);
                         setStatus(
                           `Copied ${createdIds.length} cue${createdIds.length === 1 ? "" : "s"} ${source.name} → ${target.name}.`,
                         );
@@ -5397,7 +5430,10 @@ export function App() {
                     </button>
                     <button
                       type="button"
-                      onClick={() => setSectionCopyPanelOpen(false)}
+                      onClick={() => {
+                        setSectionCopyPanelOpen(false);
+                        setSectionCopySelectedOnly(false);
+                      }}
                     >
                       Cancel
                     </button>
@@ -5406,53 +5442,6 @@ export function App() {
               )}
             </div>
           ) : null}
-          <h2>Cues</h2>
-          {project.cues.length === 0 ? (
-            <p className="cue-list-empty">
-              No cues yet — Cue ({shortcutLabel("placeCue")}) at playhead
-            </p>
-          ) : (
-          <ul className="cue-list">
-            {[...project.cues]
-              .sort((a, b) => a.ordinalGlobal - b.ordinalGlobal)
-              .map((c) => {
-                const dept = project.departments.find((d) => d.id === c.departmentId);
-                return (
-                  <li
-                    key={c.id}
-                    className={`cue-row${selectedCueIds.includes(c.id) ? " selected" : ""}`}
-                    title={`Dept ${c.cueNoDept} · show order #${c.ordinalGlobal} · ${dept?.name ?? "?"}`}
-                    onClick={(e) => {
-                      selectCue(c.id, { toggle: e.metaKey || e.ctrlKey });
-                      seek(c.tAbs);
-                    }}
-                  >
-                    <span
-                      className="dept-cue-badge"
-                      title="Per-department cue number (same as timeline badge)"
-                    >
-                      {c.cueNoDept}
-                    </span>
-                    <span className="t">
-                      {formatTime(c.tAbs, timeMode, project.settings)}
-                    </span>
-                    <span className="label">
-                      <span style={{ color: dept?.color }}>{dept?.name ?? "?"}</span>
-                      {" "}
-                      {c.label}
-                      <span
-                        className="show-ordinal"
-                        title="Global show-order ordinal"
-                      >
-                        {" "}
-                        · #{c.ordinalGlobal}
-                      </span>
-                    </span>
-                  </li>
-                );
-              })}
-          </ul>
-          )}
           {selectedCueIds.length > 0 && (
             <div className="inspector">
               <h2>
@@ -5762,6 +5751,53 @@ export function App() {
                 Delete cue{selectedCueIds.length > 1 ? "s" : ""}
               </button>
             </div>
+          )}
+          <h2>Cues</h2>
+          {project.cues.length === 0 ? (
+            <p className="cue-list-empty">
+              No cues yet — Cue ({shortcutLabel("placeCue")}) at playhead
+            </p>
+          ) : (
+          <ul className="cue-list">
+            {[...project.cues]
+              .sort((a, b) => a.ordinalGlobal - b.ordinalGlobal)
+              .map((c) => {
+                const dept = project.departments.find((d) => d.id === c.departmentId);
+                return (
+                  <li
+                    key={c.id}
+                    className={`cue-row${selectedCueIds.includes(c.id) ? " selected" : ""}`}
+                    title={`Dept ${c.cueNoDept} · show order #${c.ordinalGlobal} · ${dept?.name ?? "?"}`}
+                    onClick={(e) => {
+                      selectCue(c.id, { toggle: e.metaKey || e.ctrlKey });
+                      seek(c.tAbs);
+                    }}
+                  >
+                    <span
+                      className="dept-cue-badge"
+                      title="Per-department cue number (same as timeline badge)"
+                    >
+                      {c.cueNoDept}
+                    </span>
+                    <span className="t">
+                      {formatTime(c.tAbs, timeMode, project.settings)}
+                    </span>
+                    <span className="label">
+                      <span style={{ color: dept?.color }}>{dept?.name ?? "?"}</span>
+                      {" "}
+                      {c.label}
+                      <span
+                        className="show-ordinal"
+                        title="Global show-order ordinal"
+                      >
+                        {" "}
+                        · #{c.ordinalGlobal}
+                      </span>
+                    </span>
+                  </li>
+                );
+              })}
+          </ul>
           )}
         </aside>
       </div>
