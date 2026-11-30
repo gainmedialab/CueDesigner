@@ -44,7 +44,7 @@ export function exportSfxFinale(
   const rows = resolveExportCues(project, options.departmentIds);
   const base = sanitizeFilename(project.name);
   const headerLines = [
-    `CueDesigner SFX export`,
+    `ShowCueDesigner SFX export`,
     `Show: ${project.name}`,
     `Generated: ${new Date().toISOString()}`,
     PYRO_SAFETY_COPY,

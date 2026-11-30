@@ -34,7 +34,7 @@ export type CueDesktopFileAction =
   | "export"
   /** Window → Timecode… (same cue:file channel as File actions). */
   | "timecode"
-  /** Help → CueDesigner Help… */
+  /** Help → ShowCueDesigner Help… */
   | "help"
   /** Help → Keyboard Shortcuts… */
   | "shortcuts"

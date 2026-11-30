@@ -1,8 +1,8 @@
 {
   "name": "@cuedesigner/electron",
-  "version": "0.1.0-alpha.5",
+  "version": "0.1.0-alpha.6",
   "private": true,
-  "description": "CueDesigner desktop shell (macOS + Windows Electron) — alpha",
+  "description": "ShowCueDesigner desktop shell (macOS + Windows Electron) — alpha",
   "author": "gainmedialab",
   "main": "dist/main.js",
   "scripts": {
@@ -10,8 +10,8 @@
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "ensure:web": "node scripts/ensure-web-dist.mjs",
     "launch": "electron .",
-    "dev": "node -e \"console.log('[CueDesigner] Electron dev: core → web dist → main/preload → launch')\" && npm run ensure:web && npm run build && electron .",
-    "start": "node -e \"console.log('[CueDesigner] Electron start: core → web dist → renderer → launch')\" && node scripts/prepare-renderer.mjs && electron .",
+    "dev": "node -e \"console.log('[ShowCueDesigner] Electron dev: core → web dist → main/preload → launch')\" && npm run ensure:web && npm run build && electron .",
+    "start": "node -e \"console.log('[ShowCueDesigner] Electron start: core → web dist → renderer → launch')\" && node scripts/prepare-renderer.mjs && electron .",
     "prepare:renderer": "node scripts/prepare-renderer.mjs",
     "prepackage": "npm run build && npm run prepare:renderer",
     "package:mac": "node scripts/ensure-macos.mjs && node scripts/ensure-alpha-version.mjs && npm run prepackage && node scripts/package-mac.mjs",

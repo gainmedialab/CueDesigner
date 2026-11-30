@@ -1,8 +1,8 @@
 {
   "name": "cuedesigner",
-  "version": "0.1.0-alpha.5",
+  "version": "0.1.0-alpha.6",
   "private": true,
-  "description": "CueDesigner — timecode-controlled live-show cue programmer",
+  "description": "ShowCueDesigner — timecode-controlled live-show cue programmer",
   "workspaces": [
     "packages/*"
   ],

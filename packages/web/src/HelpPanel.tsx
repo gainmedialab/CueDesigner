@@ -27,7 +27,7 @@ export function HelpPanel({
       id="help-docs-panel"
       className="help-docs-panel"
       role="dialog"
-      aria-label="CueDesigner Help"
+      aria-label="ShowCueDesigner Help"
       aria-modal="false"
       data-testid="help-docs-panel"
     >

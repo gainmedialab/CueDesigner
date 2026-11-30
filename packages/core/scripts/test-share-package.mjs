@@ -53,7 +53,7 @@ const packed = buildSharePackage({
 
 assert.equal(packed.includedMedia, true);
 assert.equal(packed.preferShowMode, true, "Share defaults preferShowMode for SM/desk");
-assert.match(packed.filename, /\.cueproj\.zip$/);
+assert.match(packed.filename, /\.socd\.zip$/);
 assert.ok(packed.entries.some((e) => e.filename === SHARE_PROJECT_PATH));
 assert.ok(packed.entries.some((e) => e.filename === SHARE_README_PATH));
 assert.ok(

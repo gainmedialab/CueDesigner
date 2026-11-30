@@ -30,7 +30,7 @@ function truncate(s: string, max: number): string {
  * Columns match the public FireOne CSV field map (Row ID, Launch Time, Delay,
  * Event, Module, Cue/pin, Quantity, Product ID, DMX…, Description, Comment,
  * Priority, Position). Times are file-relative milliseconds; Delay = prefire
- * (planning data for the firing system — CueDesigner does not arm or fire).
+ * (planning data for the firing system — ShowCueDesigner does not arm or fire).
  * Module/pin from cue.fields when set; otherwise auto 1–32 pins per module.
  *
  * Reference: Finale 3D “FireOne CSV”; FireOne CSV file format PDF.

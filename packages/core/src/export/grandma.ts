@@ -74,7 +74,7 @@ function frameReadout(fps: FrameRateLabel): string {
 }
 
 function buildGrandMA3Macro(project: Project, options: ExportOptions): string {
-  const pool = options.dataPoolName?.trim() || "CueDesigner";
+  const pool = options.dataPoolName?.trim() || "ShowCueDesigner";
   const seqStart = Math.max(1, Math.floor(options.sequencePoolStart ?? 1));
   const tcSlot = Math.max(1, Math.floor(options.timecodePoolSlot ?? 1));
   const rows = resolveExportCues(project, options.departmentIds);
@@ -127,7 +127,7 @@ function buildGrandMA3Macro(project: Project, options: ExportOptions): string {
   lines.push(`<?xml version="1.0" encoding="UTF-8"?>`);
   lines.push(`<GMA3 DataVersion="1.4.0.0">`);
   lines.push(
-    `  <Macro Name="${xmlAttr(`CueDesigner ${showName}`)}">`,
+    `  <Macro Name="${xmlAttr(`ShowCueDesigner ${showName}`)}">`,
   );
 
   cmd("cd root");

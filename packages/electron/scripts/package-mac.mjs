@@ -37,7 +37,7 @@ const args = [
 
 console.log(`[package:mac] electron-builder with version=${version}`);
 console.log(
-  `[package:mac] expected: CueDesigner-${version}-mac-<arch>.dmg (+ .zip)`,
+  `[package:mac] expected: ShowCueDesigner-${version}-mac-<arch>.dmg (+ .zip)`,
 );
 
 const result = spawnSync("npx", args, {
@@ -58,13 +58,13 @@ if (result.status !== 0) {
       `    hdiutil detach /dev/diskN -force\n` +
       `    rm -rf packages/electron/release\n` +
       `    npm run package:mac\n` +
-      `  Do not install a CueDesigner-0.1.0-mac-*.dmg (wrong / stale version).`,
+      `  Do not install a ShowCueDesigner-0.1.0-mac-*.dmg (wrong / stale version).`,
   );
   process.exit(result.status ?? 1);
 }
 
 const releaseDir = path.join(pkgDir, "release");
-const expectedPrefix = `CueDesigner-${version}-mac-`;
+const expectedPrefix = `ShowCueDesigner-${version}-mac-`;
 let found = [];
 try {
   found = fs

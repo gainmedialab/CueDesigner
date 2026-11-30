@@ -83,7 +83,7 @@ export const EXPORT_FORMATS: readonly ExportFormatInfo[] = [
     id: "sfx-finale",
     label: "SFX / Finale CSV",
     description:
-      "Planning export only: Finale-compatible script CSV (event time, prefire, module/pin, label) for FireControl G3–style import. Prefire/module/pin are planning data for the firing system — CueDesigner does not arm or fire hardware.",
+      "Planning export only: Finale-compatible script CSV (event time, prefire, module/pin, label) for FireControl G3–style import. Prefire/module/pin are planning data for the firing system — ShowCueDesigner does not arm or fire hardware.",
     pyroSafety: true,
     certification: "certified",
   },
@@ -91,7 +91,7 @@ export const EXPORT_FORMATS: readonly ExportFormatInfo[] = [
     id: "fireone",
     label: "FireOne CSV",
     description:
-      "Planning export only: FireOne CSV (Launch Time ms, Delay/prefire, Module, Cue/pin 1–32, label). Prefire/delay are planning data for the firing system — validate on FireOne / Finale; CueDesigner does not arm or fire hardware.",
+      "Planning export only: FireOne CSV (Launch Time ms, Delay/prefire, Module, Cue/pin 1–32, label). Prefire/delay are planning data for the firing system — validate on FireOne / Finale; ShowCueDesigner does not arm or fire hardware.",
     pyroSafety: true,
     certification: "certified",
   },
@@ -120,7 +120,7 @@ export interface ExportOptions {
   sequencePoolStart?: number;
   /** grandMA3: timecode pool slot (default 1). */
   timecodePoolSlot?: number;
-  /** grandMA3: DataPool name (default CueDesigner). */
+  /** grandMA3: DataPool name (default ShowCueDesigner). */
   dataPoolName?: string;
 }
 
@@ -145,7 +145,7 @@ export const PYRO_SAFETY_FOOTER =
 
 /** First pyro/SFX export acknowledgement checkbox label (stored per user). */
 export const PYRO_ACK_LABEL =
-  "I understand this is planning and export data for the firing system — CueDesigner does not arm, enable, or fire hardware.";
+  "I understand this is planning and export data for the firing system — ShowCueDesigner does not arm, enable, or fire hardware.";
 
 /** Clarifies prefire/delay/module/pin as planning fields, not ignition. */
 export const PYRO_PLANNING_FIELDS_NOTE =
