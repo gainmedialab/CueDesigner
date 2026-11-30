@@ -73,19 +73,19 @@ export const HELP_SECTIONS: HelpSection[] = [
   },
   {
     id: "grid",
-    title: "Grid · Snap · Click · Zoom",
+    title: "Grid · Snap · Click · Follow",
     paragraphs: [
-      "Open the Grid drawer from the transport chip. The lean default row is Snap, Magnetic, Click/Vol, Zoom/Follow, and Timing ▾.",
+      "Open the Grid drawer from the transport chip. The lean default row is Snap, Magnetic, Click/Vol, Follow, and Timing ▾. Timeline zoom sits at the bottom-right of the arrange area.",
     ],
     bullets: [
       "Snap — Bar / Beat / 1/4 / 1/8 / 1/16 / 1/32; Magnetic snap toggles place/drag magnet (S)",
       "Click — metronome on the beat grid while playing (C); Vol sets level",
-      "Zoom / Follow — − / slider / + or G / H; Follow (F) keeps the playhead in view",
+      "Follow (F) — keeps the playhead in view when zoomed in",
+      "Zoom — − / slider / + at the timeline bottom-right, or G / H; Ctrl/⌘ + wheel zooms to cursor",
       "Timing ▾ — BPM, time signature, downbeat, FPS, TC offset (Show Mode locks edits)",
       "Sections chip (transport row) — Arrangement-style named ranges under the ruler",
       "Window → Tempo Track — Cubase-style tempo lane (Jump/Ramp)",
       "Hold Alt / Option while placing or during a normal drag to bypass snap",
-      "Ctrl/⌘ + wheel zooms toward the cursor",
     ],
   },
   {
