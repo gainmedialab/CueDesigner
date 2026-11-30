@@ -68,6 +68,11 @@ assert.match(appSrc, /className="bpm-input"/);
 // Time sig inputs are 2-digit compact fields.
 assert.match(cssSrc, /\.time-sig input/);
 assert.match(appSrc, /maxLength=\{2\}/);
+// Zoom lives on the timeline (Cubase/Logic style), not in the Grid drawer.
+assert.match(appSrc, /data-testid="timeline-zoom"/);
+assert.match(cssSrc, /\.timeline-zoom\b/);
+assert.doesNotMatch(appSrc, /className="grid-field zoom-field"/);
+assert.doesNotMatch(appSrc, /className="zoom-value"/);
 
 // Timecode panel + Window menu (not File).
 assert.match(appSrc, /timecodePanelOpen/);

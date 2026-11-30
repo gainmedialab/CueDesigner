@@ -3451,7 +3451,7 @@ export function App() {
             }`}
             aria-expanded={shellDrawer === "grid"}
             aria-controls="shell-drawer-grid"
-            title="Snap, Click, Zoom, Follow — Timing ▾ (Window → Tempo Track)"
+            title="Snap, Click, Follow — Timing ▾ (Window → Tempo Track)"
             onClick={() => toggleShellDrawer("grid")}
           >
             Grid
@@ -4341,7 +4341,7 @@ export function App() {
         <div
           className="grid-bar-row grid-bar-playback"
           role="group"
-          aria-label="Click, zoom, and follow"
+          aria-label="Click and follow"
         >
         <label className="grid-field checkbox">
           <input
@@ -4382,40 +4382,6 @@ export function App() {
             }
           />
         </label>
-        <div className="grid-field zoom-field" aria-label="Timeline zoom">
-          <span>Zoom</span>
-          <button
-            type="button"
-            className="zoom-btn"
-            title="Zoom out (around playhead)"
-            disabled={zoom <= 1}
-            onClick={() => zoomAroundPlayhead(zoom / ZOOM_STEP)}
-          >
-            −
-          </button>
-          <input
-            className="zoom-slider"
-            type="range"
-            min={1}
-            max={32}
-            step={0.1}
-            value={Math.min(32, zoom)}
-            title="Timeline zoom"
-            onChange={(e) => zoomAroundPlayhead(Number(e.target.value))}
-          />
-          <button
-            type="button"
-            className="zoom-btn"
-            title="Zoom in (around playhead)"
-            disabled={zoom >= 64}
-            onClick={() => zoomAroundPlayhead(zoom * ZOOM_STEP)}
-          >
-            +
-          </button>
-          <span className="zoom-value" title="Timeline zoom factor">
-            {zoomLabel}
-          </span>
-        </div>
         <label
           className={`grid-field follow-field${followSuspended && followPlayhead ? " suspended" : ""}`}
           title={
@@ -5290,6 +5256,42 @@ export function App() {
                 ))}
               </div>
             </div>
+          </div>
+          <div
+            className="timeline-zoom"
+            role="group"
+            aria-label="Timeline zoom"
+            data-testid="timeline-zoom"
+          >
+            <button
+              type="button"
+              className="zoom-btn"
+              title="Zoom out (around playhead)"
+              disabled={zoom <= 1}
+              onClick={() => zoomAroundPlayhead(zoom / ZOOM_STEP)}
+            >
+              −
+            </button>
+            <input
+              className="zoom-slider"
+              type="range"
+              min={1}
+              max={32}
+              step={0.1}
+              value={Math.min(32, zoom)}
+              title="Timeline zoom"
+              aria-label="Timeline zoom"
+              onChange={(e) => zoomAroundPlayhead(Number(e.target.value))}
+            />
+            <button
+              type="button"
+              className="zoom-btn"
+              title="Zoom in (around playhead)"
+              disabled={zoom >= 64}
+              onClick={() => zoomAroundPlayhead(zoom * ZOOM_STEP)}
+            >
+              +
+            </button>
           </div>
         </main>
 
