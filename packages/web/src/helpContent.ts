@@ -107,9 +107,11 @@ export const HELP_SECTIONS: HelpSection[] = [
       "The Sections chip (Grid drawer) toggles an Arrangement-style lane for named song ranges — same family as the Tempo track. Sections persist in the project file.",
     ],
     bullets: [
-      "Drag on the lane to draw a range, or use + playhead; double-click a block to rename; edge handles resize",
+      "Drag on the lane to draw a range, or + at playhead; double-click a block to rename; edge handles resize",
+      "Pick a color per section (lane chip or Inspector swatch) — blocks and list use that color",
       "Inspector Sections list — click a row to jump the playhead to that section start",
-      "Copy section cues… — paste cues from one section into another, keeping offsets from the source start",
+      "Copy section cues… — paste cues from one section into another, keeping offsets from the source start; new cues get the next per-department numbers (same scheme as place / Copy to…)",
+      "Cue list leads with the per-department number (same as the timeline badge); show-order #ordinal is secondary",
       "Alt/⌥-drag selected cues to copy them with relative spacing; plain multi-drag moves the selection together",
       "Show Mode locks section edits",
     ],

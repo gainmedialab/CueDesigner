@@ -106,6 +106,8 @@ export interface Section {
   tStart: number;
   /** Section end (file-relative seconds). */
   tEnd: number;
+  /** Lane / Inspector color (CSS hex), like department swatches. */
+  color: string;
 }
 
 export interface ProjectSettings {

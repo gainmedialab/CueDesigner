@@ -37,13 +37,16 @@ assert.ok(pyro && lighting);
     name: "Intro",
     tStart: 10,
     tEnd: 2,
+    color: "#3d8bfd",
   });
   assert.equal(a.tStart, 2);
   assert.equal(a.tEnd, 10);
   assert.equal(a.name, "Intro");
+  assert.equal(a.color, "#3d8bfd");
 
   const tiny = createSection({ id: "s2", tStart: 1, tEnd: 1 });
   assert.ok(tiny.tEnd > tiny.tStart);
+  assert.ok(tiny.color.startsWith("#"));
 
   let sections = normalizeSections([a, tiny, { id: "bad" }, a]);
   assert.equal(sections.length, 2);
@@ -54,12 +57,21 @@ assert.ok(pyro && lighting);
     name: "Chorus",
     tStart: 20,
     tEnd: 40,
+    color: "#e85d5d",
   });
   assert.equal(sections.length, 3);
   assert.equal(nextSectionName(sections), "Section 1");
 
-  sections = updateSection(sections, "s1", { name: "Verse" });
+  sections = updateSection(sections, "s1", { name: "Verse", color: "#22d3ee" });
   assert.equal(sectionName(sections, "s1"), "Verse");
+  assert.equal(sections.find((s) => s.id === "s1")?.color, "#22d3ee");
+
+  // Legacy load without color gets a palette default
+  const legacy = normalizeSections([
+    { id: "legacy", name: "Old", tStart: 0, tEnd: 5 },
+  ]);
+  assert.equal(legacy.length, 1);
+  assert.ok(legacy[0].color.startsWith("#"));
 
   sections = deleteSection(sections, "s2");
   assert.equal(sections.length, 2);

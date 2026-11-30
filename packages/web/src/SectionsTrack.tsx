@@ -2,6 +2,7 @@ import {
   createId,
   createSection,
   deleteSection,
+  nextSectionColor,
   nextSectionName,
   timeToLanePercent,
   updateSection,
@@ -216,6 +217,7 @@ export function SectionsTrack({
         name: nextSectionName(sections),
         tStart: draftSpan.tStart,
         tEnd: draftSpan.tEnd,
+        color: nextSectionColor(sections),
       });
       // Ignore tiny accidental clicks without drag — still create min span
       onChangeSections([...sections, span]);
@@ -272,6 +274,7 @@ export function SectionsTrack({
       name: nextSectionName(sections),
       tStart,
       tEnd,
+      color: nextSectionColor(sections),
     });
     onChangeSections([...sections, span]);
     onSelectSection(span.id);
@@ -279,6 +282,11 @@ export function SectionsTrack({
       `${span.name} at playhead · ${formatPlayheadTime(span.tStart)}`,
     );
   };
+
+  const selectedSection =
+    selectedSectionId != null
+      ? sections.find((s) => s.id === selectedSectionId)
+      : undefined;
 
   useEffect(() => {
     const root = rootRef.current;
@@ -323,36 +331,63 @@ export function SectionsTrack({
       aria-label="Sections track"
     >
       <div className="sections-track-label">
-        <span className="sections-track-title">Sections</span>
-        <span className="sections-track-meta" title="Named song ranges">
-          {sections.length === 0
-            ? "draw"
-            : `${sections.length} sec`}
-        </span>
-        <button
-          type="button"
-          className="sections-track-add-btn"
-          disabled={editsLocked}
-          title={
-            editsLocked
-              ? showModeBanner
-              : "Add a section starting at the playhead"
-          }
-          onClick={addAtPlayhead}
-        >
-          + playhead
-        </button>
-        {selectedSectionId ? (
+        <div className="sections-track-label-top">
+          <span className="sections-track-title">Sections</span>
+          <span className="sections-track-meta" title="Named song ranges">
+            {sections.length === 0 ? "draw" : `${sections.length}`}
+          </span>
+        </div>
+        <div className="sections-track-label-actions">
           <button
             type="button"
-            className="sections-track-remove-btn"
+            className="sections-track-add-btn"
             disabled={editsLocked}
-            title={editsLocked ? showModeBanner : "Remove selected section"}
-            onClick={removeSelected}
+            title={
+              editsLocked
+                ? showModeBanner
+                : "Add a section starting at the playhead"
+            }
+            onClick={addAtPlayhead}
           >
-            ×
+            +
           </button>
-        ) : null}
+          {selectedSection ? (
+            <input
+              type="color"
+              className="sections-track-color"
+              data-testid="sections-track-color"
+              value={selectedSection.color}
+              disabled={editsLocked}
+              title={
+                editsLocked
+                  ? showModeBanner
+                  : `Color for ${selectedSection.name}`
+              }
+              aria-label={`Color for ${selectedSection.name}`}
+              onChange={(e) => {
+                if (editsLocked) return;
+                if (!allowEdit()) return;
+                onChangeSections(
+                  updateSection(sections, selectedSection.id, {
+                    color: e.target.value,
+                  }),
+                );
+              }}
+              onPointerDown={(e) => e.stopPropagation()}
+            />
+          ) : null}
+          {selectedSectionId ? (
+            <button
+              type="button"
+              className="sections-track-remove-btn"
+              disabled={editsLocked}
+              title={editsLocked ? showModeBanner : "Remove selected section"}
+              onClick={removeSelected}
+            >
+              ×
+            </button>
+          ) : null}
+        </div>
       </div>
       <div
         ref={laneRef}
@@ -379,7 +414,11 @@ export function SectionsTrack({
             <div
               key={section.id}
               className={`sections-track-block${selected ? " selected" : ""}`}
-              style={{ left: `${left}%`, width: `${width}%` }}
+              style={{
+                left: `${left}%`,
+                width: `${width}%`,
+                ["--section-color" as string]: section.color,
+              }}
               title={`${section.name} · ${formatPlayheadTime(section.tStart)} → ${formatPlayheadTime(section.tEnd)}`}
               onPointerDown={(e) => startBlockDrag(e, section, "move")}
               onDoubleClick={(e) => {
@@ -441,7 +480,11 @@ export function SectionsTrack({
         {draftSpan ? (
           <div
             className="sections-track-block drafting"
-            style={{ left: `${draftLeft}%`, width: `${draftWidth}%` }}
+            style={{
+              left: `${draftLeft}%`,
+              width: `${draftWidth}%`,
+              ["--section-color" as string]: nextSectionColor(sections),
+            }}
             aria-hidden
           />
         ) : null}

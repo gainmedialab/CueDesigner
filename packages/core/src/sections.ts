@@ -4,6 +4,26 @@ import type { Cue, Section } from "./types.js";
 /** Minimum section span (seconds). */
 export const MIN_SECTION_DURATION_SEC = 0.05;
 
+/** Default palette for new sections (cycles). */
+export const SECTION_COLOR_PALETTE = [
+  "#3d8bfd",
+  "#3ecf8e",
+  "#f0c14b",
+  "#e85d5d",
+  "#a78bfa",
+  "#22d3ee",
+] as const;
+
+export function defaultSectionColor(index = 0): string {
+  const i = Number.isFinite(index) ? Math.max(0, Math.floor(index)) : 0;
+  return SECTION_COLOR_PALETTE[i % SECTION_COLOR_PALETTE.length]!;
+}
+
+/** Next palette color for a newly created section. */
+export function nextSectionColor(sections: readonly Section[]): string {
+  return defaultSectionColor(sections.length);
+}
+
 /** True when a cue falls inside a section (inclusive ends). */
 export function cueInSection(cue: Cue, section: Section): boolean {
   return cue.tAbs >= section.tStart && cue.tAbs <= section.tEnd;
@@ -36,7 +56,19 @@ export function normalizeSectionSpan(
   return { tStart: a, tEnd: b };
 }
 
-export function normalizeSection(raw: unknown): Section | null {
+export function normalizeSectionColor(raw: unknown, fallbackIndex = 0): string {
+  if (typeof raw === "string") {
+    const c = raw.trim();
+    if (/^#[0-9a-fA-F]{6}$/.test(c) || /^#[0-9a-fA-F]{3}$/.test(c)) {
+      return c.length === 4
+        ? `#${c[1]}${c[1]}${c[2]}${c[2]}${c[3]}${c[3]}`
+        : c;
+    }
+  }
+  return defaultSectionColor(fallbackIndex);
+}
+
+export function normalizeSection(raw: unknown, colorIndex = 0): Section | null {
   if (!raw || typeof raw !== "object") return null;
   const s = raw as Record<string, unknown>;
   if (typeof s.id !== "string" || !s.id) return null;
@@ -53,7 +85,13 @@ export function normalizeSection(raw: unknown): Section | null {
       ? s.name.trim()
       : "Section";
   const span = normalizeSectionSpan(s.tStart, s.tEnd);
-  return { id: s.id, name, tStart: span.tStart, tEnd: span.tEnd };
+  return {
+    id: s.id,
+    name,
+    tStart: span.tStart,
+    tEnd: span.tEnd,
+    color: normalizeSectionColor(s.color, colorIndex),
+  };
 }
 
 /** Sort by start, then end, then id. Drop invalid entries. */
@@ -61,11 +99,13 @@ export function normalizeSections(raw: unknown): Section[] {
   if (!Array.isArray(raw)) return [];
   const out: Section[] = [];
   const seen = new Set<string>();
+  let colorIndex = 0;
   for (const item of raw) {
-    const s = normalizeSection(item);
+    const s = normalizeSection(item, colorIndex);
     if (!s || seen.has(s.id)) continue;
     seen.add(s.id);
     out.push(s);
+    colorIndex += 1;
   }
   return out.sort((a, b) => {
     if (a.tStart !== b.tStart) return a.tStart - b.tStart;
@@ -89,13 +129,15 @@ export function createSection(input: {
   name?: string;
   tStart: number;
   tEnd: number;
+  color?: string;
 }): Section {
   const span = normalizeSectionSpan(input.tStart, input.tEnd);
   return {
     id: input.id,
-    name: (input.name?.trim() || "Section"),
+    name: input.name?.trim() || "Section",
     tStart: span.tStart,
     tEnd: span.tEnd,
+    color: normalizeSectionColor(input.color),
   };
 }
 
@@ -111,7 +153,7 @@ export function upsertSection(
 export function updateSection(
   sections: readonly Section[],
   id: string,
-  patch: Partial<Pick<Section, "name" | "tStart" | "tEnd">>,
+  patch: Partial<Pick<Section, "name" | "tStart" | "tEnd" | "color">>,
 ): Section[] {
   const cur = sections.find((s) => s.id === id);
   if (!cur) return normalizeSections(sections);
@@ -120,6 +162,7 @@ export function updateSection(
     name: patch.name ?? cur.name,
     tStart: patch.tStart ?? cur.tStart,
     tEnd: patch.tEnd ?? cur.tEnd,
+    color: patch.color ?? cur.color,
   });
   return upsertSection(sections, next);
 }
@@ -142,6 +185,8 @@ export function sectionById(
  * Copy cues that live in the source section into the target section's time
  * range, preserving each cue's offset from the source section start.
  * Optionally limit to `sourceCueIds` (still must fall inside the source).
+ * Per-department cue numbers follow the same nextDeptCueNumber scheme as
+ * place / Copy to… (not a section-local index).
  */
 export function copyCuesBetweenSections(
   cues: Cue[],

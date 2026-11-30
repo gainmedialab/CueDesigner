@@ -346,7 +346,7 @@ My_Show.cueproj.zip
     "departments": [],
     "cues": [],
     "sections": [
-      { "id": "…", "name": "Verse", "tStart": 0, "tEnd": 32 }
+      { "id": "…", "name": "Verse", "tStart": 0, "tEnd": 32, "color": "#3d8bfd" }
     ],
     "media": { "name": "track.wav", "durationSec": 600, "mimeType": "audio/wav" }
   },

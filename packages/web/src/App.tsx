@@ -4,6 +4,7 @@ import {
   clampTimelineZoom,
   copyCuesBetweenSections,
   copyCuesToDepartments,
+  updateSection as updateProjectSection,
   countdownDeptScopeLabel,
   countdownToCueSec,
   createCue,
@@ -5137,9 +5138,12 @@ export function App() {
                         }
                       }}
                     >
-                      <span className="ordinal" title="Section">
-                        §
-                      </span>
+                      <span
+                        className="section-swatch"
+                        style={{ background: s.color }}
+                        title="Section color"
+                        aria-hidden
+                      />
                       <span className="t">
                         {formatTime(s.tStart, timeMode, project.settings)}
                       </span>
@@ -5150,6 +5154,39 @@ export function App() {
                           · {cueCount}
                         </span>
                       </span>
+                      <input
+                        type="color"
+                        className="section-color-input"
+                        value={s.color}
+                        disabled={editsLocked}
+                        title={
+                          editsLocked
+                            ? SHOW_MODE_BANNER
+                            : `Color for ${s.name}`
+                        }
+                        aria-label={`Color for ${s.name}`}
+                        onClick={(e) => e.stopPropagation()}
+                        onChange={(e) => {
+                          e.stopPropagation();
+                          if (
+                            !allowShowEdit("projectSettings", "sections track")
+                          ) {
+                            return;
+                          }
+                          const color = e.target.value;
+                          setProject((p) =>
+                            touchProject({
+                              ...p,
+                              sections: updateProjectSection(
+                                p.sections,
+                                s.id,
+                                { color },
+                              ),
+                            }),
+                          );
+                          setSelectedSectionId(s.id);
+                        }}
+                      />
                     </li>
                   );
                 })}
@@ -5297,14 +5334,17 @@ export function App() {
                   <li
                     key={c.id}
                     className={`cue-row${selectedCueIds.includes(c.id) ? " selected" : ""}`}
-                    title={`Show order #${c.ordinalGlobal} · ${dept?.name ?? "?"} ${c.cueNoDept}`}
+                    title={`Dept ${c.cueNoDept} · show order #${c.ordinalGlobal} · ${dept?.name ?? "?"}`}
                     onClick={(e) => {
                       selectCue(c.id, { toggle: e.metaKey || e.ctrlKey });
                       seek(c.tAbs);
                     }}
                   >
-                    <span className="ordinal" title="Global show-order ordinal">
-                      #{c.ordinalGlobal}
+                    <span
+                      className="dept-cue-badge"
+                      title="Per-department cue number (same as timeline badge)"
+                    >
+                      {c.cueNoDept}
                     </span>
                     <span className="t">
                       {formatTime(c.tAbs, timeMode, project.settings)}
@@ -5312,9 +5352,14 @@ export function App() {
                     <span className="label">
                       <span style={{ color: dept?.color }}>{dept?.name ?? "?"}</span>
                       {" "}
-                      <span className="dept-cue-no">{c.cueNoDept}</span>
-                      {" "}
                       {c.label}
+                      <span
+                        className="show-ordinal"
+                        title="Global show-order ordinal"
+                      >
+                        {" "}
+                        · #{c.ordinalGlobal}
+                      </span>
                     </span>
                   </li>
                 );
