@@ -93,6 +93,8 @@ import {
   syncLockChipLabel,
 } from "@cuedesigner/core";
 import {
+  Suspense,
+  lazy,
   useCallback,
   useEffect,
   useLayoutEffect,
@@ -119,8 +121,6 @@ import {
   type ShortcutAction,
   type ShortcutBindings,
 } from "./shortcuts";
-import { ShortcutSettings } from "./ShortcutSettings";
-import { HelpPanel } from "./HelpPanel";
 import type { HelpSectionId } from "./helpContent";
 import {
   MEDIA_EMBED_MAX_BYTES,
@@ -131,17 +131,31 @@ import {
   getProjectMedia,
   putProjectMedia,
 } from "./mediaStore";
-import { ExportDialog } from "./ExportDialog";
-import { TempoTrack } from "./TempoTrack";
 import {
   loadTempoTrackVisible,
   saveTempoTrackVisible,
 } from "./tempoTrackPrefs";
-import { SectionsTrack } from "./SectionsTrack";
 import {
   loadSectionsTrackVisible,
   saveSectionsTrackVisible,
 } from "./sectionsTrackPrefs";
+
+/** Deferred UI — keeps the cold-start JS chunk lean until panels open. */
+const ShortcutSettings = lazy(() =>
+  import("./ShortcutSettings").then((m) => ({ default: m.ShortcutSettings })),
+);
+const HelpPanel = lazy(() =>
+  import("./HelpPanel").then((m) => ({ default: m.HelpPanel })),
+);
+const ExportDialog = lazy(() =>
+  import("./ExportDialog").then((m) => ({ default: m.ExportDialog })),
+);
+const TempoTrack = lazy(() =>
+  import("./TempoTrack").then((m) => ({ default: m.TempoTrack })),
+);
+const SectionsTrack = lazy(() =>
+  import("./SectionsTrack").then((m) => ({ default: m.SectionsTrack })),
+);
 import {
   base64ToUint8Array,
   loadOscPrefs,
@@ -3512,13 +3526,15 @@ export function App() {
                 aria-label="Keyboard shortcuts"
               >
                 {shortcutSettingsOpen ? (
-                  <ShortcutSettings
-                    open
-                    bindings={shortcutBindings}
-                    onChange={applyShortcutBindings}
-                    onReset={resetShortcutsToDefaults}
-                    onClose={() => setShortcutSettingsOpen(false)}
-                  />
+                  <Suspense fallback={null}>
+                    <ShortcutSettings
+                      open
+                      bindings={shortcutBindings}
+                      onChange={applyShortcutBindings}
+                      onReset={resetShortcutsToDefaults}
+                      onClose={() => setShortcutSettingsOpen(false)}
+                    />
+                  </Suspense>
                 ) : (
                   <>
                     <div className="help-popover-title">Shortcuts</div>
@@ -3628,13 +3644,17 @@ export function App() {
         </div>
       </div>
 
-      <HelpPanel
-        open={docsHelpOpen}
-        sectionId={helpSectionId}
-        onSectionChange={setHelpSectionId}
-        onClose={() => setDocsHelpOpen(false)}
-        onOpenShortcuts={() => openShortcutsHelp()}
-      />
+      {docsHelpOpen ? (
+        <Suspense fallback={null}>
+          <HelpPanel
+            open={docsHelpOpen}
+            sectionId={helpSectionId}
+            onSectionChange={setHelpSectionId}
+            onClose={() => setDocsHelpOpen(false)}
+            onOpenShortcuts={() => openShortcutsHelp()}
+          />
+        </Suspense>
+      ) : null}
 
       {timecodePanelOpen ? (
         <div
@@ -5128,52 +5148,56 @@ export function App() {
                 </div>
               </div>
               {tempoTrackVisible ? (
-                <TempoTrack
-                  settings={project.settings}
-                  durationSec={duration}
-                  playheadSec={currentTime}
-                  editsLocked={editsLocked}
-                  showModeBanner={SHOW_MODE_BANNER}
-                  allowEdit={() =>
-                    allowShowEdit("projectSettings", "tempo track")
-                  }
-                  snapTime={(t) =>
-                    applySnap(t, project.settings, false)
-                  }
-                  formatPlayheadTime={formatAbsoluteTime}
-                  onStatus={setStatus}
-                  onChangeMap={(tempoMap, bpm) => {
-                    setProject((p) =>
-                      updateSettings(p, { tempoMap, bpm }),
-                    );
-                  }}
-                />
+                <Suspense fallback={null}>
+                  <TempoTrack
+                    settings={project.settings}
+                    durationSec={duration}
+                    playheadSec={currentTime}
+                    editsLocked={editsLocked}
+                    showModeBanner={SHOW_MODE_BANNER}
+                    allowEdit={() =>
+                      allowShowEdit("projectSettings", "tempo track")
+                    }
+                    snapTime={(t) =>
+                      applySnap(t, project.settings, false)
+                    }
+                    formatPlayheadTime={formatAbsoluteTime}
+                    onStatus={setStatus}
+                    onChangeMap={(tempoMap, bpm) => {
+                      setProject((p) =>
+                        updateSettings(p, { tempoMap, bpm }),
+                      );
+                    }}
+                  />
+                </Suspense>
               ) : null}
               {sectionsTrackVisible ? (
-                <SectionsTrack
-                  sections={project.sections}
-                  durationSec={duration}
-                  playheadSec={currentTime}
-                  editsLocked={editsLocked}
-                  showModeBanner={SHOW_MODE_BANNER}
-                  selectedSectionId={selectedSectionId}
-                  onSelectSection={(id) => {
-                    setSelectedSectionId(id);
-                    setSectionNameDraft(null);
-                  }}
-                  allowEdit={() =>
-                    allowShowEdit("projectSettings", "sections track")
-                  }
-                  snapTime={(t) => applySnap(t, project.settings, false)}
-                  formatPlayheadTime={formatAbsoluteTime}
-                  onStatus={setStatus}
-                  onSeekSection={(section) => seek(section.tStart)}
-                  onChangeSections={(sections) => {
-                    setProject((p) =>
-                      touchProject({ ...p, sections }),
-                    );
-                  }}
-                />
+                <Suspense fallback={null}>
+                  <SectionsTrack
+                    sections={project.sections}
+                    durationSec={duration}
+                    playheadSec={currentTime}
+                    editsLocked={editsLocked}
+                    showModeBanner={SHOW_MODE_BANNER}
+                    selectedSectionId={selectedSectionId}
+                    onSelectSection={(id) => {
+                      setSelectedSectionId(id);
+                      setSectionNameDraft(null);
+                    }}
+                    allowEdit={() =>
+                      allowShowEdit("projectSettings", "sections track")
+                    }
+                    snapTime={(t) => applySnap(t, project.settings, false)}
+                    formatPlayheadTime={formatAbsoluteTime}
+                    onStatus={setStatus}
+                    onSeekSection={(section) => seek(section.tStart)}
+                    onChangeSections={(sections) => {
+                      setProject((p) =>
+                        touchProject({ ...p, sections }),
+                      );
+                    }}
+                  />
+                </Suspense>
               ) : null}
               <div className="tracks">
                 {project.departments.map((d, idx) => (
@@ -6006,12 +6030,16 @@ export function App() {
         </span>
       </footer>
 
-      <ExportDialog
-        project={project}
-        open={exportOpen}
-        onClose={() => setExportOpen(false)}
-        onStatus={setStatus}
-      />
+      {exportOpen ? (
+        <Suspense fallback={null}>
+          <ExportDialog
+            project={project}
+            open={exportOpen}
+            onClose={() => setExportOpen(false)}
+            onStatus={setStatus}
+          />
+        </Suspense>
+      ) : null}
     </div>
   );
 }
