@@ -111,7 +111,14 @@ assert.match(desktopDts, /\|\s*"help-alpha"/);
 assert.match(mainSrc, /label: "CueDesigner Help…"/);
 assert.match(mainSrc, /label: "Keyboard Shortcuts…"/);
 assert.match(mainSrc, /label: "Alpha Testing…"/);
-assert.match(mainSrc, /role: "help"/);
+assert.match(mainSrc, /helpSubmenu/);
+assert.match(mainSrc, /template\.push\(\{\s*label: isMac \? "Help"/);
+assert.doesNotMatch(
+  mainSrc,
+  /\.\.\.\(isMac\s*\?\s*\{\s*role:\s*"help"/,
+);
+assert.match(mainSrc, /Help missing from application menu/);
+assert.match(mainSrc, /getApplicationMenu/);
 assert.match(mainSrc, /Help menu items:/);
 assert.match(mainSrc, /sendFileAction\("help"/);
 assert.match(mainSrc, /sendFileAction\("shortcuts"/);
@@ -122,9 +129,11 @@ assert.match(preloadSrc, /"help"/);
 assert.match(preloadSrc, /"shortcuts"/);
 assert.match(preloadSrc, /"help-alpha"/);
 assert.match(appSrc, /dualPathFileActions/);
+assert.match(appSrc, /showInAppHelpMenu = true/);
+assert.match(appSrc, /data-testid="help-toggle"/);
+assert.match(appSrc, /openDocsHelp\("overview"\)/);
 assert.match(appSrc, /data-testid="help-open-docs-from-shortcuts"/);
-assert.match(appSrc, /Help → CueDesigner Help…/);
-assert.match(alphaMd, /macOS menu bar|Menu bar \*\*Help/i);
+assert.match(alphaMd, /0\.1\.0-alpha\.3/);
 
 console.log(
   JSON.stringify({

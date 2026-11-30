@@ -438,44 +438,42 @@ function installApplicationMenu(): Electron.Menu {
           : [{ role: "close" as const }]),
       ],
     },
-    {
-      // macOS: role "help" registers the standard Help menu (search field + items).
-      // Without the role, a plain "Help" label can be easy to miss / mis-ordered.
-      ...(isMac
-        ? { role: "help" as const }
-        : { label: "&Help" }),
-      submenu: [
-        {
-          label: "CueDesigner Help…",
-          click: (_item, browserWindow) =>
-            sendFileAction("help", browserWindow),
-        },
-        {
-          label: "Keyboard Shortcuts…",
-          accelerator: "CmdOrControl+/",
-          click: (_item, browserWindow) =>
-            sendFileAction("shortcuts", browserWindow),
-        },
-        {
-          label: "Alpha Testing…",
-          click: (_item, browserWindow) =>
-            sendFileAction("help-alpha", browserWindow),
-        },
-        ...(!isMac
-          ? [
-              { type: "separator" as const },
-              { role: "about" as const },
-            ]
-          : []),
-      ],
-    },
   ];
+
+  // Help must be a normal labeled top-level menu (same pattern as File/Window).
+  // Do NOT use role:"help" alone on macOS — Electron docs say non-label options
+  // for role items are ignored; packaged Electron 34 builds were observed with
+  // File…Window present and Help entirely absent from the system menu bar.
+  const helpSubmenu: Electron.MenuItemConstructorOptions[] = [
+    {
+      label: "CueDesigner Help…",
+      click: (_item, browserWindow) => sendFileAction("help", browserWindow),
+    },
+    {
+      label: "Keyboard Shortcuts…",
+      accelerator: "CmdOrControl+/",
+      click: (_item, browserWindow) =>
+        sendFileAction("shortcuts", browserWindow),
+    },
+    {
+      label: "Alpha Testing…",
+      click: (_item, browserWindow) =>
+        sendFileAction("help-alpha", browserWindow),
+    },
+    ...(!isMac
+      ? [
+          { type: "separator" as const },
+          { role: "about" as const },
+        ]
+      : []),
+  ];
+  template.push({
+    label: isMac ? "Help" : "&Help",
+    submenu: helpSubmenu,
+  });
+
   const menuLabelEntries = (want: string) => {
-    const item = template.find(
-      (entry) =>
-        entry.label === want ||
-        (want === "Help" && entry.role === "help"),
-    );
+    const item = template.find((entry) => entry.label === want);
     return Array.isArray(item?.submenu)
       ? item.submenu
           .filter((entry) => entry.type !== "separator")
@@ -488,11 +486,38 @@ function installApplicationMenu(): Electron.Menu {
   };
   const fileMenuEntries = menuLabelEntries(isMac ? "File" : "&File");
   const helpMenuEntries = menuLabelEntries(isMac ? "Help" : "&Help");
-  const menu = Menu.buildFromTemplate(template);
+  let menu = Menu.buildFromTemplate(template);
   Menu.setApplicationMenu(menu);
   applicationMenu = menu;
+
+  // Runtime assert: if Help vanished from the live menu, force a label-only rebuild.
+  const liveLabels = (Menu.getApplicationMenu()?.items ?? []).map(
+    (item) => item.label,
+  );
+  const helpVisible = liveLabels.some(
+    (label) => typeof label === "string" && /help/i.test(label),
+  );
+  if (!helpVisible) {
+    console.warn(
+      `[CueDesigner] Help missing from application menu after first set (${liveLabels.join(" | ") || "empty"}); forcing label-only Help`,
+    );
+    template[template.length - 1] = {
+      label: "Help",
+      submenu: helpSubmenu,
+    };
+    menu = Menu.buildFromTemplate(template);
+    Menu.setApplicationMenu(menu);
+    applicationMenu = menu;
+  }
+
+  const liveAfter = (Menu.getApplicationMenu()?.items ?? []).map(
+    (item) => item.label,
+  );
   console.log(
     `[CueDesigner] application menu installed (platform=${process.platform})`,
+  );
+  console.log(
+    `[CueDesigner] menu bar: ${liveAfter.join(" · ") || "(none)"}`,
   );
   console.log(`[CueDesigner] File menu items: ${fileMenuEntries.join(" | ")}`);
   console.log(`[CueDesigner] Help menu items: ${helpMenuEntries.join(" | ")}`);

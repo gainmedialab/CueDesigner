@@ -1,18 +1,19 @@
 # CueDesigner — macOS alpha testing
 
-Colleague alpha for the desktop show programmer. Build **0.1.0-alpha.2** (or newer `0.1.0-alpha.*`) from branch `cursor/mac-alpha-installer-377e` (PR #33) on a Mac, share the DMG/zip, and open **Help** in the **macOS menu bar** (top of the screen — not inside the app window).
+Colleague alpha for the desktop show programmer. Build **0.1.0-alpha.3** (or newer `0.1.0-alpha.*`) from branch `cursor/mac-alpha-installer-377e` (PR #33) on a Mac, share the DMG/zip, and open **Help**.
 
-**Where Help lives (Mac Electron):**
+**Where Help lives (Mac Electron) — verify About = 0.1.0-alpha.3:**
 
 | Path | What opens |
 |------|------------|
-| Menu bar **Help → CueDesigner Help…** | Full in-app Help panel (operator guide) |
+| Menu bar **Help → CueDesigner Help…** | Full in-app Help panel (operator guide) — must appear after Window |
 | Menu bar **Help → Keyboard Shortcuts…** (⌘/) | Shortcut list + Customize… |
 | Menu bar **Help → Alpha Testing…** | Help panel → alpha install / limits |
-| In-window **?** chip | Same shortcut list; buttons jump to full Help / Alpha |
-| Repo `ALPHA.md` / `docs/alpha-testing.md` | Tester install notes (not bundled as a separate window) |
+| Topbar **Help ▾** (in-window) | Same three items (always shown, including on macOS) |
+| In-window **?** chip | Opens the full Help panel |
+| Repo `ALPHA.md` / `docs/alpha-testing.md` | Tester install notes (not a separate app window) |
 
-macOS hides the in-app topbar Help/File menus (system menu bar only). Windows/web keep an in-app **Help** dropdown.
+If the system **Help** menu is still missing, use topbar **Help ▾** or **?** — both open the same docs.
 
 **Planning and export only. This software does not arm, enable, or fire pyrotechnic or SFX hardware.**
 
@@ -59,9 +60,9 @@ When Developer ID + notarization credentials exist later, set `CSC_LINK` / `APPL
 
 ## What to try (smoke) — PR #33
 
-Confirm **CueDesigner → About CueDesigner** shows **0.1.0-alpha.2** (or newer). Then:
+Confirm **CueDesigner → About CueDesigner** shows **0.1.0-alpha.3**. Then:
 
-1. **Menu bar Help** — look at the top of the screen (next to Window): **Help → CueDesigner Help…** opens the docs panel; walk a few topics. **Help → Keyboard Shortcuts…** and **Help → Alpha Testing…** work. Or click in-window **?** → **CueDesigner Help…**.
+1. **Help** — menu bar should show **… Window · Help**. Open **Help → CueDesigner Help…**. Also try topbar **Help ▾** and **?** (both open the docs panel).
 2. **File** — New → Import audio → place cues (**N**) → Save `.cueproj.json` → Open again (audio restores).
 3. **Share** — Share… → teammate **Open Shared…** (enters Show Mode by default).
 4. **Abs / TC / Mus** — clock + ruler + cue list stay consistent.

@@ -374,9 +374,13 @@ export function App() {
   helpMenuOpenRef.current = helpMenuOpen;
   const timecodePanelOpenRef = useRef(timecodePanelOpen);
   timecodePanelOpenRef.current = timecodePanelOpen;
-  /** Same visibility rule as File — native Window / Help menus on macOS Electron. */
+  /** Same visibility rule as File — native Window menu on macOS Electron. */
   const showInAppWindowMenu = showInAppFileMenu;
-  const showInAppHelpMenu = showInAppFileMenu;
+  /**
+   * Always show in-app Help (including macOS desktop). System Help can fail to
+   * appear in packaged Electron builds; topbar Help is the reliable fallback.
+   */
+  const showInAppHelpMenu = true;
 
   const openTimecodePanel = useCallback((focus: "sync" | "generate" = "sync") => {
     setTimecodeFocus(focus);
@@ -1401,18 +1405,19 @@ export function App() {
       freePlace = false,
     ) => {
       if (action === "help") {
-        setHelpOpen((prev) => {
-          const next = !prev;
-          if (next) {
-            setDocsHelpOpen(false);
-            setShellDrawer(null);
-            setFileMenuOpen(false);
-            setWindowMenuOpen(false);
-            setHelpMenuOpen(false);
-          }
-          return next;
-        });
-        setShortcutSettingsOpen(false);
+        // ? / help binding opens the full Help docs panel (not only shortcuts).
+        if (docsHelpOpenRef.current) {
+          setDocsHelpOpen(false);
+        } else {
+          setHelpSectionId("overview");
+          setDocsHelpOpen(true);
+          setHelpOpen(false);
+          setShortcutSettingsOpen(false);
+          setShellDrawer(null);
+          setFileMenuOpen(false);
+          setWindowMenuOpen(false);
+          setHelpMenuOpen(false);
+        }
         return;
       }
       if (action === "play") {
@@ -3318,16 +3323,18 @@ export function App() {
           <div className="help-wrap" ref={helpPopoverRef}>
             <button
               type="button"
-              className={`shell-toggle help-toggle${helpOpen ? " open" : ""}`}
-              aria-expanded={helpOpen}
-              aria-controls="shell-help-popover"
-              title={`Keyboard shortcuts (${shortcutLabel("help")})`}
+              className={`shell-toggle help-toggle${docsHelpOpen || helpOpen ? " open" : ""}`}
+              aria-expanded={docsHelpOpen || helpOpen}
+              aria-controls={
+                docsHelpOpen ? "help-docs-panel" : "shell-help-popover"
+              }
+              title={`CueDesigner Help (${shortcutLabel("help")})`}
+              data-testid="help-toggle"
               onClick={() => {
-                if (helpOpen) {
-                  setHelpOpen(false);
-                  setShortcutSettingsOpen(false);
+                if (docsHelpOpen) {
+                  setDocsHelpOpen(false);
                 } else {
-                  openShortcutsHelp();
+                  openDocsHelp("overview");
                 }
               }}
             >
