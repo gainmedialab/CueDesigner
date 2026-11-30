@@ -3533,8 +3533,8 @@ export function App() {
                       </li>
                       <li>⌘/Ctrl-click multi-select cues</li>
                       <li>
-                        Sections track (Grid chip): draw named ranges; Inspector
-                        renames / jumps; Copy section cues…
+                        Sections track (Grid chip): draw ranges; Inspector list
+                        renames inline; Copy section cues…
                       </li>
                       <li>
                         Full docs: menu bar{" "}
@@ -5129,14 +5129,15 @@ export function App() {
                 .sort((a, b) => a.tStart - b.tStart)
                 .map((s) => {
                   const cueCount = cuesInSection(project.cues, s).length;
+                  const editingName =
+                    selectedSectionId === s.id && sectionNameDraft != null;
                   return (
                     <li
                       key={s.id}
                       className={`cue-row${selectedSectionId === s.id ? " selected" : ""}`}
-                      title={`${s.name} · ${formatTime(s.tStart, timeMode, project.settings)} → ${formatTime(s.tEnd, timeMode, project.settings)} · ${cueCount} cue${cueCount === 1 ? "" : "s"}`}
+                      title={`${s.name} · ${formatTime(s.tStart, timeMode, project.settings)} → ${formatTime(s.tEnd, timeMode, project.settings)} · ${cueCount} cue${cueCount === 1 ? "" : "s"} · click name to rename`}
                       onClick={() => {
                         setSelectedSectionId(s.id);
-                        setSectionNameDraft(null);
                         seek(s.tStart);
                         if (!sectionsTrackVisible) {
                           setSectionsTrackVisible(true);
@@ -5153,10 +5154,79 @@ export function App() {
                       <span className="t">
                         {formatTime(s.tStart, timeMode, project.settings)}
                       </span>
-                      <span className="label">
-                        {s.name}
+                      <span className="label section-name-cell">
+                        <input
+                          type="text"
+                          className="section-name-input"
+                          data-testid="section-rename-input"
+                          value={editingName ? sectionNameDraft : s.name}
+                          disabled={editsLocked}
+                          readOnly={editsLocked}
+                          spellCheck={false}
+                          aria-label={`Rename ${s.name}`}
+                          title={
+                            editsLocked
+                              ? SHOW_MODE_BANNER
+                              : "Click to rename section"
+                          }
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setSelectedSectionId(s.id);
+                            seek(s.tStart);
+                          }}
+                          onFocus={() => {
+                            setSelectedSectionId(s.id);
+                            setSectionNameDraft(s.name);
+                            if (!sectionsTrackVisible) {
+                              setSectionsTrackVisible(true);
+                              saveSectionsTrackVisible(true);
+                            }
+                          }}
+                          onChange={(e) => {
+                            if (editsLocked) return;
+                            setSectionNameDraft(e.target.value);
+                          }}
+                          onBlur={() => {
+                            if (editsLocked) {
+                              setSectionNameDraft(null);
+                              return;
+                            }
+                            const raw = sectionNameDraft ?? s.name;
+                            const name = raw.trim() || "Section";
+                            setSectionNameDraft(null);
+                            if (name === s.name) return;
+                            if (
+                              !allowShowEdit(
+                                "projectSettings",
+                                "sections track",
+                              )
+                            ) {
+                              return;
+                            }
+                            setProject((p) =>
+                              touchProject({
+                                ...p,
+                                sections: updateProjectSection(
+                                  p.sections,
+                                  s.id,
+                                  { name },
+                                ),
+                              }),
+                            );
+                            setStatus(`Section renamed · ${name}`);
+                          }}
+                          onKeyDown={(e) => {
+                            e.stopPropagation();
+                            if (e.key === "Enter") {
+                              (e.target as HTMLInputElement).blur();
+                            }
+                            if (e.key === "Escape") {
+                              setSectionNameDraft(null);
+                              (e.target as HTMLInputElement).blur();
+                            }
+                          }}
+                        />
                         <span className="section-cue-count">
-                          {" "}
                           · {cueCount}
                         </span>
                       </span>
@@ -5198,140 +5268,6 @@ export function App() {
                 })}
             </ul>
           )}
-          {selectedSectionId &&
-          project.sections.some((s) => s.id === selectedSectionId) ? (
-            <div
-              className="inspector section-inspector"
-              data-testid="section-inspector"
-            >
-              <h2>Section</h2>
-              {(() => {
-                const selectedSection = project.sections.find(
-                  (s) => s.id === selectedSectionId,
-                )!;
-                return (
-                  <>
-                    <label>
-                      Name
-                      <input
-                        type="text"
-                        data-testid="section-rename-input"
-                        value={sectionNameDraft ?? selectedSection.name}
-                        disabled={editsLocked}
-                        readOnly={editsLocked}
-                        spellCheck={false}
-                        title={
-                          editsLocked
-                            ? SHOW_MODE_BANNER
-                            : "Rename section (also: double-click the lane block)"
-                        }
-                        onChange={(e) => {
-                          if (editsLocked) return;
-                          setSectionNameDraft(e.target.value);
-                        }}
-                        onFocus={() => {
-                          setSectionNameDraft(selectedSection.name);
-                        }}
-                        onBlur={() => {
-                          if (editsLocked) {
-                            setSectionNameDraft(null);
-                            return;
-                          }
-                          const raw =
-                            sectionNameDraft ?? selectedSection.name;
-                          const name = raw.trim() || "Section";
-                          setSectionNameDraft(null);
-                          if (name === selectedSection.name) return;
-                          if (
-                            !allowShowEdit(
-                              "projectSettings",
-                              "sections track",
-                            )
-                          ) {
-                            return;
-                          }
-                          setProject((p) =>
-                            touchProject({
-                              ...p,
-                              sections: updateProjectSection(
-                                p.sections,
-                                selectedSection.id,
-                                { name },
-                              ),
-                            }),
-                          );
-                          setStatus(`Section renamed · ${name}`);
-                        }}
-                        onKeyDown={(e) => {
-                          if (e.key === "Enter") {
-                            (e.target as HTMLInputElement).blur();
-                          }
-                          if (e.key === "Escape") {
-                            setSectionNameDraft(null);
-                            (e.target as HTMLInputElement).blur();
-                          }
-                        }}
-                      />
-                    </label>
-                    <label>
-                      Color
-                      <input
-                        type="color"
-                        value={selectedSection.color}
-                        disabled={editsLocked}
-                        title={
-                          editsLocked
-                            ? SHOW_MODE_BANNER
-                            : `Color for ${selectedSection.name}`
-                        }
-                        onChange={(e) => {
-                          if (
-                            !allowShowEdit(
-                              "projectSettings",
-                              "sections track",
-                            )
-                          ) {
-                            return;
-                          }
-                          setProject((p) =>
-                            touchProject({
-                              ...p,
-                              sections: updateProjectSection(
-                                p.sections,
-                                selectedSection.id,
-                                { color: e.target.value },
-                              ),
-                            }),
-                          );
-                        }}
-                      />
-                    </label>
-                    <div className="inspector-meta">
-                      {formatTime(
-                        selectedSection.tStart,
-                        timeMode,
-                        project.settings,
-                      )}
-                      {" → "}
-                      {formatTime(
-                        selectedSection.tEnd,
-                        timeMode,
-                        project.settings,
-                      )}
-                      {" · "}
-                      {cuesInSection(project.cues, selectedSection).length} cue
-                      {cuesInSection(project.cues, selectedSection).length === 1
-                        ? ""
-                        : "s"}
-                    </div>
-                    <p className="hint">
-                      Lane: double-click the block (or F2) to rename in place.
-                    </p>
-                  </>
-                );
-              })()}
-            </div>
-          ) : null}
           {project.sections.length >= 2 ? (
             <div className="copy-to-panel section-copy-panel">
               {!sectionCopyPanelOpen ? (

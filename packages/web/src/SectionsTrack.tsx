@@ -110,8 +110,6 @@ export function SectionsTrack({
     tStart: number;
     tEnd: number;
   } | null>(null);
-  const [renameId, setRenameId] = useState<string | null>(null);
-  const [renameDraft, setRenameDraft] = useState("");
 
   const duration = Math.max(0.001, durationSec);
 
@@ -126,15 +124,6 @@ export function SectionsTrack({
     },
     [duration],
   );
-
-  const commitRename = useCallback(() => {
-    if (!renameId) return;
-    const name = renameDraft.trim() || "Section";
-    onChangeSections(updateSection(sections, renameId, { name }));
-    setRenameId(null);
-    setRenameDraft("");
-    onStatus?.(`Section renamed · ${name}`);
-  }, [renameId, renameDraft, sections, onChangeSections, onStatus]);
 
   const onLanePointerDown = (e: ReactPointerEvent<HTMLDivElement>) => {
     if (editsLocked) return;
@@ -399,7 +388,7 @@ export function SectionsTrack({
         title={
           editsLocked
             ? showModeBanner
-            : "Drag to draw · drag block to move · edges to resize · double-click (or F2) to rename"
+            : "Drag to draw · drag block to move · edges to resize · rename in the Inspector list"
         }
       >
         {sections.map((section) => {
@@ -409,7 +398,6 @@ export function SectionsTrack({
             timeToLanePercent(section.tEnd, duration) - left,
           );
           const selected = selectedSectionId === section.id;
-          const renaming = renameId === section.id;
           return (
             <div
               key={section.id}
@@ -419,37 +407,15 @@ export function SectionsTrack({
                 width: `${width}%`,
                 ["--section-color" as string]: section.color,
               }}
-              title={`${section.name} · ${formatPlayheadTime(section.tStart)} → ${formatPlayheadTime(section.tEnd)} · double-click to rename`}
-              onPointerDown={(e) => {
-                // Double-click renames — skip drag so the block does not jump.
-                if (e.detail >= 2) {
-                  e.preventDefault();
-                  e.stopPropagation();
-                  onSelectSection(section.id);
-                  onSeekSection?.(section);
-                  if (editsLocked) return;
-                  if (!allowEdit()) return;
-                  setRenameId(section.id);
-                  setRenameDraft(section.name);
-                  return;
-                }
-                startBlockDrag(e, section, "move");
-              }}
+              title={`${section.name} · ${formatPlayheadTime(section.tStart)} → ${formatPlayheadTime(section.tEnd)} · rename in Inspector list`}
+              onPointerDown={(e) => startBlockDrag(e, section, "move")}
               onDoubleClick={(e) => {
-                // Handled on pointerdown (detail>=2); keep for accessibility.
                 e.preventDefault();
                 e.stopPropagation();
+                onSelectSection(section.id);
+                onSeekSection?.(section);
               }}
               onKeyDown={(e: ReactKeyboardEvent<HTMLDivElement>) => {
-                if (e.key === "F2" || (e.key === "Enter" && selected)) {
-                  e.preventDefault();
-                  onSelectSection(section.id);
-                  if (editsLocked) return;
-                  if (!allowEdit()) return;
-                  setRenameId(section.id);
-                  setRenameDraft(section.name);
-                  return;
-                }
                 if (!isDeleteKey(e.key, e.code)) return;
                 e.preventDefault();
                 onSelectSection(section.id);
@@ -465,30 +431,7 @@ export function SectionsTrack({
                   startBlockDrag(e, section, "resize-start")
                 }
               />
-              {renaming ? (
-                <input
-                  className="sections-track-rename"
-                  value={renameDraft}
-                  autoFocus
-                  onChange={(e) => setRenameDraft(e.target.value)}
-                  onBlur={commitRename}
-                  onKeyDown={(e) => {
-                    e.stopPropagation();
-                    if (e.key === "Enter") {
-                      e.preventDefault();
-                      commitRename();
-                    }
-                    if (e.key === "Escape") {
-                      e.preventDefault();
-                      setRenameId(null);
-                      setRenameDraft("");
-                    }
-                  }}
-                  onPointerDown={(e) => e.stopPropagation()}
-                />
-              ) : (
-                <span className="sections-track-name">{section.name}</span>
-              )}
+              <span className="sections-track-name">{section.name}</span>
               <span
                 className="sections-track-handle end"
                 onPointerDown={(e) => startBlockDrag(e, section, "resize-end")}
