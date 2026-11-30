@@ -1004,7 +1004,7 @@ if (!gotLock) {
     });
 
     if (process.platform === "darwin") {
-      // About must show ShowCueDesigner + full semver (e.g. 0.1.0-alpha.6).
+      // About must show ShowCueDesigner + full semver (e.g. 0.1.0-alpha.8).
       // Plain "0.1.0" or name "CueDesigner" means a stale Applications copy.
       const ver = appVersionLabel();
       app.setAboutPanelOptions({

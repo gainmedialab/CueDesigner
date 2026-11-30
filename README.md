@@ -56,17 +56,17 @@ CUEDESIGNER_DEV_URL=http://localhost:5173 npm run dev:electron
 
 ### Package a macOS DMG / zip (alpha)
 
-Requires a **macOS** host and the PR branch (not stale `main`). Version must be **`0.1.0-alpha.N`** — if About shows plain `0.1.0`, you built the wrong ref. Builds core + web, copies the renderer, then electron-builder:
+Requires a **macOS** host and up-to-date **`main`**. Version must be **`0.1.0-alpha.N`** — if About shows plain `0.1.0`, you built the wrong ref. Builds core + web, copies the renderer, then electron-builder:
 
 ```bash
-git checkout cursor/showcuedesigner-rename-e54e && git pull
-node -p "require('./packages/electron/package.json').version"   # → 0.1.0-alpha.6
+git checkout main && git pull
+node -p "require('./packages/electron/package.json').version"   # → 0.1.0-alpha.8
 # if prior hdiutil detach failed: hdiutil detach /dev/diskN -force
 rm -rf packages/electron/renderer packages/electron/release
-npm run package:mac   # refuses plain 0.1.0; expects ShowCueDesigner-0.1.0-alpha.6-mac-*.dmg
+npm run package:mac   # refuses plain 0.1.0; expects ShowCueDesigner-0.1.0-alpha.8-mac-*.dmg
 ```
 
-Artifact: `packages/electron/release/ShowCueDesigner-0.1.0-alpha.6-mac-<arch>.dmg` (+ `.zip`). Discard any `CueDesigner-*-mac-*.dmg` or plain `*-0.1.0-mac-*.dmg`. Quit old apps, install `/Applications/ShowCueDesigner.app`, confirm About name **ShowCueDesigner** + title = **0.1.0-alpha.6**. Full steps: [`ALPHA.md`](ALPHA.md).
+Artifact: `packages/electron/release/ShowCueDesigner-0.1.0-alpha.8-mac-<arch>.dmg` (+ `.zip`). Discard any `CueDesigner-*-mac-*.dmg` or plain `*-0.1.0-mac-*.dmg`. Quit old apps, install `/Applications/ShowCueDesigner.app`, confirm About name **ShowCueDesigner** + title = **0.1.0-alpha.8**. Full steps: [`ALPHA.md`](ALPHA.md).
 
 Help: menu bar **Help** (after Window) · topbar **Help ▾** · **?** docs panel.
 
