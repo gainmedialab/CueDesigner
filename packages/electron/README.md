@@ -33,7 +33,7 @@ npm run start:electron
 npm run dev:electron
 ```
 
-`dev` / `start` / `prepare:renderer` all run `ensure-web-dist.mjs` first so a branch checkout cannot leave Electron loading a **stale** `packages/web/dist` (e.g. alpha.5 UI with no Sections chip while source already has Sections).
+`dev` / `start` / `prepare:renderer` / root `dev:electron` all run `ensure-web-dist.mjs`, which builds **core then web** (never web alone). That refreshes `packages/web/dist` and avoids TS errors like missing `copyCuesBetweenSections` / `Project.sections` when core dist was stale. Web’s own `prebuild` also builds core if you run `npm run build -w @cuedesigner/web` by itself.
 
 Full monorepo build still works:
 
@@ -43,14 +43,15 @@ npm run start -w @cuedesigner/electron
 ```
 
 `npm run build` refreshes `packages/web/dist` **and** copies it into `packages/electron/renderer/`.  
-`npm run start` refreshes web again, re-copies the renderer, then launches Electron.
+`npm run start` refreshes core→web again, re-copies the renderer, then launches Electron.
 
 Unpackaged Electron prefers `packages/web/dist` over any leftover `renderer/` folder so a prior `package:mac` / `package:win` cannot serve a stale UI after you rebuild. Packaged apps still load `renderer/` from inside the app bundle.
 
 **If the log says** `loading unpackaged UI from …/packages/web/dist/index.html` **but the UI looks old:** quit Electron, then from repo root:
 
 ```bash
-npm run build -w @cuedesigner/core && npm run build -w @cuedesigner/web
+npm run build:web
+# same as: npm run build -w @cuedesigner/core && npm run build -w @cuedesigner/web
 # confirm Sections is in the bundle:
 #   rg -l "sections-track-toggle" packages/web/dist/assets/*.js
 npm run start:electron
