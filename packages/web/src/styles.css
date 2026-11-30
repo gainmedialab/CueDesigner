@@ -1444,6 +1444,184 @@ button.mode-toggle.edit {
   cursor: grabbing;
 }
 
+/* Cubase Arrangement-style Sections track (under ruler / Tempo, above depts) */
+.sections-track {
+  display: grid;
+  grid-template-columns: 100px 1fr;
+  align-items: stretch;
+  height: 44px;
+  margin: 0.1rem 0 0.15rem;
+}
+
+.sections-track-label {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 0.12rem;
+  padding-right: 0.4rem;
+  position: sticky;
+  left: 0;
+  z-index: 4;
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.02), transparent 40%),
+    var(--bg);
+}
+
+.sections-track-title {
+  font-size: 0.75rem;
+  color: var(--text-muted);
+  letter-spacing: 0.02em;
+}
+
+.sections-track-meta {
+  font-family: var(--mono);
+  font-size: 0.55rem;
+  color: var(--text-muted);
+  opacity: 0.75;
+}
+
+.sections-track-add-btn,
+.sections-track-remove-btn {
+  border: 1px solid var(--border);
+  background: var(--bg);
+  color: var(--text);
+  border-radius: 4px;
+  font-size: 0.62rem;
+  font-family: var(--mono);
+  padding: 0.08rem 0.3rem;
+  cursor: pointer;
+  align-self: flex-start;
+}
+
+.sections-track-remove-btn {
+  width: 1.35rem;
+  padding: 0;
+  color: var(--text-muted);
+}
+
+.sections-track-add-btn:disabled,
+.sections-track-remove-btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.sections-track-lane {
+  position: relative;
+  background: rgba(255, 255, 255, 0.02);
+  border-radius: 4px;
+  box-shadow: inset 0 0 0 1px var(--border);
+  overflow: hidden;
+  min-width: 0;
+  cursor: crosshair;
+  touch-action: none;
+}
+
+.sections-track.locked .sections-track-lane {
+  cursor: default;
+}
+
+.sections-track-block {
+  position: absolute;
+  top: 4px;
+  bottom: 4px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0;
+  padding: 0 0.35rem;
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--accent) 22%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 45%, #2a3444);
+  color: var(--text);
+  font-size: 0.68rem;
+  font-weight: 600;
+  cursor: grab;
+  z-index: 2;
+  overflow: hidden;
+  user-select: none;
+}
+
+.sections-track-block.selected {
+  background: color-mix(in srgb, var(--accent) 38%, transparent);
+  box-shadow:
+    inset 0 0 0 1px color-mix(in srgb, var(--accent) 70%, #fff),
+    0 0 0 1px color-mix(in srgb, var(--accent) 30%, transparent);
+}
+
+.sections-track-block.drafting {
+  pointer-events: none;
+  opacity: 0.55;
+  background: color-mix(in srgb, var(--accent) 18%, transparent);
+}
+
+.sections-track-block:active {
+  cursor: grabbing;
+}
+
+.sections-track-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 100%;
+  pointer-events: none;
+}
+
+.sections-track-rename {
+  width: 100%;
+  min-width: 0;
+  border: 1px solid var(--accent);
+  background: var(--bg);
+  color: var(--text);
+  border-radius: 3px;
+  font-size: 0.68rem;
+  font-weight: 600;
+  padding: 0.05rem 0.25rem;
+}
+
+.sections-track-handle {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 6px;
+  cursor: ew-resize;
+  z-index: 3;
+}
+
+.sections-track-handle.start {
+  left: 0;
+}
+
+.sections-track-handle.end {
+  right: 0;
+}
+
+.section-list .section-cue-count {
+  color: var(--text-muted);
+  font-weight: 500;
+  font-size: 0.75em;
+}
+
+.section-copy-panel {
+  margin-bottom: 0.75rem;
+}
+
+.section-copy-field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  font-size: 0.78rem;
+  color: var(--text-muted);
+  margin-bottom: 0.35rem;
+}
+
+.section-copy-field select {
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 0.3rem 0.45rem;
+  color: var(--text);
+}
+
 .grid-field select {
   background: var(--bg);
   border: 1px solid var(--border);

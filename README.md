@@ -135,6 +135,7 @@ Open the **Grid** drawer from the transport trailing chips:
 |---------|----------------|
 | **BPM** | Under **Timing ▾** — primary / first-segment tempo (whole BPM only); kept in sync with the first tempo-map event |
 | **Tempo track** | Chip toggles the timeline Tempo lane (under the ruler). Edit Jump/Ramp points there; **+ playhead** inserts at the playhead. Grid, snap, musical position, and Click follow jump holds and linear BPM ramps |
+| **Sections** | Chip toggles the Arrangement-style Sections lane (named song ranges under the ruler). Drag to draw, edges to resize, double-click to rename. Inspector lists sections (click jumps playhead); **Copy section cues…** pastes into another section keeping relative offsets |
 | **Time sig** | Under **Timing ▾** — beats per bar / beat unit (e.g. 4/4) |
 | **Downbeat** | Offset of bar 1 beat 1 from file start (seconds); shared by snap, grid, musical time, and click |
 | **Snap** | Grid resolution: Bar, Beat, 1/4, 1/8, 1/16, 1/32 |
@@ -146,7 +147,9 @@ Open the **Grid** drawer from the transport trailing chips:
 
 **Tempo track:** Cubase-style lane under the ruler — click to add a point, drag points (time + BPM; first point stays on the downbeat), double-click or **Jump/Ramp** to set the outgoing segment. Show Mode locks edits; Abs/TC stay absolute (`tAbs`).
 
-**Bypass:** hold **Alt** (Option on macOS) while placing a cue or dragging to keep free timing. Timeline shows a visible grid. Settings persist in `.cueproj.json` under `project.settings` (`bpm`, `tempoMap` with optional `curve: "ramp"`, `timeSignature`, `downbeatOffsetSec`, `gridResolution`, `snapEnabled`, `timelineZoom`, `metronomeEnabled`, `metronomeVolume`, `fps`, `showTcOffsetSec`). Changing tempo **reinterprets** musical labels / snap; cue absolute times are unchanged.
+**Sections track:** Cubase Arrangement-style named ranges on the same lane family as Tempo. Draw on the lane (or **+ playhead**), rename via double-click, Delete removes the selection. Sections persist in `.cueproj.json` as `project.sections` (`id`, `name`, `tStart`, `tEnd`). **Copy section cues…** in the inspector copies cues from one section into another, preserving each cue’s offset from the source start. **Alt/⌥-drag** a cue (or multi-selection) duplicates with relative spacing kept; plain multi-drag moves the selection together.
+
+**Bypass:** hold **Alt** (Option on macOS) while placing a cue or during a normal (non-copy) drag to keep free timing. Starting a cue drag with **Alt/⌥** held copies instead. Timeline shows a visible grid. Settings persist in `.cueproj.json` under `project.settings` (`bpm`, `tempoMap` with optional `curve: "ramp"`, `timeSignature`, `downbeatOffsetSec`, `gridResolution`, `snapEnabled`, `timelineZoom`, `metronomeEnabled`, `metronomeVolume`, `fps`, `showTcOffsetSec`). Changing tempo **reinterprets** musical labels / snap; cue absolute times are unchanged.
 
 **Keyboard shortcuts** (ignored while typing in inputs; no Ctrl/⌘/Alt chords). Open **?** in the transport row for the list, or **Customize…** to remap any binding (persisted in local app prefs; **Reset to Defaults** restores the table below). Electron keeps the bare-letter bridge in sync so remapped keys still reach the page on macOS and Windows.
 
@@ -165,7 +168,8 @@ Open the **Grid** drawer from the transport trailing chips:
 | **L** | Toggle rehearsal loop arm (wrap B→A while playing) |
 | **?** | Toggle shortcut help popover |
 | **Esc** | Close shell drawers / help / customize |
-| ⌘/Ctrl-click | Multi-select cues (for **Copy to…** / multi-delete) |
+| ⌘/Ctrl-click | Multi-select cues (for **Copy to…** / multi-delete / multi-drag) |
+| **Alt/⌥-drag** | Copy selected cue(s), keeping relative spacing |
 
 ## Rehearsal loop + countdown (Phase 1)
 
@@ -341,6 +345,9 @@ My_Show.cueproj.zip
     },
     "departments": [],
     "cues": [],
+    "sections": [
+      { "id": "…", "name": "Verse", "tStart": 0, "tEnd": 32 }
+    ],
     "media": { "name": "track.wav", "durationSec": 600, "mimeType": "audio/wav" }
   },
   "mediaDataUrl": "data:audio/wav;base64,... (optional, when ≤ 8 MiB)"

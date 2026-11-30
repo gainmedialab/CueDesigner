@@ -9,6 +9,7 @@ export type HelpSectionId =
   | "time"
   | "grid"
   | "tempo"
+  | "sections"
   | "timecode"
   | "loop"
   | "osc"
@@ -81,7 +82,8 @@ export const HELP_SECTIONS: HelpSection[] = [
       "Click — metronome on the beat grid while playing (C); Vol sets level",
       "Zoom / Follow — − / slider / + or G / H; Follow (F) keeps the playhead in view",
       "Timing ▾ — BPM, time signature, downbeat, FPS, TC offset (Show Mode locks edits)",
-      "Hold Alt / Option while placing or dragging to bypass snap",
+      "Tempo track / Sections chips — toggle Arrangement-style lanes under the ruler",
+      "Hold Alt / Option while placing or during a normal drag to bypass snap",
       "Ctrl/⌘ + wheel zooms toward the cursor",
     ],
   },
@@ -96,6 +98,20 @@ export const HELP_SECTIONS: HelpSection[] = [
       "First point stays on the downbeat; Show Mode locks tempo edits",
       "Import Tempo MIDI… (File) for Logic/Cubase maps",
       "No dense Grid point list — the lane is the primary editor",
+    ],
+  },
+  {
+    id: "sections",
+    title: "Sections track",
+    paragraphs: [
+      "The Sections chip (Grid drawer) toggles an Arrangement-style lane for named song ranges — same family as the Tempo track. Sections persist in the project file.",
+    ],
+    bullets: [
+      "Drag on the lane to draw a range, or use + playhead; double-click a block to rename; edge handles resize",
+      "Inspector Sections list — click a row to jump the playhead to that section start",
+      "Copy section cues… — paste cues from one section into another, keeping offsets from the source start",
+      "Alt/⌥-drag selected cues to copy them with relative spacing; plain multi-drag moves the selection together",
+      "Show Mode locks section edits",
     ],
   },
   {
@@ -148,7 +164,8 @@ export const HELP_SECTIONS: HelpSection[] = [
     ],
     bullets: [
       "N / Cue at playhead — one cue per checked Place on department",
-      "Double-click a track to place; drag to move (Show Mode blocks)",
+      "Double-click a track to place; drag to move (Show Mode blocks); multi-drag moves the selection together",
+      "Alt/⌥-drag — copy selected cue(s), keeping relative spacing",
       "Copy to… — duplicate selected cue(s) onto other departments",
       "⌘/Ctrl-click multi-select",
       "Pyro/SFX department shows planning-only safety copy",

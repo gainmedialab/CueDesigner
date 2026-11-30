@@ -121,6 +121,7 @@ export function createProject(name = "Untitled Show"): Project {
     settings: defaultSettings(),
     departments: createSeededDepartments(createId),
     cues: [],
+    sections: [],
     media: null,
   };
 }

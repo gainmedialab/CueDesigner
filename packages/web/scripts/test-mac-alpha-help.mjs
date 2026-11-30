@@ -93,6 +93,7 @@ const requiredTopics = [
   "time",
   "grid",
   "tempo",
+  "sections",
   "timecode",
   "loop",
   "osc",
@@ -106,6 +107,7 @@ for (const id of requiredTopics) {
   assert.match(helpContent, new RegExp(`id:\\s*"${id}"`));
 }
 assert.match(helpContent, /Tempo track/);
+assert.match(helpContent, /Sections track/);
 assert.match(helpContent, /Timing ▾|Timing/);
 assert.match(helpContent, /Planning and export only/);
 assert.match(helpPanel, /data-testid="help-docs-panel"/);

@@ -4,6 +4,7 @@ import {
   clampTimelineZoom,
   defaultSettings,
 } from "./project.js";
+import { normalizeSections } from "./sections.js";
 import { normalizeTempoMap } from "./tempoMap.js";
 import { isFrameRateLabel } from "./time.js";
 import {
@@ -155,9 +156,11 @@ export function deserializeProject(json: string): ProjectFile {
   // Accept both wrapped { project } and bare Project for flexibility
   const projectRaw = "project" in root ? root.project : root;
   assertProjectShape(projectRaw);
+  const rawRecord = projectRaw as Project & { sections?: unknown };
   const normalized: Project = {
     ...projectRaw,
     settings: normalizeSettings(projectRaw.settings),
+    sections: normalizeSections(rawRecord.sections),
   };
   return {
     project: normalized,
