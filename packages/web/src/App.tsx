@@ -1524,7 +1524,11 @@ export function App() {
         }
         return;
       }
-      if (isTextEntryTarget(e.target)) return;
+      // Section rename / cue fields / any text input — let characters through.
+      // Check both event target and activeElement (capture-phase edge cases).
+      if (isTextEntryTarget(e.target) || isTextEntryTarget(document.activeElement)) {
+        return;
+      }
 
       // Escape closes Help docs / Timecode / File / drawers / shortcuts / Timing ▾ first.
       if (e.code === "Escape" || e.key === "Escape") {
@@ -1635,7 +1639,14 @@ export function App() {
 
     const runDesktopAction = (action: string) => {
       if (exportOpenRef.current) return;
-      if (isTextEntryTarget(document.activeElement)) return;
+      // Electron before-input still nudges IPC for bare letters; suppress while
+      // typing so remapped C/N/… do not steal section-rename / cue-label keys.
+      if (
+        isTextEntryTarget(document.activeElement) ||
+        isTextEntryTarget(document.querySelector(":focus"))
+      ) {
+        return;
+      }
       // Legacy aliases from older Electron builds.
       let normalized: ShortcutAction | "placeCueFree" = action as ShortcutAction;
       if (action === "toggle-click") normalized = "click";

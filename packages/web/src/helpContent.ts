@@ -108,7 +108,7 @@ export const HELP_SECTIONS: HelpSection[] = [
     ],
     bullets: [
       "Drag on the lane to draw a range, or + at playhead; edge handles resize",
-      "Rename inline in the Inspector Sections list — click/focus the name field",
+      "Rename inline in the Inspector Sections list — click/focus the name field (shortcuts like C/N are suppressed while typing)",
       "Pick a color per section in the list — blocks and list use that color",
       "Click a section row (outside the name field) to jump the playhead to that start",
       "Copy section cues… — paste cues from one section into another, keeping offsets from the source start; new cues get the next per-department numbers (same scheme as place / Copy to…)",
