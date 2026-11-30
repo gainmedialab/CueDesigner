@@ -26,7 +26,7 @@ function fail(msg) {
       `  version there: ${version || "(missing)"}\n` +
       `  root version:  ${rootVersion || "(missing)"}\n` +
       `  Fix:\n` +
-      `    git fetch origin && git checkout cursor/showcuedesigner-rename-e54e && git pull\n` +
+      `    git fetch origin && git checkout main && git pull\n` +
       `    node -p "require('./packages/electron/package.json').version"\n` +
       `    # must print 0.1.0-alpha.N — then:\n` +
       `    rm -rf packages/electron/renderer packages/electron/release\n` +

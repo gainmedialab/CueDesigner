@@ -165,11 +165,12 @@ assert.match(appSrc, /showInAppHelpMenu = true/);
 assert.match(appSrc, /data-testid="help-toggle"/);
 assert.match(appSrc, /openDocsHelp\("overview"\)/);
 assert.match(appSrc, /data-testid="help-open-docs-from-shortcuts"/);
-assert.match(alphaMd, /0\.1\.0-alpha\.6/);
+assert.match(alphaMd, /0\.1\.0-alpha\.8/);
 assert.match(alphaMd, /Wrong build check/);
-assert.match(alphaMd, /ShowCueDesigner-0\.1\.0-alpha\.6-mac-/);
+assert.match(alphaMd, /ShowCueDesigner-0\.1\.0-alpha\.8-mac-/);
 assert.match(alphaMd, /Refusing to package version|refuses/i);
 assert.match(alphaMd, /hdiutil detach/);
+assert.match(alphaMd, /git checkout main/);
 
 console.log(
   JSON.stringify({
