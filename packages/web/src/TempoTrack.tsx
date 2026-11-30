@@ -141,6 +141,8 @@ export function TempoTrack({
   const laneRef = useRef<HTMLDivElement>(null);
   const pointRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const [dragIdx, setDragIdx] = useState<number | null>(null);
+  /** Live BPM while dragging a point (shown as a floating label). */
+  const [dragBpm, setDragBpm] = useState<number | null>(null);
   const [selectedIdx, setSelectedIdx] = useState<number | null>(null);
 
   const duration = Math.max(0.001, durationSec);
@@ -234,6 +236,7 @@ export function TempoTrack({
     e.stopPropagation();
     setSelectedIdx(idx);
     setDragIdx(idx);
+    setDragBpm(events[idx]?.bpm ?? null);
     e.currentTarget.focus();
     (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
   };
@@ -249,9 +252,11 @@ export function TempoTrack({
       dragIdx === 0
         ? prev.tAbs
         : snapTime(Math.max(0, hit.tAbs));
+    const bpm = clampBpm(hit.bpm);
+    setDragBpm(bpm);
     // Rebuild map: move this index (geometry from timestamps)
     const map = events.map((ev, i) =>
-      i === dragIdx ? { tAbs, bpm: hit.bpm } : { tAbs: ev.tAbs, bpm: ev.bpm },
+      i === dragIdx ? { tAbs, bpm } : { tAbs: ev.tAbs, bpm: ev.bpm },
     );
     onChangeMap(map, map[0]!.bpm);
   };
@@ -264,6 +269,7 @@ export function TempoTrack({
       // already released
     }
     setDragIdx(null);
+    setDragBpm(null);
   };
 
   const toggleCurve = (idx: number) => {
@@ -443,19 +449,23 @@ export function TempoTrack({
           const isLast = idx === events.length - 1;
           const coincident =
             next != null && isSameTempoTime(ev.tAbs, next.tAbs);
+          const dragging = dragIdx === idx;
+          const liveBpm = dragging && dragBpm != null ? dragBpm : ev.bpm;
           return (
             <button
               key={`${ev.tAbs}-${ev.bpm}-${idx}`}
               type="button"
-              className={`tempo-track-point${selectedIdx === idx ? " selected" : ""}${kind === "ramp" && !isLast ? " ramp" : ""}${coincident ? " jump-pair" : ""}`}
+              className={`tempo-track-point${selectedIdx === idx ? " selected" : ""}${kind === "ramp" && !isLast ? " ramp" : ""}${coincident ? " jump-pair" : ""}${dragging ? " dragging" : ""}`}
               style={{ left: `${left}%`, top: `${top}%` }}
               disabled={editsLocked}
               title={
                 editsLocked
                   ? showModeBanner
-                  : `${ev.bpm} BPM @ ${ev.tAbs.toFixed(3)}s${isLast ? "" : ` · ${kind}`}`
+                  : `${liveBpm} BPM @ ${ev.tAbs.toFixed(3)}s${isLast ? "" : ` · ${kind}`}`
               }
-              aria-label={`Tempo point ${idx + 1}: ${ev.bpm} BPM`}
+              aria-label={`Tempo point ${idx + 1}: ${liveBpm} BPM`}
+              aria-valuenow={liveBpm}
+              aria-valuetext={`${liveBpm} BPM`}
               ref={(el) => {
                 pointRefs.current[idx] = el;
               }}
@@ -473,6 +483,19 @@ export function TempoTrack({
             />
           );
         })}
+        {dragIdx != null && dragBpm != null && events[dragIdx] ? (
+          <div
+            className="tempo-track-drag-bpm"
+            data-testid="tempo-drag-bpm"
+            style={{
+              left: `${timeToLanePercent(events[dragIdx]!.tAbs, duration)}%`,
+              top: `${bpmToYPct(events[dragIdx]!.bpm, lo, hi)}%`,
+            }}
+            aria-live="polite"
+          >
+            {Math.round(dragBpm)} BPM
+          </div>
+        ) : null}
       </div>
     </div>
   );

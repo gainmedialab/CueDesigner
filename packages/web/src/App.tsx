@@ -2,6 +2,7 @@ import {
   addDepartment,
   clampBpm,
   clampTimelineZoom,
+  copyAllCuesBetweenDepartments,
   copyCuesBetweenSections,
   copyCuesToDepartments,
   updateSection as updateProjectSection,
@@ -221,10 +222,21 @@ export function App() {
   /** Department targets for Copy to… (other depts only). */
   const [copyTargetDeptIds, setCopyTargetDeptIds] = useState<string[]>([]);
   const [copyPanelOpen, setCopyPanelOpen] = useState(false);
+  /** Copy all cues from one department track onto another (not section copy). */
+  const [trackCopyPanelOpen, setTrackCopyPanelOpen] = useState(false);
+  const [trackCopySourceId, setTrackCopySourceId] = useState<string>("");
+  const [trackCopyTargetId, setTrackCopyTargetId] = useState<string>("");
   /** Copy cues from one section into another (relative offsets). */
   const [sectionCopySourceId, setSectionCopySourceId] = useState<string>("");
   const [sectionCopyTargetId, setSectionCopyTargetId] = useState<string>("");
   const [sectionCopyPanelOpen, setSectionCopyPanelOpen] = useState(false);
+  /**
+   * Opt-in: limit section copy to the current cue selection.
+   * Default off so a leftover single-cue selection (common after placing on
+   * Lighting / Audio / …) does not silently copy only that one cue.
+   */
+  const [sectionCopySelectedOnly, setSectionCopySelectedOnly] =
+    useState(false);
   /** Selected Arrangement section (lane + inspector list). */
   const [selectedSectionId, setSelectedSectionId] = useState<string | null>(
     null,
@@ -4969,6 +4981,152 @@ export function App() {
               </>
             )}
           </div>
+          {project.departments.length >= 2 ? (
+            <div className="copy-to-panel track-copy-panel">
+              {!trackCopyPanelOpen ? (
+                <button
+                  type="button"
+                  data-testid="track-copy-open"
+                  disabled={editsLocked}
+                  title={
+                    editsLocked
+                      ? SHOW_MODE_BANNER
+                      : "Copy every cue from one department track onto another (same times, new cue numbers) — not section copy"
+                  }
+                  onClick={() => {
+                    if (!allowShowEdit("copyCue", "copy cue")) return;
+                    const source =
+                      (activeDeptId &&
+                        project.departments.find((d) => d.id === activeDeptId)) ||
+                      project.departments[0]!;
+                    const target =
+                      project.departments.find((d) => d.id !== source.id) ??
+                      project.departments[1]!;
+                    setTrackCopySourceId(source.id);
+                    setTrackCopyTargetId(target.id);
+                    setTrackCopyPanelOpen(true);
+                  }}
+                >
+                  Copy track cues…
+                </button>
+              ) : (
+                <>
+                  <p className="copy-to-label">Copy all cues between tracks</p>
+                  <p className="hint">
+                    Copies every cue on the source department onto the target
+                    at the same times (relative gaps kept). New per-dept
+                    numbers. Not the same as Copy section cues….
+                  </p>
+                  <label className="section-copy-field">
+                    From track
+                    <select
+                      data-testid="track-copy-source"
+                      value={trackCopySourceId}
+                      disabled={editsLocked}
+                      onChange={(e) => {
+                        const next = e.target.value;
+                        setTrackCopySourceId(next);
+                        if (next === trackCopyTargetId) {
+                          const other = project.departments.find(
+                            (d) => d.id !== next,
+                          );
+                          if (other) setTrackCopyTargetId(other.id);
+                        }
+                      }}
+                    >
+                      {project.departments.map((d) => (
+                        <option key={d.id} value={d.id}>
+                          {d.name}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <label className="section-copy-field">
+                    Onto track
+                    <select
+                      data-testid="track-copy-target"
+                      value={trackCopyTargetId}
+                      disabled={editsLocked}
+                      onChange={(e) => setTrackCopyTargetId(e.target.value)}
+                    >
+                      {project.departments.map((d) => (
+                        <option
+                          key={d.id}
+                          value={d.id}
+                          disabled={d.id === trackCopySourceId}
+                        >
+                          {d.name}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <div className="copy-to-actions">
+                    <button
+                      type="button"
+                      className="primary"
+                      data-testid="track-copy-confirm"
+                      disabled={
+                        editsLocked ||
+                        !trackCopySourceId ||
+                        !trackCopyTargetId ||
+                        trackCopySourceId === trackCopyTargetId
+                      }
+                      onClick={() => {
+                        if (!allowShowEdit("copyCue", "copy cue")) return;
+                        const sourceDept = project.departments.find(
+                          (d) => d.id === trackCopySourceId,
+                        );
+                        const targetDept = project.departments.find(
+                          (d) => d.id === trackCopyTargetId,
+                        );
+                        if (!sourceDept || !targetDept) return;
+                        if (sourceDept.id === targetDept.id) return;
+                        const sourceCount = project.cues.filter(
+                          (c) => c.departmentId === sourceDept.id,
+                        ).length;
+                        const { cues: nextCues, createdIds } =
+                          copyAllCuesBetweenDepartments(project.cues, {
+                            sourceDepartmentId: sourceDept.id,
+                            targetDepartmentIds: [targetDept.id],
+                            idFactory: createId,
+                          });
+                        if (createdIds.length === 0) {
+                          setStatus(
+                            sourceCount === 0
+                              ? `Copy track cues: ${sourceDept.name} has no cues.`
+                              : "Copy track cues: nothing to copy (pick a different target track).",
+                          );
+                          return;
+                        }
+                        setProject((p) =>
+                          touchProject({ ...p, cues: nextCues }),
+                        );
+                        setSelectedCueIds(createdIds);
+                        setActiveDeptId(targetDept.id);
+                        setPlaceDeptIds((prev) =>
+                          prev.includes(targetDept.id)
+                            ? prev
+                            : [...prev, targetDept.id],
+                        );
+                        setTrackCopyPanelOpen(false);
+                        setStatus(
+                          `Copied ${createdIds.length} cue${createdIds.length === 1 ? "" : "s"} ${sourceDept.name} → ${targetDept.name} (track).`,
+                        );
+                      }}
+                    >
+                      Copy
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setTrackCopyPanelOpen(false)}
+                    >
+                      Cancel
+                    </button>
+                  </div>
+                </>
+              )}
+            </div>
+          ) : null}
         </aside>
 
         <main className="timeline-wrap">
@@ -5289,7 +5447,7 @@ export function App() {
                   title={
                     editsLocked
                       ? SHOW_MODE_BANNER
-                      : "Copy cues from one section into another (relative offsets)"
+                      : "Copy Place-on department cues from one section into another (relative offsets)"
                   }
                   onClick={() => {
                     if (!allowShowEdit("copyCue", "copy cue")) return;
@@ -5304,6 +5462,10 @@ export function App() {
                       sorted.find((s) => s.id !== source.id) ?? sorted[1]!;
                     setSectionCopySourceId(source.id);
                     setSectionCopyTargetId(target.id);
+                    // Opt-in selection filter — leftover single-cue selection
+                    // after placing must not silently copy only that one cue.
+                    // Department scope = current Place on checkboxes (same as Cue).
+                    setSectionCopySelectedOnly(false);
                     setSectionCopyPanelOpen(true);
                   }}
                 >
@@ -5341,11 +5503,41 @@ export function App() {
                     </select>
                   </label>
                   <p className="hint">
-                    Preserves each cue’s offset from the source section start.
-                    {selectedCueIds.length > 0
-                      ? " Selection limits which cues are copied."
-                      : " All cues in the source section are copied."}
+                    Copies only departments with{" "}
+                    <strong>Place on</strong> checked
+                    {placeDeptIds.length > 0
+                      ? ` (${placeDeptIds
+                          .map(
+                            (id) =>
+                              project.departments.find((d) => d.id === id)
+                                ?.name ?? "?",
+                          )
+                          .join(", ")})`
+                      : activeDeptId
+                        ? ` (${project.departments.find((d) => d.id === activeDeptId)?.name ?? "active"})`
+                        : ""}
+                    . Preserves each cue’s offset from the source section start;
+                    new per-dept numbers follow place / Copy to….
                   </p>
+                  {selectedCueIds.length > 0 ? (
+                    <label
+                      className="export-check section-copy-selected-only"
+                      title="When off, all Place-on cues in the source section are copied. When on, only the current selection that also falls in the source (and Place-on depts) is copied."
+                    >
+                      <input
+                        type="checkbox"
+                        data-testid="section-copy-selected-only"
+                        checked={sectionCopySelectedOnly}
+                        disabled={editsLocked}
+                        onChange={(e) =>
+                          setSectionCopySelectedOnly(e.target.checked)
+                        }
+                      />
+                      <span>
+                        Selected cues only ({selectedCueIds.length})
+                      </span>
+                    </label>
+                  ) : null}
                   <div className="copy-to-actions">
                     <button
                       type="button"
@@ -5355,7 +5547,8 @@ export function App() {
                         editsLocked ||
                         !sectionCopySourceId ||
                         !sectionCopyTargetId ||
-                        sectionCopySourceId === sectionCopyTargetId
+                        sectionCopySourceId === sectionCopyTargetId ||
+                        (placeDeptIds.length === 0 && !activeDeptId)
                       }
                       onClick={() => {
                         if (!allowShowEdit("copyCue", "copy cue")) return;
@@ -5366,19 +5559,43 @@ export function App() {
                           (s) => s.id === sectionCopyTargetId,
                         );
                         if (!source || !target) return;
+                        // Same Place-on scope as Cue at playhead — never all tracks.
+                        const departmentIds =
+                          placeDeptIds.length > 0
+                            ? placeDeptIds
+                            : activeDeptId
+                              ? [activeDeptId]
+                              : [];
+                        if (departmentIds.length === 0) {
+                          setStatus(
+                            "Copy section cues: enable Place on for at least one department.",
+                          );
+                          return;
+                        }
                         const { cues: nextCues, createdIds } =
                           copyCuesBetweenSections(project.cues, {
                             sourceSection: source,
                             targetSection: target,
                             idFactory: createId,
+                            departmentIds,
                             sourceCueIds:
+                              sectionCopySelectedOnly &&
                               selectedCueIds.length > 0
                                 ? selectedCueIds
                                 : undefined,
                           });
                         if (createdIds.length === 0) {
+                          const placeNames = departmentIds
+                            .map(
+                              (id) =>
+                                project.departments.find((d) => d.id === id)
+                                  ?.name ?? "?",
+                            )
+                            .join(", ");
                           setStatus(
-                            "Copy section cues: nothing to copy (empty source or selection outside section).",
+                            sectionCopySelectedOnly
+                              ? `Copy section cues: nothing to copy (selection empty/outside source, or not on Place on: ${placeNames}).`
+                              : `Copy section cues: nothing to copy (no cues in source on Place on: ${placeNames}).`,
                           );
                           return;
                         }
@@ -5388,8 +5605,9 @@ export function App() {
                         setSelectedCueIds(createdIds);
                         setSelectedSectionId(target.id);
                         setSectionCopyPanelOpen(false);
+                        setSectionCopySelectedOnly(false);
                         setStatus(
-                          `Copied ${createdIds.length} cue${createdIds.length === 1 ? "" : "s"} ${source.name} → ${target.name}.`,
+                          `Copied ${createdIds.length} cue${createdIds.length === 1 ? "" : "s"} ${source.name} → ${target.name} (Place on).`,
                         );
                       }}
                     >
@@ -5397,7 +5615,10 @@ export function App() {
                     </button>
                     <button
                       type="button"
-                      onClick={() => setSectionCopyPanelOpen(false)}
+                      onClick={() => {
+                        setSectionCopyPanelOpen(false);
+                        setSectionCopySelectedOnly(false);
+                      }}
                     >
                       Cancel
                     </button>
@@ -5406,53 +5627,6 @@ export function App() {
               )}
             </div>
           ) : null}
-          <h2>Cues</h2>
-          {project.cues.length === 0 ? (
-            <p className="cue-list-empty">
-              No cues yet — Cue ({shortcutLabel("placeCue")}) at playhead
-            </p>
-          ) : (
-          <ul className="cue-list">
-            {[...project.cues]
-              .sort((a, b) => a.ordinalGlobal - b.ordinalGlobal)
-              .map((c) => {
-                const dept = project.departments.find((d) => d.id === c.departmentId);
-                return (
-                  <li
-                    key={c.id}
-                    className={`cue-row${selectedCueIds.includes(c.id) ? " selected" : ""}`}
-                    title={`Dept ${c.cueNoDept} · show order #${c.ordinalGlobal} · ${dept?.name ?? "?"}`}
-                    onClick={(e) => {
-                      selectCue(c.id, { toggle: e.metaKey || e.ctrlKey });
-                      seek(c.tAbs);
-                    }}
-                  >
-                    <span
-                      className="dept-cue-badge"
-                      title="Per-department cue number (same as timeline badge)"
-                    >
-                      {c.cueNoDept}
-                    </span>
-                    <span className="t">
-                      {formatTime(c.tAbs, timeMode, project.settings)}
-                    </span>
-                    <span className="label">
-                      <span style={{ color: dept?.color }}>{dept?.name ?? "?"}</span>
-                      {" "}
-                      {c.label}
-                      <span
-                        className="show-ordinal"
-                        title="Global show-order ordinal"
-                      >
-                        {" "}
-                        · #{c.ordinalGlobal}
-                      </span>
-                    </span>
-                  </li>
-                );
-              })}
-          </ul>
-          )}
           {selectedCueIds.length > 0 && (
             <div className="inspector">
               <h2>
@@ -5762,6 +5936,53 @@ export function App() {
                 Delete cue{selectedCueIds.length > 1 ? "s" : ""}
               </button>
             </div>
+          )}
+          <h2>Cues</h2>
+          {project.cues.length === 0 ? (
+            <p className="cue-list-empty">
+              No cues yet — Cue ({shortcutLabel("placeCue")}) at playhead
+            </p>
+          ) : (
+          <ul className="cue-list">
+            {[...project.cues]
+              .sort((a, b) => a.ordinalGlobal - b.ordinalGlobal)
+              .map((c) => {
+                const dept = project.departments.find((d) => d.id === c.departmentId);
+                return (
+                  <li
+                    key={c.id}
+                    className={`cue-row${selectedCueIds.includes(c.id) ? " selected" : ""}`}
+                    title={`Dept ${c.cueNoDept} · show order #${c.ordinalGlobal} · ${dept?.name ?? "?"}`}
+                    onClick={(e) => {
+                      selectCue(c.id, { toggle: e.metaKey || e.ctrlKey });
+                      seek(c.tAbs);
+                    }}
+                  >
+                    <span
+                      className="dept-cue-badge"
+                      title="Per-department cue number (same as timeline badge)"
+                    >
+                      {c.cueNoDept}
+                    </span>
+                    <span className="t">
+                      {formatTime(c.tAbs, timeMode, project.settings)}
+                    </span>
+                    <span className="label">
+                      <span style={{ color: dept?.color }}>{dept?.name ?? "?"}</span>
+                      {" "}
+                      {c.label}
+                      <span
+                        className="show-ordinal"
+                        title="Global show-order ordinal"
+                      >
+                        {" "}
+                        · #{c.ordinalGlobal}
+                      </span>
+                    </span>
+                  </li>
+                );
+              })}
+          </ul>
           )}
         </aside>
       </div>

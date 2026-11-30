@@ -1,9 +1,11 @@
 /**
- * Unit checks for placeCuesOnDepartments + copyCuesToDepartments.
+ * Unit checks for placeCuesOnDepartments + copyCuesToDepartments +
+ * copyAllCuesBetweenDepartments (whole track → track).
  *   npm run build -w @cuedesigner/core && node packages/core/scripts/test-multi-dept-cues.mjs
  */
 import assert from "node:assert/strict";
 import {
+  copyAllCuesBetweenDepartments,
   copyCuesToDepartments,
   createCue,
   createProject,
@@ -207,6 +209,92 @@ idSeq = 100;
   );
 }
 
+// --- copyAllCuesBetweenDepartments (whole track → track) ---
+idSeq = 200;
+{
+  let cues = [];
+  const times = [2, 5.5, 11];
+  for (let i = 0; i < times.length; i++) {
+    cues = placeCue(
+      cues,
+      createCue({
+        id: `pyro-${i}`,
+        tAbs: times[i],
+        departmentId: pyro.id,
+        cueNoDept: String(i + 1),
+        label: `P${i + 1}`,
+      }),
+    );
+  }
+  // Existing Lighting cue — numbering must continue after it
+  cues = placeCue(
+    cues,
+    createCue({
+      id: "lit-existing",
+      tAbs: 0.5,
+      departmentId: lighting.id,
+      cueNoDept: "3",
+      label: "Existing",
+    }),
+  );
+  // Distractor on Audio — must not be copied when source is Pyro
+  cues = placeCue(
+    cues,
+    createCue({
+      id: "aud-0",
+      tAbs: 3,
+      departmentId: audio.id,
+      cueNoDept: "1",
+      label: "Skip",
+    }),
+  );
+
+  const { cues: next, createdIds } = copyAllCuesBetweenDepartments(cues, {
+    sourceDepartmentId: pyro.id,
+    targetDepartmentIds: [lighting.id],
+    idFactory,
+  });
+  assert.equal(createdIds.length, 3);
+  const lightingAll = next
+    .filter((c) => c.departmentId === lighting.id)
+    .sort((a, b) => a.tAbs - b.tAbs);
+  // existing + 3 copies
+  assert.equal(lightingAll.length, 4);
+  const copies = next
+    .filter((c) => createdIds.includes(c.id))
+    .sort((a, b) => a.tAbs - b.tAbs);
+  assert.deepEqual(
+    copies.map((c) => c.tAbs),
+    times,
+  );
+  // Relative gaps preserved
+  assert.equal(copies[1].tAbs - copies[0].tAbs, 3.5);
+  assert.equal(copies[2].tAbs - copies[0].tAbs, 9);
+  // Per-dept numbers after existing Lighting max 3 → 4,5,6
+  assert.deepEqual(
+    copies.map((c) => c.cueNoDept),
+    ["4", "5", "6"],
+  );
+  assert.ok(copies.every((c) => c.departmentId === lighting.id));
+  // Same-dept / empty source
+  assert.equal(
+    copyAllCuesBetweenDepartments(cues, {
+      sourceDepartmentId: pyro.id,
+      targetDepartmentIds: [pyro.id],
+      idFactory,
+    }).createdIds.length,
+    0,
+  );
+  assert.equal(
+    copyAllCuesBetweenDepartments(cues, {
+      sourceDepartmentId: "missing",
+      targetDepartmentIds: [lighting.id],
+      idFactory,
+    }).createdIds.length,
+    0,
+  );
+}
+
 console.log(
   JSON.stringify({
     ok: true,
@@ -214,5 +302,6 @@ console.log(
     copyBetweenDepts: true,
     perDeptNumbers: true,
     fieldsPreserved: true,
+    copyAllTrackCues: true,
   }),
 );

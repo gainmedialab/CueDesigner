@@ -184,9 +184,11 @@ export function sectionById(
 /**
  * Copy cues that live in the source section into the target section's time
  * range, preserving each cue's offset from the source section start.
- * Optionally limit to `sourceCueIds` (still must fall inside the source).
- * Per-department cue numbers follow the same nextDeptCueNumber scheme as
- * place / Copy to… (not a section-local index).
+ * Optionally limit to `sourceCueIds` and/or `departmentIds` (still must fall
+ * inside the source). Filters compose with AND. Per-department cue numbers
+ * follow the same nextDeptCueNumber scheme as place / Copy to… (not a
+ * section-local index) — every department is numbered independently so a
+ * Lighting-only (or mixed-dept) copy keeps relative offsets like Pyro.
  */
 export function copyCuesBetweenSections(
   cues: Cue[],
@@ -196,10 +198,19 @@ export function copyCuesBetweenSections(
     idFactory: () => string;
     /** When set, only these cues (that also fall in the source) are copied. */
     sourceCueIds?: string[];
+    /**
+     * When set (non-empty), only cues on these departments are copied.
+     * Empty / omitted = all departments in the source section.
+     */
+    departmentIds?: string[];
   },
 ): { cues: Cue[]; createdIds: string[] } {
   const { sourceSection, targetSection } = input;
   let sources = cuesInSection(cues, sourceSection);
+  if (input.departmentIds && input.departmentIds.length > 0) {
+    const depts = new Set(input.departmentIds.filter(Boolean));
+    sources = sources.filter((c) => depts.has(c.departmentId));
+  }
   if (input.sourceCueIds && input.sourceCueIds.length > 0) {
     const allow = new Set(input.sourceCueIds);
     sources = sources.filter((c) => allow.has(c.id));

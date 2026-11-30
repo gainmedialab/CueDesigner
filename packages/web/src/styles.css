@@ -1440,8 +1440,28 @@ button.mode-toggle.edit {
   opacity: 0.7;
 }
 
-.tempo-track-point:not(:disabled):active {
+.tempo-track-point:not(:disabled):active,
+.tempo-track-point.dragging {
   cursor: grabbing;
+}
+
+/* Beside the point (not above) so the fixed-height lane does not clip it. */
+.tempo-track-drag-bpm {
+  position: absolute;
+  transform: translate(10px, -50%);
+  padding: 0.12rem 0.35rem;
+  border-radius: 4px;
+  border: 1px solid #3d4d66;
+  background: #121820;
+  color: var(--text);
+  font-family: var(--mono);
+  font-size: 0.68rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+  pointer-events: none;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.45);
+  z-index: 4;
 }
 
 /* Cubase Arrangement-style Sections track (under ruler / Tempo, above depts) */
@@ -2279,6 +2299,17 @@ button kbd {
   display: flex;
   flex-direction: column;
   gap: 0.55rem;
+  /* Above the cue list so name/delete/actions stay visible for every selection. */
+  margin: 0 0 0.85rem;
+  padding-bottom: 0.75rem;
+  border-bottom: 1px solid var(--border);
+}
+
+.section-copy-selected-only {
+  margin: 0.35rem 0 0.15rem;
+}
+
+.track-copy-panel {
   margin-top: 0.75rem;
 }
 

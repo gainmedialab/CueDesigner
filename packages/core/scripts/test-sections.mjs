@@ -188,6 +188,76 @@ idSeq = 0;
   assert.equal(next.find((c) => c.id === createdIds[0]).tAbs, 105);
 }
 
+// Lighting-only multi-cue copy (regression: all cues + relative offsets + numbering)
+idSeq = 0;
+{
+  let cues = [];
+  const offsets = [1, 4, 9, 14];
+  for (let i = 0; i < offsets.length; i++) {
+    cues = placeCue(
+      cues,
+      createCue({
+        id: `L${i}`,
+        tAbs: offsets[i],
+        departmentId: lighting.id,
+        cueNoDept: String(i + 1),
+        label: `Light ${i + 1}`,
+      }),
+    );
+  }
+  // Distractor on Pyro — must not be copied when filtering by Lighting
+  cues = placeCue(
+    cues,
+    createCue({
+      id: "P0",
+      tAbs: 2,
+      departmentId: pyro.id,
+      cueNoDept: "1",
+      label: "Pyro ignore",
+    }),
+  );
+  const source = createSection({
+    id: "srcL",
+    name: "Verse",
+    tStart: 0,
+    tEnd: 20,
+  });
+  const target = createSection({
+    id: "dstL",
+    name: "Chorus",
+    tStart: 50,
+    tEnd: 80,
+  });
+
+  // Simulate leftover single-cue selection (last Lighting cue) — when
+  // sourceCueIds is omitted, ALL Lighting cues still copy with offsets.
+  const { cues: next, createdIds } = copyCuesBetweenSections(cues, {
+    sourceSection: source,
+    targetSection: target,
+    idFactory,
+    departmentIds: [lighting.id],
+  });
+  assert.equal(createdIds.length, 4);
+  const copies = next
+    .filter((c) => createdIds.includes(c.id))
+    .sort((a, b) => a.tAbs - b.tAbs);
+  assert.deepEqual(
+    copies.map((c) => c.tAbs),
+    offsets.map((o) => 50 + o),
+  );
+  assert.ok(copies.every((c) => c.departmentId === lighting.id));
+  // Relative gaps preserved
+  assert.equal(copies[1].tAbs - copies[0].tAbs, 3);
+  assert.equal(copies[2].tAbs - copies[0].tAbs, 8);
+  // Per-dept numbering continues from existing Lighting max (4) → 5..8
+  assert.deepEqual(
+    copies.map((c) => c.cueNoDept),
+    ["5", "6", "7", "8"],
+  );
+  // Pyro distractor unchanged / not copied
+  assert.equal(next.filter((c) => c.departmentId === pyro.id).length, 1);
+}
+
 // --- duplicateCuesWithDelta (Option-drag) ---
 idSeq = 0;
 {
@@ -276,6 +346,7 @@ console.log(
     normalize: true,
     copyBetweenSections: true,
     filteredCopy: true,
+    lightingDeptCopy: true,
     duplicateWithDelta: true,
     moveByDelta: true,
     persist: true,

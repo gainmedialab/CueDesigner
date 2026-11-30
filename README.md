@@ -104,7 +104,7 @@ npm run typecheck
 - **Departments:** Seeded defaults (Pyro/SFX, Lighting, Audio, Cameras) + add / rename / recolour / delete
 - **Cues:** Place at playhead or double-click track; select, drag-move, edit, delete
 - **Cue numbering:** Primary **per-department** numbers (decimals allowed, e.g. Lighting `5.1`, Pyro `12`); **global ordinal** is the auto show-order index from absolute time (master list / SM). Place / copy / multi-dept assign the next whole number per department. Timeline markers + cue list show the dept number; list and inspector show `#ordinal`. Exports (MagicQ / grandMA / SFX / generic) lead with dept numbers.
-- **Multi-dept:** Check **Place on** departments then **N** / Cue at playhead creates one cue per checked dept; **Copy to…** duplicates selected cue(s) onto other departments (same time, new per-dept numbers)
+- **Multi-dept:** Check **Place on** departments then **N** / Cue at playhead creates one cue per checked dept; **Copy to…** duplicates selected cue(s) onto other departments (same time, new per-dept numbers); **Copy track cues…** (Departments panel) copies every cue from one department track onto another (same times, new numbers — not section copy)
 - **Shell:** Electron loads the same web UI / schema on macOS and Windows
 
 ## Shell chrome (transport hierarchy)
@@ -147,9 +147,9 @@ Open the **Grid** drawer from the transport trailing chips:
 | **TC offset** | Show timecode at file start (`HH:MM:SS:FF` / `;FF` for DF) |
 | **Zoom** | Timeline horizontal zoom (`−` / slider / `+`); denser ruler + waveform peaks when zoomed |
 
-**Tempo track:** Cubase-style lane under the ruler — click to add a point, drag points (time + BPM; first point stays on the downbeat), double-click or **Jump/Ramp** to set the outgoing segment. Show Mode locks edits; Abs/TC stay absolute (`tAbs`).
+**Tempo track:** Cubase-style lane under the ruler — click to add a point, drag points (time + BPM; first point stays on the downbeat; live **BPM** readout while dragging), double-click or **Jump/Ramp** to set the outgoing segment. Show Mode locks edits; Abs/TC stay absolute (`tAbs`).
 
-**Sections track:** Cubase Arrangement-style named ranges on the same lane family as Tempo. Draw on the lane (or **+ playhead**), rename via double-click, Delete removes the selection. Sections persist in `.socd` as `project.sections` (`id`, `name`, `tStart`, `tEnd`). **Copy section cues…** in the inspector copies cues from one section into another, preserving each cue’s offset from the source start. **Alt/⌥-drag** a cue (or multi-selection) duplicates with relative spacing kept; plain multi-drag moves the selection together.
+**Sections track:** Cubase Arrangement-style named ranges on the same lane family as Tempo. Draw on the lane (or **+ playhead**), rename via double-click, Delete removes the selection. Sections persist in `.socd` as `project.sections` (`id`, `name`, `tStart`, `tEnd`). **Copy section cues…** in the inspector copies cues from the source section into the target for departments with **Place on** checked only (same scope as Cue at playhead), preserving each cue’s offset from the source start; optional **Selected cues only**. **Alt/⌥-drag** a cue (or multi-selection) duplicates with relative spacing kept; plain multi-drag moves the selection together.
 
 **Bypass:** hold **Alt** (Option on macOS) while placing a cue or during a normal (non-copy) drag to keep free timing. Starting a cue drag with **Alt/⌥** held copies instead. Timeline shows a visible grid. Settings persist in `.socd` under `project.settings` (`bpm`, `tempoMap` with optional `curve: "ramp"`, `timeSignature`, `downbeatOffsetSec`, `gridResolution`, `snapEnabled`, `timelineZoom`, `metronomeEnabled`, `metronomeVolume`, `fps`, `showTcOffsetSec`). Changing tempo **reinterprets** musical labels / snap; cue absolute times are unchanged.
 
