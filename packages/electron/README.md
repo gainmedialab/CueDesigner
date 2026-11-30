@@ -25,14 +25,38 @@ CUEDESIGNER_DEV_URL=http://localhost:5173 npm run dev:electron
 ## Run unpackaged (file:// offline UI)
 
 ```bash
+# Preferred — rebuilds core + web dist, then Electron main, then launches
+npm run start:electron
+# or: npm run start -w @cuedesigner/electron
+
+# Same rebuild-then-launch path (also used by npm run dev:electron)
+npm run dev:electron
+```
+
+`dev` / `start` / `prepare:renderer` all run `ensure-web-dist.mjs` first so a branch checkout cannot leave Electron loading a **stale** `packages/web/dist` (e.g. alpha.5 UI with no Sections chip while source already has Sections).
+
+Full monorepo build still works:
+
+```bash
 npm run build
 npm run start -w @cuedesigner/electron
 ```
 
 `npm run build` refreshes `packages/web/dist` **and** copies it into `packages/electron/renderer/`.  
-`npm run start` re-copies the renderer again, then launches Electron.
+`npm run start` refreshes web again, re-copies the renderer, then launches Electron.
 
 Unpackaged Electron prefers `packages/web/dist` over any leftover `renderer/` folder so a prior `package:mac` / `package:win` cannot serve a stale UI after you rebuild. Packaged apps still load `renderer/` from inside the app bundle.
+
+**If the log says** `loading unpackaged UI from …/packages/web/dist/index.html` **but the UI looks old:** quit Electron, then from repo root:
+
+```bash
+npm run build -w @cuedesigner/core && npm run build -w @cuedesigner/web
+# confirm Sections is in the bundle:
+#   rg -l "sections-track-toggle" packages/web/dist/assets/*.js
+npm run start:electron
+```
+
+Hard-refresh will not help — Electron is serving `file://` dist, not Vite. Do not use the packaged alpha DMG for PR branch smoke.
 
 ## Package a macOS app (alpha)
 
