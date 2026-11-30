@@ -111,6 +111,8 @@ assert.match(desktopDts, /\|\s*"help-alpha"/);
 assert.match(mainSrc, /label: "CueDesigner Help…"/);
 assert.match(mainSrc, /label: "Keyboard Shortcuts…"/);
 assert.match(mainSrc, /label: "Alpha Testing…"/);
+assert.match(mainSrc, /role: "help"/);
+assert.match(mainSrc, /Help menu items:/);
 assert.match(mainSrc, /sendFileAction\("help"/);
 assert.match(mainSrc, /sendFileAction\("shortcuts"/);
 assert.match(mainSrc, /sendFileAction\("help-alpha"/);
@@ -120,6 +122,9 @@ assert.match(preloadSrc, /"help"/);
 assert.match(preloadSrc, /"shortcuts"/);
 assert.match(preloadSrc, /"help-alpha"/);
 assert.match(appSrc, /dualPathFileActions/);
+assert.match(appSrc, /data-testid="help-open-docs-from-shortcuts"/);
+assert.match(appSrc, /Help → CueDesigner Help…/);
+assert.match(alphaMd, /macOS menu bar|Menu bar \*\*Help/i);
 
 console.log(
   JSON.stringify({

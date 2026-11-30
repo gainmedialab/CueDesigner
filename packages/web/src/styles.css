@@ -526,6 +526,15 @@ button.mode-toggle.edit {
   cursor: pointer;
 }
 
+.help-customize-btn + .help-customize-btn {
+  margin-top: 0.35rem;
+}
+
+.help-customize-btn-secondary {
+  font-weight: 500;
+  color: var(--text-muted);
+}
+
 .help-customize-btn:hover {
   border-color: var(--accent, #5b8def);
   color: var(--accent, #5b8def);

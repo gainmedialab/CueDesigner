@@ -439,7 +439,11 @@ function installApplicationMenu(): Electron.Menu {
       ],
     },
     {
-      label: isMac ? "Help" : "&Help",
+      // macOS: role "help" registers the standard Help menu (search field + items).
+      // Without the role, a plain "Help" label can be easy to miss / mis-ordered.
+      ...(isMac
+        ? { role: "help" as const }
+        : { label: "&Help" }),
       submenu: [
         {
           label: "CueDesigner Help…",
@@ -466,14 +470,24 @@ function installApplicationMenu(): Electron.Menu {
       ],
     },
   ];
-  const fileMenuItem = template.find(
-    (item) => item.label === (isMac ? "File" : "&File"),
-  );
-  const fileMenuEntries = Array.isArray(fileMenuItem?.submenu)
-    ? fileMenuItem.submenu
-        .filter((item) => item.type !== "separator")
-        .map((item) => item.label ?? (typeof item.role === "string" ? item.role : "(unnamed)"))
-    : [];
+  const menuLabelEntries = (want: string) => {
+    const item = template.find(
+      (entry) =>
+        entry.label === want ||
+        (want === "Help" && entry.role === "help"),
+    );
+    return Array.isArray(item?.submenu)
+      ? item.submenu
+          .filter((entry) => entry.type !== "separator")
+          .map(
+            (entry) =>
+              entry.label ??
+              (typeof entry.role === "string" ? entry.role : "(unnamed)"),
+          )
+      : [];
+  };
+  const fileMenuEntries = menuLabelEntries(isMac ? "File" : "&File");
+  const helpMenuEntries = menuLabelEntries(isMac ? "Help" : "&Help");
   const menu = Menu.buildFromTemplate(template);
   Menu.setApplicationMenu(menu);
   applicationMenu = menu;
@@ -481,6 +495,7 @@ function installApplicationMenu(): Electron.Menu {
     `[CueDesigner] application menu installed (platform=${process.platform})`,
   );
   console.log(`[CueDesigner] File menu items: ${fileMenuEntries.join(" | ")}`);
+  console.log(`[CueDesigner] Help menu items: ${helpMenuEntries.join(" | ")}`);
   return menu;
 }
 

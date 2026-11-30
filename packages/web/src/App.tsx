@@ -3411,7 +3411,29 @@ export function App() {
                         <kbd>Ctrl</kbd>/<kbd>⌘</kbd>+wheel zooms to cursor
                       </li>
                       <li>⌘/Ctrl-click multi-select cues</li>
+                      <li>
+                        Full docs: menu bar{" "}
+                        <strong>Help → CueDesigner Help…</strong>
+                        {isDesktopShell && desktopPlatform === "darwin"
+                          ? " (macOS menu bar, top of screen — not inside the window)"
+                          : ""}
+                      </li>
                     </ul>
+                    <button
+                      type="button"
+                      className="help-customize-btn"
+                      data-testid="help-open-docs-from-shortcuts"
+                      onClick={() => openDocsHelp("overview")}
+                    >
+                      CueDesigner Help…
+                    </button>
+                    <button
+                      type="button"
+                      className="help-customize-btn help-customize-btn-secondary"
+                      onClick={() => openDocsHelp("alpha")}
+                    >
+                      Alpha Testing…
+                    </button>
                     <button
                       type="button"
                       className="help-customize-btn"
