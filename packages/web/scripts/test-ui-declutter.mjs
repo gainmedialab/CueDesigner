@@ -68,23 +68,23 @@ assert.match(appSrc, /shell-drawer-osc/);
 assert.match(cssSrc, /\.shell-toggles/);
 assert.match(cssSrc, /\.footer-safety/);
 
-// Grid drawer: lean Snap/Click rows + Timing ▾ (Tempo Track via Window).
-assert.match(appSrc, /grid-bar-row grid-bar-settings/);
-assert.match(appSrc, /grid-bar-row grid-bar-playback/);
+// Grid drawer: two flat rows — controls + timing (Tempo Track via Window).
+assert.match(appSrc, /grid-bar-row grid-bar-controls/);
+assert.match(appSrc, /grid-bar-row grid-bar-timing/);
 assert.match(appSrc, /openTempoTrackFromMenu/);
-assert.match(appSrc, /gridTimingMenuOpen/);
-assert.match(appSrc, /data-testid="grid-timing-menu-toggle"/);
+assert.match(appSrc, /data-testid="grid-drawer"/);
+assert.doesNotMatch(appSrc, /gridTimingMenuOpen/);
+assert.doesNotMatch(appSrc, /grid-timing-menu-toggle/);
+assert.doesNotMatch(appSrc, /id="grid-timing-menu"/);
 assert.match(cssSrc, /\.grid-bar-row/);
 assert.match(cssSrc, /flex-direction:\s*column/);
 assert.doesNotMatch(cssSrc, /\.tempo-track-toggle/);
-assert.match(cssSrc, /\.grid-timing-menu-toggle/);
+assert.doesNotMatch(cssSrc, /\.grid-timing-menu-toggle/);
 assert.doesNotMatch(cssSrc, /\.tempo-map-menu-toggle/);
 assert.doesNotMatch(cssSrc, /\.grid-tempo-map-menu/);
 // Permanent Tempo map list removed from Grid chrome.
 assert.doesNotMatch(appSrc, /grid-bar-tempo/);
 assert.doesNotMatch(appSrc, /tempo-map-list/);
-assert.match(appSrc, /id="grid-timing-menu"/);
-assert.match(appSrc, /grid-bar-row grid-bar-timing/);
 // Sync/Gen collapsed into Timecode chip + panel (not exclusive chrome drawers).
 assert.match(appSrc, /id="timecode-panel"/);
 assert.match(appSrc, /data-testid="timecode-chip"/);

@@ -258,8 +258,6 @@ export function App() {
   const [tcOffsetDraft, setTcOffsetDraft] = useState<string | null>(null);
   /** Local BPM field text while editing — null means show committed project BPM. */
   const [bpmDraft, setBpmDraft] = useState<string | null>(null);
-  /** Timing ▾ nests BPM / sig / downbeat / FPS / TC — Snap stays primary. */
-  const [gridTimingMenuOpen, setGridTimingMenuOpen] = useState(false);
   /** Scrollport scrollLeft — drives viewport waveform redraw. */
   const [timelineScrollLeft, setTimelineScrollLeft] = useState(0);
   /** User Follow preference — only the checkbox toggles this (latches across play/pause). */
@@ -398,8 +396,6 @@ export function App() {
   helpOpenRef.current = helpOpen;
   const docsHelpOpenRef = useRef(docsHelpOpen);
   docsHelpOpenRef.current = docsHelpOpen;
-  const gridTimingMenuOpenRef = useRef(gridTimingMenuOpen);
-  gridTimingMenuOpenRef.current = gridTimingMenuOpen;
   const shortcutSettingsOpenRef = useRef(shortcutSettingsOpen);
   shortcutSettingsOpenRef.current = shortcutSettingsOpen;
   const fileMenuOpenRef = useRef(fileMenuOpen);
@@ -454,7 +450,6 @@ export function App() {
     setFileMenuOpen(false);
     setWindowMenuOpen(false);
     setHelpMenuOpen(false);
-    setGridTimingMenuOpen(false);
   }, []);
 
   const openDocsHelp = useCallback((section: HelpSectionId = "overview") => {
@@ -1570,7 +1565,7 @@ export function App() {
         return;
       }
 
-      // Escape closes Help docs / Timecode / File / drawers / shortcuts / Timing ▾ first.
+      // Escape closes Help docs / Timecode / File / drawers / shortcuts first.
       if (e.code === "Escape" || e.key === "Escape") {
         if (docsHelpOpenRef.current) {
           e.preventDefault();
@@ -1582,12 +1577,6 @@ export function App() {
           e.preventDefault();
           e.stopPropagation();
           setTimecodePanelOpen(false);
-          return;
-        }
-        if (gridTimingMenuOpenRef.current) {
-          e.preventDefault();
-          e.stopPropagation();
-          setGridTimingMenuOpen(false);
           return;
         }
         if (
@@ -2569,17 +2558,9 @@ export function App() {
       setShellDrawer((prev) => (prev === id ? null : id));
       setHelpOpen(false);
       setDocsHelpOpen(false);
-      setGridTimingMenuOpen(false);
     },
     [],
   );
-
-  // Nest Timing panel only while Grid is open.
-  useEffect(() => {
-    if (shellDrawer !== "grid") {
-      setGridTimingMenuOpen(false);
-    }
-  }, [shellDrawer]);
 
   const patchOscPrefs = useCallback((patch: Partial<OscPrefs>) => {
     setOscPrefs((prev) => {
@@ -2753,7 +2734,6 @@ export function App() {
       return next;
     });
     setHelpOpen(false);
-    setGridTimingMenuOpen(false);
   }, []);
 
   const syncChipLabel = syncLockChipLabel(syncSource, syncStatus.lock);
@@ -3451,7 +3431,7 @@ export function App() {
             }`}
             aria-expanded={shellDrawer === "grid"}
             aria-controls="shell-drawer-grid"
-            title="Snap, Click, Follow — Timing ▾ (Window → Tempo Track)"
+            title="Snap, Click, Follow, BPM / timing (Window → Tempo Track)"
             onClick={() => toggleShellDrawer("grid")}
           >
             Grid
@@ -4274,339 +4254,308 @@ export function App() {
       <div
         id="shell-drawer-grid"
         className="shell-drawer grid-bar"
-        aria-label="BPM and snap settings"
+        aria-label="Snap, click, and timing settings"
+        data-testid="grid-drawer"
       >
         <div
-          className="grid-bar-row grid-bar-settings"
+          className="grid-bar-row grid-bar-controls"
           role="group"
-          aria-label="Snap and timing"
+          aria-label="Snap, click, and follow"
         >
-        <label className="grid-field">
-          Snap
-          <select
-            value={project.settings.gridResolution}
-            disabled={editsLocked}
-            title={editsLocked ? SHOW_MODE_BANNER : undefined}
-            onChange={(e) => {
-              if (editsLocked) return;
-              setProject((p) =>
-                updateSettings(p, {
-                  gridResolution: e.target.value as GridResolution,
-                }),
-              );
-            }}
+          <label className="grid-field">
+            Snap
+            <select
+              value={project.settings.gridResolution}
+              disabled={editsLocked}
+              title={editsLocked ? SHOW_MODE_BANNER : undefined}
+              onChange={(e) => {
+                if (editsLocked) return;
+                setProject((p) =>
+                  updateSettings(p, {
+                    gridResolution: e.target.value as GridResolution,
+                  }),
+                );
+              }}
+            >
+              {GRID_RESOLUTIONS.map((res) => (
+                <option key={res} value={res}>
+                  {gridResolutionLabel(res)}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="grid-field checkbox">
+            <input
+              type="checkbox"
+              checked={project.settings.snapEnabled}
+              disabled={editsLocked}
+              onChange={(e) => {
+                if (editsLocked) return;
+                setProject((p) =>
+                  updateSettings(p, { snapEnabled: e.target.checked }),
+                );
+              }}
+            />
+            Magnetic snap
+          </label>
+          <label className="grid-field checkbox">
+            <input
+              type="checkbox"
+              data-testid="metronome-click"
+              checked={project.settings.metronomeEnabled}
+              onChange={(e) => {
+                const on = e.target.checked;
+                // Unlock Web Audio under this gesture + audition so Click is audible.
+                if (on) metronomeRef.current?.auditionSync();
+                setProject((p) =>
+                  updateSettings(p, { metronomeEnabled: on }),
+                );
+                setStatus(on ? "Click on" : "Click off");
+              }}
+              title={`Click on the BPM beat grid while playing (accent on downbeat). Shortcut: ${shortcutLabel("click")}`}
+            />
+            Click <kbd>{shortcutLabel("click")}</kbd>
+          </label>
+          <label className="grid-field click-vol-field">
+            Vol
+            <input
+              className="click-vol-slider"
+              type="range"
+              min={0}
+              max={1}
+              step={0.01}
+              value={project.settings.metronomeVolume}
+              disabled={!project.settings.metronomeEnabled}
+              title="Metronome click volume"
+              aria-label="Metronome volume"
+              onChange={(e) =>
+                setProject((p) =>
+                  updateSettings(p, {
+                    metronomeVolume: Number(e.target.value),
+                  }),
+                )
+              }
+            />
+          </label>
+          <label
+            className={`grid-field follow-field${followSuspended && followPlayhead ? " suspended" : ""}`}
+            title={
+              zoom <= 1
+                ? "Follow playhead (active when zoomed in)"
+                : !followPlayhead
+                  ? "Follow off — check to enable"
+                  : followSuspended
+                    ? "Follow paused by scroll — Play or re-check clears suspension"
+                    : "Following playhead while playing / chasing"
+            }
           >
-            {GRID_RESOLUTIONS.map((res) => (
-              <option key={res} value={res}>
-                {gridResolutionLabel(res)}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="grid-field checkbox">
-          <input
-            type="checkbox"
-            checked={project.settings.snapEnabled}
-            disabled={editsLocked}
-            onChange={(e) => {
-              if (editsLocked) return;
-              setProject((p) =>
-                updateSettings(p, { snapEnabled: e.target.checked }),
-              );
-            }}
-          />
-          Magnetic snap
-        </label>
-          <button
-            type="button"
-            className={`grid-timing-menu-toggle${gridTimingMenuOpen ? " open" : ""}`}
-            data-testid="grid-timing-menu-toggle"
-            aria-expanded={gridTimingMenuOpen}
-            aria-controls="grid-timing-menu"
-            title="BPM, time signature, downbeat, FPS, and show TC offset"
-            onClick={() => {
-              setGridTimingMenuOpen((prev) => !prev);
-            }}
-          >
-            Timing
-            <span className="grid-timing-menu-caret" aria-hidden>
-              {gridTimingMenuOpen ? "▴" : "▾"}
-            </span>
-            <span className="grid-timing-menu-meta" title="Project BPM">
-              {tempoChip}
-            </span>
-          </button>
+            <input
+              type="checkbox"
+              checked={followPlayhead}
+              disabled={zoom <= 1}
+              onChange={(e) => {
+                const on = e.target.checked;
+                setFollowPlayhead(on);
+                if (on) setFollowSuspended(false);
+              }}
+              aria-label="Follow playhead"
+            />
+            Follow
+            {followSuspended && followPlayhead && zoom > 1 ? (
+              <span className="follow-paused-hint" aria-live="polite">
+                paused
+              </span>
+            ) : null}
+          </label>
         </div>
 
         <div
-          className="grid-bar-row grid-bar-playback"
+          className="grid-bar-row grid-bar-timing"
           role="group"
-          aria-label="Click and follow"
+          aria-label="BPM, time signature, downbeat, FPS, and TC offset"
         >
-        <label className="grid-field checkbox">
-          <input
-            type="checkbox"
-            data-testid="metronome-click"
-            checked={project.settings.metronomeEnabled}
-            onChange={(e) => {
-              const on = e.target.checked;
-              // Unlock Web Audio under this gesture + audition so Click is audible.
-              if (on) metronomeRef.current?.auditionSync();
-              setProject((p) =>
-                updateSettings(p, { metronomeEnabled: on }),
-              );
-              setStatus(on ? "Click on" : "Click off");
-            }}
-            title={`Click on the BPM beat grid while playing (accent on downbeat). Shortcut: ${shortcutLabel("click")}`}
-          />
-          Click <kbd>{shortcutLabel("click")}</kbd>
-        </label>
-        <label className="grid-field click-vol-field">
-          Vol
-          <input
-            className="click-vol-slider"
-            type="range"
-            min={0}
-            max={1}
-            step={0.01}
-            value={project.settings.metronomeVolume}
-            disabled={!project.settings.metronomeEnabled}
-            title="Metronome click volume"
-            aria-label="Metronome volume"
-            onChange={(e) =>
-              setProject((p) =>
-                updateSettings(p, {
-                  metronomeVolume: Number(e.target.value),
-                }),
-              )
-            }
-          />
-        </label>
-        <label
-          className={`grid-field follow-field${followSuspended && followPlayhead ? " suspended" : ""}`}
-          title={
-            zoom <= 1
-              ? "Follow playhead (active when zoomed in)"
-              : !followPlayhead
-                ? "Follow off — check to enable"
-                : followSuspended
-                  ? "Follow paused by scroll — Play or re-check clears suspension"
-                  : "Following playhead while playing / chasing"
-          }
-        >
-          <input
-            type="checkbox"
-            checked={followPlayhead}
-            disabled={zoom <= 1}
-            onChange={(e) => {
-              const on = e.target.checked;
-              setFollowPlayhead(on);
-              if (on) setFollowSuspended(false);
-            }}
-            aria-label="Follow playhead"
-          />
-          Follow
-          {followSuspended && followPlayhead && zoom > 1 ? (
-            <span className="follow-paused-hint" aria-live="polite">
-              paused
+          <label className="grid-field bpm-field">
+            BPM
+            <input
+              className="bpm-input"
+              type="text"
+              inputMode="numeric"
+              pattern="[0-9]*"
+              maxLength={3}
+              size={3}
+              value={bpmDraft ?? String(project.settings.bpm)}
+              readOnly={editsLocked}
+              disabled={editsLocked}
+              title={
+                editsLocked
+                  ? SHOW_MODE_BANNER
+                  : "Whole BPM only (integer). Clear and type, then Enter or blur to apply."
+              }
+              aria-label="BPM"
+              onChange={(e) => {
+                if (editsLocked) return;
+                const v = e.target.value;
+                if (v !== "" && !/^\d+$/.test(v)) return;
+                setBpmDraft(v);
+              }}
+              onBlur={() => {
+                if (bpmDraft == null) return;
+                const trimmed = bpmDraft.trim();
+                setBpmDraft(null);
+                if (editsLocked || trimmed === "") return;
+                const raw = Number(trimmed);
+                if (!Number.isFinite(raw)) return;
+                setProject((p) => updateSettings(p, { bpm: clampBpm(raw) }));
+              }}
+              onKeyDown={(e) => {
+                if (e.key !== "Enter") return;
+                e.preventDefault();
+                (e.target as HTMLInputElement).blur();
+              }}
+            />
+          </label>
+          <label className="grid-field">
+            Time sig
+            <span className="time-sig">
+              <input
+                type="text"
+                inputMode="numeric"
+                pattern="[0-9]*"
+                maxLength={2}
+                size={2}
+                value={sigNum}
+                disabled={editsLocked}
+                aria-label="Beats per bar"
+                title={
+                  editsLocked
+                    ? SHOW_MODE_BANNER
+                    : "Beats per bar (1–32)"
+                }
+                onChange={(e) => {
+                  if (editsLocked) return;
+                  const raw = e.target.value;
+                  if (raw !== "" && !/^\d{1,2}$/.test(raw)) return;
+                  if (raw === "") return;
+                  const n = Number.parseInt(raw, 10);
+                  if (!Number.isFinite(n) || n <= 0 || n > 32) return;
+                  setProject((p) =>
+                    updateSettings(p, {
+                      timeSignature: [n, p.settings.timeSignature[1]],
+                    }),
+                  );
+                }}
+              />
+              <span>/</span>
+              <input
+                type="text"
+                inputMode="numeric"
+                pattern="[0-9]*"
+                maxLength={2}
+                size={2}
+                value={sigDen}
+                disabled={editsLocked}
+                aria-label="Beat unit"
+                title={
+                  editsLocked
+                    ? SHOW_MODE_BANNER
+                    : "Beat unit (1–32)"
+                }
+                onChange={(e) => {
+                  if (editsLocked) return;
+                  const raw = e.target.value;
+                  if (raw !== "" && !/^\d{1,2}$/.test(raw)) return;
+                  if (raw === "") return;
+                  const d = Number.parseInt(raw, 10);
+                  if (!Number.isFinite(d) || d <= 0 || d > 32) return;
+                  setProject((p) =>
+                    updateSettings(p, {
+                      timeSignature: [p.settings.timeSignature[0], d],
+                    }),
+                  );
+                }}
+              />
             </span>
-          ) : null}
-        </label>
+          </label>
+          <label className="grid-field">
+            Downbeat
+            <input
+              type="number"
+              min={0}
+              step={0.001}
+              value={project.settings.downbeatOffsetSec}
+              disabled={editsLocked}
+              title={
+                editsLocked
+                  ? SHOW_MODE_BANNER
+                  : "Downbeat offset from file start (seconds)"
+              }
+              onChange={(e) => {
+                if (editsLocked) return;
+                const downbeatOffsetSec = Number(e.target.value);
+                if (!Number.isFinite(downbeatOffsetSec)) return;
+                setProject((p) =>
+                  updateSettings(p, {
+                    downbeatOffsetSec: Math.max(0, downbeatOffsetSec),
+                  }),
+                );
+              }}
+            />
+            <span className="unit">s</span>
+          </label>
+          <label className="grid-field">
+            FPS
+            <select
+              value={project.settings.fps}
+              disabled={editsLocked}
+              title={
+                editsLocked
+                  ? SHOW_MODE_BANNER
+                  : "Project frame rate for show timecode"
+              }
+              onChange={(e) => {
+                if (editsLocked) return;
+                setProject((p) =>
+                  updateSettings(p, {
+                    fps: e.target.value as FrameRateLabel,
+                  }),
+                );
+              }}
+            >
+              {FRAME_RATE_LABELS.map((label) => (
+                <option key={label} value={label}>
+                  {label}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="grid-field">
+            TC offset
+            <input
+              type="text"
+              className="tc-offset-input"
+              value={tcOffsetDisplay}
+              spellCheck={false}
+              readOnly={editsLocked}
+              disabled={editsLocked}
+              title={
+                editsLocked
+                  ? SHOW_MODE_BANNER
+                  : "Show timecode at file start (HH:MM:SS:FF)"
+              }
+              placeholder="HH:MM:SS:FF"
+              onChange={(e) => {
+                if (editsLocked) return;
+                setTcOffsetDraft(e.target.value);
+              }}
+              onBlur={commitTcOffset}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") {
+                  (e.target as HTMLInputElement).blur();
+                }
+              }}
+            />
+          </label>
         </div>
-
-        {gridTimingMenuOpen ? (
-          <div
-            id="grid-timing-menu"
-            className="grid-timing-menu"
-            role="group"
-            aria-label="BPM, time signature, downbeat, FPS, and TC offset"
-          >
-            <div className="grid-bar-row grid-bar-timing">
-              <label className="grid-field bpm-field">
-                BPM
-                <input
-                  className="bpm-input"
-                  type="text"
-                  inputMode="numeric"
-                  pattern="[0-9]*"
-                  maxLength={3}
-                  size={3}
-                  value={bpmDraft ?? String(project.settings.bpm)}
-                  readOnly={editsLocked}
-                  disabled={editsLocked}
-                  title={
-                    editsLocked
-                      ? SHOW_MODE_BANNER
-                      : "Whole BPM only (integer). Clear and type, then Enter or blur to apply."
-                  }
-                  aria-label="BPM"
-                  onChange={(e) => {
-                    if (editsLocked) return;
-                    const v = e.target.value;
-                    if (v !== "" && !/^\d+$/.test(v)) return;
-                    setBpmDraft(v);
-                  }}
-                  onBlur={() => {
-                    if (bpmDraft == null) return;
-                    const trimmed = bpmDraft.trim();
-                    setBpmDraft(null);
-                    if (editsLocked || trimmed === "") return;
-                    const raw = Number(trimmed);
-                    if (!Number.isFinite(raw)) return;
-                    setProject((p) => updateSettings(p, { bpm: clampBpm(raw) }));
-                  }}
-                  onKeyDown={(e) => {
-                    if (e.key !== "Enter") return;
-                    e.preventDefault();
-                    (e.target as HTMLInputElement).blur();
-                  }}
-                />
-              </label>
-              <label className="grid-field">
-                Time sig
-                <span className="time-sig">
-                  <input
-                    type="text"
-                    inputMode="numeric"
-                    pattern="[0-9]*"
-                    maxLength={2}
-                    size={2}
-                    value={sigNum}
-                    disabled={editsLocked}
-                    aria-label="Beats per bar"
-                    title={
-                      editsLocked
-                        ? SHOW_MODE_BANNER
-                        : "Beats per bar (1–32)"
-                    }
-                    onChange={(e) => {
-                      if (editsLocked) return;
-                      const raw = e.target.value;
-                      if (raw !== "" && !/^\d{1,2}$/.test(raw)) return;
-                      if (raw === "") return;
-                      const n = Number.parseInt(raw, 10);
-                      if (!Number.isFinite(n) || n <= 0 || n > 32) return;
-                      setProject((p) =>
-                        updateSettings(p, {
-                          timeSignature: [n, p.settings.timeSignature[1]],
-                        }),
-                      );
-                    }}
-                  />
-                  <span>/</span>
-                  <input
-                    type="text"
-                    inputMode="numeric"
-                    pattern="[0-9]*"
-                    maxLength={2}
-                    size={2}
-                    value={sigDen}
-                    disabled={editsLocked}
-                    aria-label="Beat unit"
-                    title={
-                      editsLocked
-                        ? SHOW_MODE_BANNER
-                        : "Beat unit (1–32)"
-                    }
-                    onChange={(e) => {
-                      if (editsLocked) return;
-                      const raw = e.target.value;
-                      if (raw !== "" && !/^\d{1,2}$/.test(raw)) return;
-                      if (raw === "") return;
-                      const d = Number.parseInt(raw, 10);
-                      if (!Number.isFinite(d) || d <= 0 || d > 32) return;
-                      setProject((p) =>
-                        updateSettings(p, {
-                          timeSignature: [p.settings.timeSignature[0], d],
-                        }),
-                      );
-                    }}
-                  />
-                </span>
-              </label>
-              <label className="grid-field">
-                Downbeat
-                <input
-                  type="number"
-                  min={0}
-                  step={0.001}
-                  value={project.settings.downbeatOffsetSec}
-                  disabled={editsLocked}
-                  title={
-                    editsLocked
-                      ? SHOW_MODE_BANNER
-                      : "Downbeat offset from file start (seconds)"
-                  }
-                  onChange={(e) => {
-                    if (editsLocked) return;
-                    const downbeatOffsetSec = Number(e.target.value);
-                    if (!Number.isFinite(downbeatOffsetSec)) return;
-                    setProject((p) =>
-                      updateSettings(p, {
-                        downbeatOffsetSec: Math.max(0, downbeatOffsetSec),
-                      }),
-                    );
-                  }}
-                />
-                <span className="unit">s</span>
-              </label>
-              <label className="grid-field">
-                FPS
-                <select
-                  value={project.settings.fps}
-                  disabled={editsLocked}
-                  title={
-                    editsLocked
-                      ? SHOW_MODE_BANNER
-                      : "Project frame rate for show timecode"
-                  }
-                  onChange={(e) => {
-                    if (editsLocked) return;
-                    setProject((p) =>
-                      updateSettings(p, {
-                        fps: e.target.value as FrameRateLabel,
-                      }),
-                    );
-                  }}
-                >
-                  {FRAME_RATE_LABELS.map((label) => (
-                    <option key={label} value={label}>
-                      {label}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label className="grid-field">
-                TC offset
-                <input
-                  type="text"
-                  className="tc-offset-input"
-                  value={tcOffsetDisplay}
-                  spellCheck={false}
-                  readOnly={editsLocked}
-                  disabled={editsLocked}
-                  title={
-                    editsLocked
-                      ? SHOW_MODE_BANNER
-                      : "Show timecode at file start (HH:MM:SS:FF)"
-                  }
-                  placeholder="HH:MM:SS:FF"
-                  onChange={(e) => {
-                    if (editsLocked) return;
-                    setTcOffsetDraft(e.target.value);
-                  }}
-                  onBlur={commitTcOffset}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter") {
-                      (e.target as HTMLInputElement).blur();
-                    }
-                  }}
-                />
-              </label>
-            </div>
-          </div>
-        ) : null}
-
       </div>
       ) : null}
 
