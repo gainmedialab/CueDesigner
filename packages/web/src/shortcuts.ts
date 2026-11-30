@@ -74,7 +74,7 @@ export const SHORTCUT_ACTION_ORDER: ShortcutAction[] = [
   "help",
 ];
 
-/** Defaults match current CueDesigner behavior (pre-customize). */
+/** Defaults match current ShowCueDesigner behavior (pre-customize). */
 export const DEFAULT_SHORTCUT_BINDINGS: ShortcutBindings = {
   play: { code: "Space", key: " " },
   follow: { code: "KeyF", key: "f" },

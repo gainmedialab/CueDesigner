@@ -36,14 +36,14 @@ type BridgedFileAction =
   | "export"
   /** Window → Timecode… (same IPC channel as File actions). */
   | "timecode"
-  /** Help → CueDesigner Help… */
+  /** Help → ShowCueDesigner Help… */
   | "help"
   /** Help → Keyboard Shortcuts… (deep-link to ? popover). */
   | "shortcuts"
   /** Help → Alpha Testing… (Help panel → alpha section). */
   | "help-alpha";
 
-/** Optional sibling audio found next to a .cueproj.json (desktop Open). */
+/** Optional sibling audio found next to a .socd (desktop Open; legacy .cueproj.json still opens). */
 type SiblingMediaPayload = {
   name: string;
   /** Base64 file bytes. */
@@ -71,7 +71,7 @@ function asBrowserWindow(
   win: BrowserWindow | Electron.BaseWindow | null | undefined,
 ): BrowserWindow | null {
   if (!win || win.isDestroyed()) return null;
-  // Menu click typings use BaseWindow; CueDesigner only creates BrowserWindows.
+  // Menu click typings use BaseWindow; ShowCueDesigner only creates BrowserWindows.
   if (win instanceof BrowserWindow) return win;
   return null;
 }
@@ -105,7 +105,7 @@ function deliverFilePayload(
       `window.dispatchEvent(new CustomEvent('cuedesigner-file',{detail:${JSON.stringify(payload)}}))`,
     )
     .catch((err) => {
-      console.warn("[CueDesigner] cuedesigner-file dispatch failed:", err);
+      console.warn("[ShowCueDesigner] cuedesigner-file dispatch failed:", err);
     });
 }
 
@@ -115,10 +115,10 @@ function sendFileAction(
 ): void {
   const win = resolveTargetWindow(browserWindow);
   if (!win) {
-    console.warn(`[CueDesigner] File "${action}" — no BrowserWindow`);
+    console.warn(`[ShowCueDesigner] File "${action}" — no BrowserWindow`);
     return;
   }
-  console.log(`[CueDesigner] File menu → ${action}`);
+  console.log(`[ShowCueDesigner] File menu → ${action}`);
   deliverFilePayload(win, action);
 }
 
@@ -128,7 +128,7 @@ async function openWithNativeDialog(
 ): Promise<void> {
   const win = resolveTargetWindow(browserWindow);
   if (!win) {
-    console.warn(`[CueDesigner] File "${action}" — no BrowserWindow`);
+    console.warn(`[ShowCueDesigner] File "${action}" — no BrowserWindow`);
     return;
   }
   const result = await dialog.showOpenDialog(win, {
@@ -142,12 +142,13 @@ async function openWithNativeDialog(
     filters:
       action === "open"
         ? [
-            { name: "CueDesigner Project", extensions: ["json"] },
+            { name: "ShowCueDesigner Project", extensions: ["socd"] },
+            { name: "Legacy CueDesigner Project", extensions: ["json"] },
             { name: "All Files", extensions: ["*"] },
           ]
         : action === "open-shared"
           ? [
-            { name: "CueDesigner Share", extensions: ["zip"] },
+            { name: "ShowCueDesigner Share", extensions: ["socd.zip", "zip"] },
             { name: "All Files", extensions: ["*"] },
             ]
           : [
@@ -208,7 +209,7 @@ async function openWithNativeDialog(
               mimeType: mimeGuess,
             };
             console.log(
-              `[CueDesigner] Open sibling media ${payload.siblingMedia.name} (${mediaBuf.length} bytes)`,
+              `[ShowCueDesigner] Open sibling media ${payload.siblingMedia.name} (${mediaBuf.length} bytes)`,
             );
           }
         }
@@ -218,12 +219,12 @@ async function openWithNativeDialog(
     }
 
     console.log(
-      `[CueDesigner] File menu → ${action} (${payload.name}, ${buf.length} bytes` +
+      `[ShowCueDesigner] File menu → ${action} (${payload.name}, ${buf.length} bytes` +
         `${payload.siblingMedia ? `, +sibling ${payload.siblingMedia.name}` : ""})`,
     );
     deliverFilePayload(win, payload);
   } catch (err) {
-    console.error(`[CueDesigner] Failed to read ${filePath}:`, err);
+    console.error(`[ShowCueDesigner] Failed to read ${filePath}:`, err);
     dialog.showErrorBox(
       "Open failed",
       err instanceof Error ? err.message : String(err),
@@ -241,7 +242,11 @@ function wireFileIpc(): void {
       const win = BrowserWindow.fromWebContents(event.sender);
       if (!opts?.data) return { ok: false as const, reason: "no-data" };
       const saveOpts: Electron.SaveDialogOptions = {
-        defaultPath: opts.defaultPath || "show.cueproj.json",
+        defaultPath: opts.defaultPath || "show.socd",
+        filters: [
+          { name: "ShowCueDesigner Project", extensions: ["socd"] },
+          { name: "All Files", extensions: ["*"] },
+        ],
       };
       const result =
         win && !win.isDestroyed()
@@ -318,7 +323,7 @@ function buildHelpSubmenu(): Electron.MenuItemConstructorOptions[] {
   const isMac = process.platform === "darwin";
   return [
     {
-      label: "CueDesigner Help…",
+      label: "ShowCueDesigner Help…",
       click: (_item, browserWindow) => sendFileAction("help", browserWindow),
     },
     {
@@ -349,7 +354,7 @@ function buildHelpSubmenu(): Electron.MenuItemConstructorOptions[] {
 function ensureHelpOnMenu(menu: Electron.Menu): Electron.Menu {
   if (menuBarHasHelp(menu)) return menu;
   console.warn(
-    "[CueDesigner] Help absent after buildFromTemplate — appending labeled Help menu",
+    "[ShowCueDesigner] Help absent after buildFromTemplate — appending labeled Help menu",
   );
   menu.append(
     new MenuItem({
@@ -540,7 +545,7 @@ function installApplicationMenu(): Electron.Menu {
   // from the Menu instance we just built).
   if (!menuBarHasHelp(Menu.getApplicationMenu())) {
     console.warn(
-      "[CueDesigner] Help still missing from getApplicationMenu() — rebuilding with plain labeled Help",
+      "[ShowCueDesigner] Help still missing from getApplicationMenu() — rebuilding with plain labeled Help",
     );
     const fallbackTemplate = template.slice(0, -1);
     fallbackTemplate.push({
@@ -556,16 +561,16 @@ function installApplicationMenu(): Electron.Menu {
     (item) => item.label,
   );
   console.log(
-    `[CueDesigner] application menu installed (platform=${process.platform}) v${appVersionLabel()}`,
+    `[ShowCueDesigner] application menu installed (platform=${process.platform}) v${appVersionLabel()}`,
   );
   console.log(
-    `[CueDesigner] menu bar: ${liveAfter.join(" · ") || "(none)"}`,
+    `[ShowCueDesigner] menu bar: ${liveAfter.join(" · ") || "(none)"}`,
   );
-  console.log(`[CueDesigner] File menu items: ${fileMenuEntries.join(" | ")}`);
-  console.log(`[CueDesigner] Help menu items: ${helpMenuEntries.join(" | ")}`);
+  console.log(`[ShowCueDesigner] File menu items: ${fileMenuEntries.join(" | ")}`);
+  console.log(`[ShowCueDesigner] Help menu items: ${helpMenuEntries.join(" | ")}`);
   if (!menuBarHasHelp(Menu.getApplicationMenu())) {
     console.error(
-      "[CueDesigner] FATAL menu check: Help still absent after fail-safes",
+      "[ShowCueDesigner] FATAL menu check: Help still absent after fail-safes",
     );
   }
   return menu;
@@ -579,7 +584,7 @@ function attachWindowMenu(win: BrowserWindow): void {
   win.setMenu(menu);
   win.setMenuBarVisibility(true);
   console.log(
-    `[CueDesigner] window menu attached (visible=${win.isMenuBarVisible()}, autoHide=${win.isMenuBarAutoHide()})`,
+    `[ShowCueDesigner] window menu attached (visible=${win.isMenuBarVisible()}, autoHide=${win.isMenuBarAutoHide()})`,
   );
 }
 
@@ -748,7 +753,7 @@ function wireShortcutBindingIpc(): void {
     const bindings = normalizeBridgeBindings(raw);
     bridgedByWebContents.set(event.sender, bindings);
     console.log(
-      `[CueDesigner] shortcut bridge updated (${bindings
+      `[ShowCueDesigner] shortcut bridge updated (${bindings
         .map((b) => `${b.key}→${b.action}`)
         .join(", ")})`,
     );
@@ -807,7 +812,7 @@ function createWindow(): void {
     height: 900,
     minWidth: 960,
     minHeight: 640,
-    title: "CueDesigner",
+    title: "ShowCueDesigner",
     backgroundColor: "#0e1218",
     show: false,
     // Windows/Linux: never auto-hide — Parallels users saw zero File menu.
@@ -834,18 +839,18 @@ function createWindow(): void {
     if (process.platform === "darwin") {
       installApplicationMenu();
     }
-    win.setTitle(`CueDesigner ${appVersionLabel()}`);
+    win.setTitle(`ShowCueDesigner ${appVersionLabel()}`);
     win.show();
     if (process.platform !== "darwin") {
       console.log(
-        `[CueDesigner] ready-to-show menuBarVisible=${win.isMenuBarVisible()}`,
+        `[ShowCueDesigner] ready-to-show menuBarVisible=${win.isMenuBarVisible()}`,
       );
     } else {
       const labels = (Menu.getApplicationMenu()?.items ?? []).map(
         (item) => item.label,
       );
       console.log(
-        `[CueDesigner] ready-to-show menu bar: ${labels.join(" · ") || "(none)"}`,
+        `[ShowCueDesigner] ready-to-show menu bar: ${labels.join(" · ") || "(none)"}`,
       );
     }
   });
@@ -867,14 +872,14 @@ function createWindow(): void {
   });
 
   if (isDev && DEV_URL) {
-    console.log(`[CueDesigner] loading DEV_URL ${DEV_URL}`);
+    console.log(`[ShowCueDesigner] loading DEV_URL ${DEV_URL}`);
     void win.loadURL(DEV_URL);
   } else {
     const index = webDistIndex();
     if (!fs.existsSync(index)) {
       void win.loadURL(
         `data:text/html;charset=utf-8,${encodeURIComponent(
-          `<h1>CueDesigner</h1><p>Missing renderer at <code>${index}</code>. ` +
+          `<h1>ShowCueDesigner</h1><p>Missing renderer at <code>${index}</code>. ` +
             `Build the web UI (<code>npm run build -w @cuedesigner/web</code>) ` +
             `or set <code>CUEDESIGNER_DEV_URL</code>.</p>`,
         )}`,
@@ -882,13 +887,13 @@ function createWindow(): void {
       return;
     }
     console.log(
-      `[CueDesigner] loading ${app.isPackaged ? "packaged" : "unpackaged"} UI from ${index}`,
+      `[ShowCueDesigner] loading ${app.isPackaged ? "packaged" : "unpackaged"} UI from ${index}`,
     );
     console.log(
-      "[CueDesigner] shortcut bridge: remappable bare letters (default C→click, N→placeCue; ⌘C stays Copy)",
+      "[ShowCueDesigner] shortcut bridge: remappable bare letters (default C→click, N→placeCue; ⌘C stays Copy)",
     );
     console.log(
-      "[CueDesigner] File menu → cue:file IPC (+ cuedesigner-file for New/Save/Share/Export)",
+      "[ShowCueDesigner] File menu → cue:file IPC (+ cuedesigner-file for New/Save/Share/Export)",
     );
     void win.loadFile(index);
   }
@@ -906,23 +911,23 @@ if (!gotLock) {
   });
 
   app.whenReady().then(() => {
-    app.setName("CueDesigner");
+    app.setName("ShowCueDesigner");
     wireFileIpc();
     wireOscIpc();
     wireShortcutBindingIpc();
     installApplicationMenu();
 
     if (process.platform === "darwin") {
-      // About must show the full semver (e.g. 0.1.0-alpha.4). If you see plain
-      // "0.1.0", you are running a pre–PR #33 / stale Applications copy.
+      // About must show ShowCueDesigner + full semver (e.g. 0.1.0-alpha.6).
+      // Plain "0.1.0" or name "CueDesigner" means a stale Applications copy.
       const ver = appVersionLabel();
       app.setAboutPanelOptions({
-        applicationName: "CueDesigner",
+        applicationName: "ShowCueDesigner",
         applicationVersion: ver,
-        version: `PR #33 · macOS alpha · ${ver}`,
+        version: `ShowCueDesigner · macOS alpha · ${ver}`,
         copyright: "Copyright © gainmedialab",
         credits:
-          `${ver} — macOS alpha, unsigned / not notarized. Planning and export only. This software does not arm, enable, or fire pyrotechnic or SFX hardware. Help → CueDesigner Help… (or topbar Help / ?).`,
+          `${ver} — macOS alpha, unsigned / not notarized. Project files: .socd (legacy .cueproj.json opens). Planning and export only. This software does not arm, enable, or fire pyrotechnic or SFX hardware. Help → ShowCueDesigner Help… (or topbar Help / ?).`,
       });
     }
 
@@ -934,7 +939,7 @@ if (!gotLock) {
     );
 
     console.log(
-      `[CueDesigner] ready v${app.getVersion()} platform=${process.platform} ` +
+      `[ShowCueDesigner] ready v${app.getVersion()} platform=${process.platform} ` +
         `packaged=${app.isPackaged} (win menu+shortcut fix)`,
     );
     createWindow();

@@ -73,7 +73,7 @@ export function canMutateShow(
 }
 
 /**
- * Open shared (.cueproj.zip) for SM/desk: enter Show Mode by default.
+ * Open shared (.socd.zip) for SM/desk: enter Show Mode by default.
  * Honor an explicit package flag when present (`preferShowMode`).
  * - undefined / true → Show Mode
  * - false → Edit Mode (recipient asked to open for programming)

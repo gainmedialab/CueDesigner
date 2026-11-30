@@ -81,7 +81,7 @@ export function setOscListen(opts: {
 
     s.on("error", (err) => {
       lastError = err.message;
-      console.warn("[CueDesigner] OSC listen error:", err.message);
+      console.warn("[ShowCueDesigner] OSC listen error:", err.message);
       try {
         s.close();
       } catch {
@@ -101,7 +101,7 @@ export function setOscListen(opts: {
 
     s.bind(port, "0.0.0.0", () => {
       lastError = null;
-      console.log(`[CueDesigner] OSC listening UDP ${port}`);
+      console.log(`[ShowCueDesigner] OSC listening UDP ${port}`);
       resolve({ ok: true, port });
     });
   });
@@ -133,7 +133,7 @@ export function sendOscPacket(opts: {
     s.send(bytes, port, host, (err) => {
       s.close();
       if (err) {
-        console.warn("[CueDesigner] OSC send error:", err.message);
+        console.warn("[ShowCueDesigner] OSC send error:", err.message);
         resolve({ ok: false, error: err.message });
         return;
       }

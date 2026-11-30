@@ -1,4 +1,6 @@
-# CueDesigner
+# ShowCueDesigner
+
+User-facing product name **ShowCueDesigner** (npm scopes `@cuedesigner/*` and GitHub repo `gainmedialab/CueDesigner` unchanged). Project files use **`.socd`** (legacy `.cueproj.json` still opens).
 
 Timecode-controlled live-show cue programmer (desktop + web). Phase 0 foundations plus Phase 1 BPM snap and absolute / show TC / musical time views: project model, audio import/transport, department tracks, cue CRUD, BPM/grid snap, offline JSON save/load with media restore.
 
@@ -57,14 +59,14 @@ CUEDESIGNER_DEV_URL=http://localhost:5173 npm run dev:electron
 Requires a **macOS** host and the PR branch (not stale `main`). Version must be **`0.1.0-alpha.N`** — if About shows plain `0.1.0`, you built the wrong ref. Builds core + web, copies the renderer, then electron-builder:
 
 ```bash
-git checkout cursor/mac-alpha-installer-377e && git pull
-node -p "require('./packages/electron/package.json').version"   # → 0.1.0-alpha.5
+git checkout cursor/showcuedesigner-rename-e54e && git pull
+node -p "require('./packages/electron/package.json').version"   # → 0.1.0-alpha.6
 # if prior hdiutil detach failed: hdiutil detach /dev/diskN -force
 rm -rf packages/electron/renderer packages/electron/release
-npm run package:mac   # refuses plain 0.1.0; expects CueDesigner-0.1.0-alpha.5-mac-*.dmg
+npm run package:mac   # refuses plain 0.1.0; expects ShowCueDesigner-0.1.0-alpha.6-mac-*.dmg
 ```
 
-Artifact: `packages/electron/release/CueDesigner-0.1.0-alpha.5-mac-<arch>.dmg` (+ `.zip`). Discard any `CueDesigner-0.1.0-mac-*.dmg`. Quit old app, replace `/Applications/CueDesigner.app`, confirm About + title = **0.1.0-alpha.5**. Full steps: [`ALPHA.md`](ALPHA.md).
+Artifact: `packages/electron/release/ShowCueDesigner-0.1.0-alpha.6-mac-<arch>.dmg` (+ `.zip`). Discard any `CueDesigner-*-mac-*.dmg` or plain `*-0.1.0-mac-*.dmg`. Quit old apps, install `/Applications/ShowCueDesigner.app`, confirm About name **ShowCueDesigner** + title = **0.1.0-alpha.6**. Full steps: [`ALPHA.md`](ALPHA.md).
 
 Help: menu bar **Help** (after Window) · topbar **Help ▾** · **?** docs panel.
 
@@ -78,8 +80,8 @@ Builds core + web, copies the renderer, then electron-builder `--win`. Artifacts
 
 | Host | What appears |
 |------|----------------|
-| **macOS / Linux** | `CueDesigner-<ver>-win-x64-portable.exe` only (no Wine; no `-setup.exe`) |
-| **Windows** (incl. Parallels) | portable **and** `CueDesigner-<ver>-win-x64-setup.exe` (NSIS) |
+| **macOS / Linux** | `ShowCueDesigner-<ver>-win-x64-portable.exe` only (no Wine; no `-setup.exe`) |
+| **Windows** (incl. Parallels) | portable **and** `ShowCueDesigner-<ver>-win-x64-setup.exe` (NSIS) |
 
 `package:mac` only writes `*-mac-*.dmg` / `.zip`. Mac→Parallels: run `package:win` on the Mac, copy the portable `.exe` into the VM; run `package:win` again inside Windows if you need the NSIS installer.
 
@@ -97,7 +99,7 @@ npm run typecheck
 
 ## Phase 0 capabilities
 
-- **Project:** New / Open / Save offline `.cueproj.json` (no network)
+- **Project:** New / Open / Save offline `.socd` (no network)
 - **Audio:** Import WAV / AIFF / MP3 (and common browser-decodable formats); play / pause / scrub
 - **Departments:** Seeded defaults (Pyro/SFX, Lighting, Audio, Cameras) + add / rename / recolour / delete
 - **Cues:** Place at playhead or double-click track; select, drag-move, edit, delete
@@ -107,9 +109,9 @@ npm run typecheck
 
 ## Shell chrome (transport hierarchy)
 
-The default Edit / Show Mode shell keeps **Play · clock · scrub · Next countdown · Cue at playhead** on the primary transport row. Secondary controls use progressive disclosure (macOS HIG–aligned) via trailing chips — **Sync**, **Gen**, **Loop**, **Grid**, **OSC**. Sync/Gen open the floating **Timecode** panel (**Window → Timecode…**); Loop / Grid / OSC open exclusive drawers. Armed / locked / generating / listening states stay visible on the chips when closed. **?** opens Keyboard Shortcuts (also **Help → Keyboard Shortcuts…**); **Help → CueDesigner Help…** opens the operator guide. **Esc** dismisses panels and drawers. Intended for desktop / Electron at ~1280px+; not a mobile layout pass.
+The default Edit / Show Mode shell keeps **Play · clock · scrub · Next countdown · Cue at playhead** on the primary transport row. Secondary controls use progressive disclosure (macOS HIG–aligned) via trailing chips — **Sync**, **Gen**, **Loop**, **Grid**, **OSC**. Sync/Gen open the floating **Timecode** panel (**Window → Timecode…**); Loop / Grid / OSC open exclusive drawers. Armed / locked / generating / listening states stay visible on the chips when closed. **?** opens Keyboard Shortcuts (also **Help → Keyboard Shortcuts…**); **Help → ShowCueDesigner Help…** opens the operator guide. **Esc** dismisses panels and drawers. Intended for desktop / Electron at ~1280px+; not a mobile layout pass.
 
-**File menu (HIG):** New / Open / Open Shared / **Import Tempo MIDI…** / Save / Share / Export live under **File** — native application menu in Electron (with ⌘/Ctrl accelerators), in-app **File** dropdown on web (and as a Win/Linux desktop backup). **Help** menu: CueDesigner Help… / Keyboard Shortcuts… / Alpha Testing…. Topbar chrome keeps **Edit Mode / Show Mode** and primary **Import audio**.
+**File menu (HIG):** New / Open / Open Shared / **Import Tempo MIDI…** / Save / Share / Export live under **File** — native application menu in Electron (with ⌘/Ctrl accelerators), in-app **File** dropdown on web (and as a Win/Linux desktop backup). **Help** menu: ShowCueDesigner Help… / Keyboard Shortcuts… / Alpha Testing…. Topbar chrome keeps **Edit Mode / Show Mode** and primary **Import audio**.
 
 ### Desktop ↔ web parity
 
@@ -147,9 +149,9 @@ Open the **Grid** drawer from the transport trailing chips:
 
 **Tempo track:** Cubase-style lane under the ruler — click to add a point, drag points (time + BPM; first point stays on the downbeat), double-click or **Jump/Ramp** to set the outgoing segment. Show Mode locks edits; Abs/TC stay absolute (`tAbs`).
 
-**Sections track:** Cubase Arrangement-style named ranges on the same lane family as Tempo. Draw on the lane (or **+ playhead**), rename via double-click, Delete removes the selection. Sections persist in `.cueproj.json` as `project.sections` (`id`, `name`, `tStart`, `tEnd`). **Copy section cues…** in the inspector copies cues from one section into another, preserving each cue’s offset from the source start. **Alt/⌥-drag** a cue (or multi-selection) duplicates with relative spacing kept; plain multi-drag moves the selection together.
+**Sections track:** Cubase Arrangement-style named ranges on the same lane family as Tempo. Draw on the lane (or **+ playhead**), rename via double-click, Delete removes the selection. Sections persist in `.socd` as `project.sections` (`id`, `name`, `tStart`, `tEnd`). **Copy section cues…** in the inspector copies cues from one section into another, preserving each cue’s offset from the source start. **Alt/⌥-drag** a cue (or multi-selection) duplicates with relative spacing kept; plain multi-drag moves the selection together.
 
-**Bypass:** hold **Alt** (Option on macOS) while placing a cue or during a normal (non-copy) drag to keep free timing. Starting a cue drag with **Alt/⌥** held copies instead. Timeline shows a visible grid. Settings persist in `.cueproj.json` under `project.settings` (`bpm`, `tempoMap` with optional `curve: "ramp"`, `timeSignature`, `downbeatOffsetSec`, `gridResolution`, `snapEnabled`, `timelineZoom`, `metronomeEnabled`, `metronomeVolume`, `fps`, `showTcOffsetSec`). Changing tempo **reinterprets** musical labels / snap; cue absolute times are unchanged.
+**Bypass:** hold **Alt** (Option on macOS) while placing a cue or during a normal (non-copy) drag to keep free timing. Starting a cue drag with **Alt/⌥** held copies instead. Timeline shows a visible grid. Settings persist in `.socd` under `project.settings` (`bpm`, `tempoMap` with optional `curve: "ramp"`, `timeSignature`, `downbeatOffsetSec`, `gridResolution`, `snapEnabled`, `timelineZoom`, `metronomeEnabled`, `metronomeVolume`, `fps`, `showTcOffsetSec`). Changing tempo **reinterprets** musical labels / snap; cue absolute times are unchanged.
 
 **Keyboard shortcuts** (ignored while typing in inputs; no Ctrl/⌘/Alt chords). Open **?** in the transport row for the list, or **Customize…** to remap any binding (persisted in local app prefs; **Reset to Defaults** restores the table below). Electron keeps the bare-letter bridge in sync so remapped keys still reach the page on macOS and Windows.
 
@@ -239,7 +241,7 @@ Open the **Gen** drawer (chip shows Disarmed / Armed / Generating). **Generate**
 
 ## Live OSC (desk GO / record-from-console)
 
-Open the **OSC** drawer. CueDesigner places cues at the playhead from Companion-ready OSC (same path as **N** / Cue). Show Mode still blocks record (edits locked).
+Open the **OSC** drawer. ShowCueDesigner places cues at the playhead from Companion-ready OSC (same path as **N** / Cue). Show Mode still blocks record (edits locked).
 
 **Desktop:** UDP Listen/Send bind in the Electron shell (Mac + Windows). **Web:** same prefs model (Port / Host / Record from GO editable); Listen/Send stay off with an in-drawer note — UDP needs the desktop app. Path testing without UDP: `cuedesigner-osc` CustomEvent (below).
 
@@ -252,7 +254,7 @@ Open the **OSC** drawer. CueDesigner places cues at the playhead from Companion-
 | **In** | `/cuedesigner/transport/play` · `pause` · `stop` · `toggle` | Companion transport |
 | **Out** | `/cuedesigner/desk/go` | Optional **Desk GO** button → Companion / console GO |
 
-**Companion setup:** UDP target = show machine IP, port **9000** (Listen). Button press → `/cuedesigner/go` or `/cuedesigner/record`. To drive the desk from CueDesigner, enable **Send**, point Host/Out at Companion (default `127.0.0.1:9001`), map `/cuedesigner/desk/go` to the console GO. No pyro arm/fire paths.
+**Companion setup:** UDP target = show machine IP, port **9000** (Listen). Button press → `/cuedesigner/go` or `/cuedesigner/record`. To drive the desk from ShowCueDesigner, enable **Send**, point Host/Out at Companion (default `127.0.0.1:9001`), map `/cuedesigner/desk/go` to the console GO. No pyro arm/fire paths.
 
 **Web test hook:** `window.dispatchEvent(new CustomEvent('cuedesigner-osc', { detail: { address: '/cuedesigner/record' } }))`.
 
@@ -272,18 +274,18 @@ Use the top-bar **Export** button. Downloads stay on the machine (browser downlo
 | **FireOne CSV** | `*_FireOne.csv` | Certified | **Planning export only.** FireOne CSV (Launch Time ms, Delay/prefire, Module, Cue/pin 1–32). Prefire/delay are planning data for the firing system. Optional `fields`: `prefireSec`, `module`/`rail`, `pin`, `partNumber`, `position`, `priority`. |
 | **Generic CSV / TAB** | `*_cues.csv` / `*_cues.tsv` | Certified | Neutral columns: dept, cue no, abs / show TC / musical, fade, note, BPM, FPS. |
 
-Dialog options: multi-format select, department filter, optional one-file-per-department (MagicQ / Hog / Avolites / MA2). Selecting **more than one format** downloads a single `*_exports.zip` (browsers block rapid multi-file clicks); one format downloads that file alone. Selecting **SFX / Finale** or **FireOne** shows the locked safety copy; the **first** pyro/SFX export on a browser/Electron profile requires an acknowledgement checkbox (stored in localStorage). CueDesigner never arms, enables, or fires pyro/SFX hardware — no live pyro arm/fire OSC.
+Dialog options: multi-format select, department filter, optional one-file-per-department (MagicQ / Hog / Avolites / MA2). Selecting **more than one format** downloads a single `*_exports.zip` (browsers block rapid multi-file clicks); one format downloads that file alone. Selecting **SFX / Finale** or **FireOne** shows the locked safety copy; the **first** pyro/SFX export on a browser/Electron profile requires an acknowledgement checkbox (stored in localStorage). ShowCueDesigner never arms, enables, or fires pyro/SFX hardware — no live pyro arm/fire OSC.
 
 **How to test (quick):** New project → import audio → place a few cues on Lighting + Pyro/SFX → set FPS / TC offset → **Export** → download MagicQ + Eos + Hog + FireOne + Generic → open files in a text editor; confirm TC times match Show TC mode; optional desk: MagicQ Import TC Timings, Eos USITT ASCII import, Hog Cuelist Import, FireOne/Finale CSV path. Avolites remains best-effort (WebAPI widget).
 
 ## Save / Open and media (offline-first)
 
-CueDesigner never uploads project or audio data. Everything stays on the machine (browser download + IndexedDB, or the same Chromium store inside Electron).
+ShowCueDesigner never uploads project or audio data. Everything stays on the machine (browser download + IndexedDB, or the same Chromium store inside Electron).
 
 | Action | What happens |
 |--------|----------------|
 | **Import audio** | Bytes stay in memory for the session and are cached in **IndexedDB** keyed by `project.id`. |
-| **Save** | Downloads a `.cueproj.json`. If media is ≤ **8 MiB**, bytes are embedded as `mediaDataUrl` (portable reopen anywhere). Larger files are **not** embedded; they remain in IndexedDB so **Open in the same browser/Electron profile** still restores playback. |
+| **Save** | Downloads a `.socd`. If media is ≤ **8 MiB**, bytes are embedded as `mediaDataUrl` (portable reopen anywhere). Larger files are **not** embedded; they remain in IndexedDB so **Open in the same browser/Electron profile** still restores playback. |
 | **Open** | Restores cues from JSON, then reloads audio from embedded `mediaDataUrl` if present, otherwise from IndexedDB for that project id. Play / scrub work when media is found. If the project references media but neither source has it, the UI prompts clearly to **re-import** that file. |
 | **New** | Clears session media and drops the previous project's IndexedDB media entry. |
 
@@ -293,10 +295,10 @@ Sharing is **file-based** (USB / NAS / Drive / Dropbox). No accounts, no realtim
 
 | Action | What happens |
 |--------|----------------|
-| **Share** | Downloads a portable `ShowName.cueproj.zip` with `project.json`, optional `media/<track>`, and `README.txt` (how to open + conflict guidance). Media is packed at full size when loaded in the session (no 8 MiB embed cap). |
-| **Open shared** | Picks a `.cueproj.zip` / `.zip`, restores cues + settings, and reloads packed media when present. If media is missing, the status line prompts **Import audio**. Enters **Show Mode** by default (honor `preferShowMode` in `project.json`). |
+| **Share** | Downloads a portable `ShowName.socd.zip` with `project.json`, optional `media/<track>`, and `README.txt` (how to open + conflict guidance). Media is packed at full size when loaded in the session (no 8 MiB embed cap). |
+| **Open shared** | Picks a `.socd.zip` / `.zip` (legacy `.cueproj.zip` still works), restores cues + settings, and reloads packed media when present. If media is missing, the status line prompts **Import audio**. Enters **Show Mode** by default (honor `preferShowMode` in `project.json`). |
 
-**Handoff rules:** prefer one show master; Share → send zip → teammate Open shared. Do not edit the same cloud-synced file from two machines at once (last writer wins). Local **Save** / **Open** (`.cueproj.json`) stay unchanged for single-operator work.
+**Handoff rules:** prefer one show master; Share → send zip → teammate Open shared. Do not edit the same cloud-synced file from two machines at once (last writer wins). Local **Save** / **Open** (`.socd`) stay unchanged for single-operator work.
 
 ## Show Mode (edits locked)
 
@@ -307,15 +309,15 @@ Floor / SM / desk use: lock destructive programming while keeping operate tools.
 | **Show Mode** | Blocks create/move/delete cues, Copy to…, department add/rename/recolour/delete, BPM/grid/FPS/TC-offset edits, New, Import audio. **N** / double-click place / cue drag blocked. Banner: **Show Mode — edits locked**. |
 | **Still allowed** | Transport, Follow, zoom, time-display mode, Sync chase, Generate arm, rehearsal loop / countdown, Click, Save / Share / Export, Open / Open shared. |
 | **Toggle** | Top-bar **Edit Mode** / **Show Mode** button. Exit asks for confirm. Banner **Exit to Edit Mode** does the same. |
-| **Open shared** | Defaults to Show Mode. Package `preferShowMode: false` opens in Edit Mode. Local **Open** (`.cueproj.json`) stays Edit Mode. |
+| **Open shared** | Defaults to Show Mode. Package `preferShowMode: false` opens in Edit Mode. Local **Open** (`.socd`) stays Edit Mode. |
 
 ```bash
 npm run test:show-mode
 ```
 
 ```text
-My_Show.cueproj.zip
-  project.json     # same schema as .cueproj.json (no mediaDataUrl)
+My_Show.socd.zip
+  project.json     # same schema as .socd (no mediaDataUrl)
   media/track.wav  # when session media was available
   README.txt       # open steps + conflict guidance
 ```

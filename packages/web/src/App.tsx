@@ -339,7 +339,7 @@ export function App() {
   const [helpOpen, setHelpOpen] = useState(false);
   /** Customize shortcuts panel (progressive disclosure from shortcuts popover). */
   const [shortcutSettingsOpen, setShortcutSettingsOpen] = useState(false);
-  /** Full operator Help panel (Help → CueDesigner Help…). */
+  /** Full operator Help panel (Help → ShowCueDesigner Help…). */
   const [docsHelpOpen, setDocsHelpOpen] = useState(false);
   const [helpSectionId, setHelpSectionId] =
     useState<HelpSectionId>("overview");
@@ -1893,7 +1893,7 @@ export function App() {
         }
         const trackNote = " Tempo track shown.";
         setStatus(
-          `Imported ${imported.sourceEventCount} MIDI tempo event${imported.sourceEventCount === 1 ? "" : "s"} from ${file.name} into ${imported.importedEventCount} CueDesigner tempo point${imported.importedEventCount === 1 ? "" : "s"}${geomNote ? ` (${geomNote})` : ""}.${startNote}${visibleNote}${trackNote}`,
+          `Imported ${imported.sourceEventCount} MIDI tempo event${imported.sourceEventCount === 1 ? "" : "s"} from ${file.name} into ${imported.importedEventCount} ShowCueDesigner tempo point${imported.importedEventCount === 1 ? "" : "s"}${geomNote ? ` (${geomNote})` : ""}.${startNote}${visibleNote}${trackNote}`,
         );
       } catch (err) {
         setStatus(
@@ -1956,7 +1956,7 @@ export function App() {
     }
 
     const fileBlob = projectDownloadBlob(touched, mediaDataUrl);
-    const filename = `${touched.name.replace(/[^\w.-]+/g, "_") || "show"}.cueproj.json`;
+    const filename = `${touched.name.replace(/[^\w.-]+/g, "_") || "show"}.socd`;
     const saved = await deliverDownload(filename, fileBlob);
     if (!saved) return;
     setProject(touched);
@@ -2053,7 +2053,7 @@ export function App() {
               ? ` Audio loaded from sibling “${opts!.siblingMedia!.name}”.`
               : " Audio restored — play/scrub ready."
             : missingPrompt
-              ? ` Media file missing (“${loaded.media!.name}”). Place it next to the .cueproj.json or re-import audio.`
+              ? ` Media file missing (“${loaded.media!.name}”). Place it next to the .socd (or legacy .cueproj.json) or re-import audio.`
               : ""
         }`,
       );
@@ -2087,7 +2087,7 @@ export function App() {
     setStatus("New project created.");
   };
 
-  /** Portable team handoff: .cueproj.zip with project.json + media/ + README (no size cap). */
+  /** Portable team handoff: .socd.zip with project.json + media/ + README (no size cap). */
   const onShareProject = async () => {
     const touched = touchProject(project);
     setProject(touched);
@@ -2867,8 +2867,8 @@ export function App() {
   return (
     <div className={`app${editsLocked ? " show-mode" : ""}`}>
       <header className="topbar">
-        <div className="brand">
-          Cue<span>Designer</span>
+        <div className="brand" aria-label="ShowCueDesigner">
+          ShowCue<span>Designer</span>
         </div>
         <div className="meta" title={`${tempoChip} BPM · ${sigNum}/${sigDen} · ${project.settings.fps}`}>
           {project.name}
@@ -2937,7 +2937,7 @@ export function App() {
                     <button
                       type="button"
                       role="menuitem"
-                      title={`Open a teammate’s .cueproj.zip (${fileAccel("O", true)})`}
+                      title={`Open a teammate’s .socd.zip (${fileAccel("O", true)})`}
                       onClick={() => {
                         setFileMenuOpen(false);
                         sharePackageInputRef.current?.click();
@@ -2980,7 +2980,7 @@ export function App() {
                     <button
                       type="button"
                       role="menuitem"
-                      title={`Download portable .cueproj.zip (${fileAccel("S", true)})`}
+                      title={`Download portable .socd.zip (${fileAccel("S", true)})`}
                       onClick={() => {
                         setFileMenuOpen(false);
                         void onShareProject();
@@ -3090,7 +3090,7 @@ export function App() {
                       role="menuitem"
                       onClick={() => openDocsHelp("overview")}
                     >
-                      <span>CueDesigner Help…</span>
+                      <span>ShowCueDesigner Help…</span>
                     </button>
                   </li>
                   <li role="none">
@@ -3156,14 +3156,14 @@ export function App() {
             ref={projectInputRef}
             className="file-input"
             type="file"
-            accept=".json,.cueproj.json,application/json"
+            accept=".socd,.json,.cueproj.json,application/json"
             onChange={onOpenProject}
           />
           <input
             ref={sharePackageInputRef}
             className="file-input"
             type="file"
-            accept=".zip,.cueproj.zip,application/zip"
+            accept=".socd.zip,.zip,.cueproj.zip,application/zip"
             onChange={onOpenSharedPackage}
           />
           <input
@@ -3449,7 +3449,7 @@ export function App() {
               aria-controls={
                 docsHelpOpen ? "help-docs-panel" : "shell-help-popover"
               }
-              title={`CueDesigner Help (${shortcutLabel("help")})`}
+              title={`ShowCueDesigner Help (${shortcutLabel("help")})`}
               data-testid="help-toggle"
               onClick={() => {
                 if (docsHelpOpen) {
@@ -3549,7 +3549,7 @@ export function App() {
                       </li>
                       <li>
                         Full docs: menu bar{" "}
-                        <strong>Help → CueDesigner Help…</strong>
+                        <strong>Help → ShowCueDesigner Help…</strong>
                         {isDesktopShell && desktopPlatform === "darwin"
                           ? " (macOS menu bar, top of screen — not inside the window)"
                           : ""}
@@ -3561,7 +3561,7 @@ export function App() {
                       data-testid="help-open-docs-from-shortcuts"
                       onClick={() => openDocsHelp("overview")}
                     >
-                      CueDesigner Help…
+                      ShowCueDesigner Help…
                     </button>
                     <button
                       type="button"

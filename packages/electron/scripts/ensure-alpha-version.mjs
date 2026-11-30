@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * Refuse packaging unless packages/electron/package.json is an alpha prerelease.
- * Prevents emitting CueDesigner-0.1.0-mac-*.dmg from a stale main / wrong checkout
+ * Prevents emitting ShowCueDesigner-0.1.0-mac-*.dmg from a stale main / wrong checkout
  * while believing you're on the PR #33 branch.
  */
 import fs from "node:fs";
@@ -26,7 +26,7 @@ function fail(msg) {
       `  version there: ${version || "(missing)"}\n` +
       `  root version:  ${rootVersion || "(missing)"}\n` +
       `  Fix:\n` +
-      `    git fetch origin && git checkout cursor/mac-alpha-installer-377e && git pull\n` +
+      `    git fetch origin && git checkout cursor/showcuedesigner-rename-e54e && git pull\n` +
       `    node -p "require('./packages/electron/package.json').version"\n` +
       `    # must print 0.1.0-alpha.N — then:\n` +
       `    rm -rf packages/electron/renderer packages/electron/release\n` +
@@ -54,7 +54,7 @@ if (version !== rootVersion) {
 
 console.log(`[package] version OK: ${version}`);
 console.log(
-  `[package] expected artifact: CueDesigner-${version}-mac-<arch>.dmg`,
+  `[package] expected artifact: ShowCueDesigner-${version}-mac-<arch>.dmg`,
 );
 console.log(
   `[package] if About later shows plain 0.1.0, you installed a different/stale .app`,

@@ -4,7 +4,7 @@ const DB_NAME = "cuedesigner";
 const DB_VERSION = 1;
 const STORE = "media";
 
-/** Embed media bytes in `.cueproj.json` when at or under this size. */
+/** Embed media bytes in `.socd` when at or under this size. */
 export const MEDIA_EMBED_MAX_BYTES = 8 * 1024 * 1024;
 
 export interface StoredMedia {

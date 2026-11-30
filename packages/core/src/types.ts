@@ -24,7 +24,7 @@ export interface MediaRef {
   mimeType?: string;
   /** Duration in seconds (file-relative) */
   durationSec: number;
-  /** Optional relative path inside a .cueproj package */
+  /** Optional relative path inside a .socd / share package */
   relativePath?: string;
   /** Content hash for integrity when media is external */
   hash?: string;

@@ -142,7 +142,7 @@ function readU32(view: DataView, offset: number): number {
 }
 
 /**
- * Minimal ZIP reader for CueDesigner share packages.
+ * Minimal ZIP reader for ShowCueDesigner share packages.
  * Supports store (method 0) entries — matches buildZipBlob output.
  * Inflate/deflate archives are rejected with a clear error.
  */
@@ -218,7 +218,7 @@ export async function readZipEntries(
 
     if (method !== 0) {
       throw new Error(
-        `ZIP entry “${name}” uses compression method ${method}; CueDesigner share packages must be store-only (uncompressed). Re-Share from CueDesigner.`,
+        `ZIP entry “${name}” uses compression method ${method}; ShowCueDesigner share packages must be store-only (uncompressed). Re-Share from ShowCueDesigner.`,
       );
     }
 

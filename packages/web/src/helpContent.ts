@@ -31,7 +31,7 @@ export const HELP_SECTIONS: HelpSection[] = [
     id: "overview",
     title: "Overview",
     paragraphs: [
-      "CueDesigner is a timecode-controlled live-show cue programmer. Import show audio, place cues on department tracks, snap to a BPM grid, chase or generate LTC/MTC on desktop, and export cue lists to desks and firing systems.",
+      "ShowCueDesigner is a timecode-controlled live-show cue programmer. Import show audio, place cues on department tracks, snap to a BPM grid, chase or generate LTC/MTC on desktop, and export cue lists to desks and firing systems.",
       "Planning and export only. This software does not arm, enable, or fire pyrotechnic or SFX hardware.",
     ],
     bullets: [
@@ -50,9 +50,9 @@ export const HELP_SECTIONS: HelpSection[] = [
     bullets: [
       "New — empty show; clears session media",
       "Import audio — WAV / AIFF / MP3 (and browser-decodable formats); primary Import audio button",
-      "Save — .cueproj.json; media ≤ 8 MiB embeds as mediaDataUrl; larger files stay in IndexedDB for same-profile reopen",
-      "Open — restores cues + embedded or cached media; desktop Open also loads same-folder sibling audio when referenced by name",
-      "Share… — portable .cueproj.zip with project.json + media + README (USB / NAS / Drive)",
+      "Save — .socd; media ≤ 8 MiB embeds as mediaDataUrl; larger files stay in IndexedDB for same-profile reopen",
+      "Open — restores cues + embedded or cached media (legacy .cueproj.json still opens); desktop Open also loads same-folder sibling audio when referenced by name",
+      "Share… — portable .socd.zip with project.json + media + README (USB / NAS / Drive; legacy .cueproj.zip still opens)",
       "Open Shared… — opens the zip; defaults to Show Mode",
       "Import Tempo MIDI… — File menu; builds / replaces the tempo map from Logic/Cubase MIDI",
       "Handoff: one show master; do not edit the same cloud-synced file from two machines at once",

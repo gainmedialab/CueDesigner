@@ -1,15 +1,15 @@
 /**
  * Live OSC — Companion-ready desk GO / record-from-console paths.
  *
- * Inbound (desk or Bitfocus Companion → CueDesigner): record a cue at the
+ * Inbound (desk or Bitfocus Companion → ShowCueDesigner): record a cue at the
  * current playhead. Optional transport addresses for Companion buttons.
- * Outbound (CueDesigner → Companion / desk): optional desk GO drive.
+ * Outbound (ShowCueDesigner → Companion / desk): optional desk GO drive.
  *
  * No pyro arm/fire addresses. UDP I/O lives in the Electron main process;
  * this module owns path constants, OSC 1.0 encode/decode, and address routing.
  */
 
-/** Default UDP port CueDesigner listens on (Companion "UDP" target). */
+/** Default UDP port ShowCueDesigner listens on (Companion "UDP" target). */
 export const OSC_DEFAULT_LISTEN_PORT = 9000;
 
 /** Default UDP port for optional outbound desk GO. */
@@ -34,7 +34,7 @@ export const OSC_PATHS = {
   stop: "/cuedesigner/transport/stop",
   toggle: "/cuedesigner/transport/toggle",
   /**
-   * Outbound: CueDesigner → Companion / desk.
+   * Outbound: ShowCueDesigner → Companion / desk.
    * App "Send desk GO" emits this; Companion maps it to the console GO.
    */
   deskGo: "/cuedesigner/desk/go",
@@ -80,7 +80,7 @@ export function normalizeOscAddress(raw: string): string {
 }
 
 /**
- * Map an OSC address to a CueDesigner action.
+ * Map an OSC address to a ShowCueDesigner action.
  * Arguments are ignored for v1 (Companion buttons typically send empty msgs).
  */
 export function resolveOscAddress(

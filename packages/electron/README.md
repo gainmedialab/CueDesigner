@@ -1,6 +1,6 @@
 # @cuedesigner/electron
 
-Electron shell for CueDesigner (macOS + Windows). Loads the same offline web UI (`@cuedesigner/web`) for show-floor programming — no network required at runtime.
+Electron shell for ShowCueDesigner (macOS + Windows). Loads the same offline web UI (`@cuedesigner/web`) for show-floor programming — no network required at runtime.
 
 ## Prerequisites
 
@@ -61,7 +61,7 @@ Hard-refresh will not help — Electron is serving `file://` dist, not Vite. Do 
 
 ## Package a macOS app (alpha)
 
-Produces a runnable `.app` plus **DMG** and **zip** under `packages/electron/release/`. `package:mac` runs `ensure-alpha-version.mjs` (refuses plain `0.1.0`) and `package-mac.mjs` (passes `-c.extraMetadata.version` so the DMG is e.g. `CueDesigner-0.1.0-alpha.5-mac-arm64.dmg`). About / window title must match — plain `0.1.0` means a stale pre–PR #33 app. If `hdiutil detach` exits 16: `hdiutil detach /dev/diskN -force`, then `rm -rf release` and re-run.
+Produces a runnable `.app` plus **DMG** and **zip** under `packages/electron/release/`. `package:mac` runs `ensure-alpha-version.mjs` (refuses plain `0.1.0`) and `package-mac.mjs` (passes `-c.extraMetadata.version` so the DMG is e.g. `ShowCueDesigner-0.1.0-alpha.6-mac-arm64.dmg`). About / window title must match — plain `0.1.0` means a stale pre–PR #33 app. If `hdiutil detach` exits 16: `hdiutil detach /dev/diskN -force`, then `rm -rf release` and re-run.
 
 ```bash
 # from repo root (builds core → web → electron, copies renderer, runs electron-builder)
@@ -92,9 +92,9 @@ npm run package:mac -- --universal
 
 **Tester install:**
 
-1. Open the DMG → drag CueDesigner to Applications (or run from the image).
+1. Open the DMG → drag ShowCueDesigner to Applications (or run from the image).
 2. **Right-click** → **Open** → confirm Open.
-3. If still blocked: `xattr -cr /Applications/CueDesigner.app`, then right-click → Open again.
+3. If still blocked: `xattr -cr /Applications/ShowCueDesigner.app`, then right-click → Open again.
 4. Grant Mic / MIDI when chasing or generating TC.
 
 When you have an Apple Developer account, set on the packaging Mac:
@@ -125,10 +125,10 @@ Artifacts land in `packages/electron/release/` (unsigned by default). **What you
 
 | Host | Artifacts |
 |------|-----------|
-| **Windows** (native / Parallels) | `CueDesigner-<ver>-win-x64-setup.exe` (NSIS) **and** `CueDesigner-<ver>-win-x64-portable.exe` |
-| **macOS / Linux** | `CueDesigner-<ver>-win-x64-portable.exe` only — **no Wine, no `-setup.exe`** |
+| **Windows** (native / Parallels) | `ShowCueDesigner-<ver>-win-x64-setup.exe` (NSIS) **and** `ShowCueDesigner-<ver>-win-x64-portable.exe` |
+| **macOS / Linux** | `ShowCueDesigner-<ver>-win-x64-portable.exe` only — **no Wine, no `-setup.exe`** |
 
-`package:mac` only produces DMG/zip. If `release/` only shows `CueDesigner-*-mac-*`, run `package:win` (Mac DMGs are unrelated leftovers).
+`package:mac` only produces DMG/zip. If `release/` only shows `ShowCueDesigner-*-mac-*`, run `package:win` (Mac DMGs are unrelated leftovers).
 
 ### Cross-compile from macOS (→ Parallels)
 
@@ -139,7 +139,7 @@ git fetch origin && git checkout cursor/windows-electron-packaging-467a && git p
 npm install
 rm -rf packages/electron/renderer
 npm run package:win
-ls packages/electron/release/CueDesigner-*-win-*-portable.exe
+ls packages/electron/release/ShowCueDesigner-*-win-*-portable.exe
 ```
 
 Copy that portable `.exe` into the Parallels VM and double-click. For the NSIS installer as well, run the same `npm run package:win` **inside Windows** (shared folder or clone).
@@ -169,7 +169,7 @@ Same web UI. Electron-only: UDP OSC (`dgram`), native File Open/Save + sibling m
 
 ## Application menu
 
-The native **File** menu owns New / Open… / Open Shared… / Import Tempo MIDI… / Save / Share… / Export… (⌘ on macOS, Ctrl on Windows). **Window → Timecode…** opens Sync/Gen. **Help** owns CueDesigner Help… / Keyboard Shortcuts… (⌘/Ctrl+/) / Alpha Testing… (About stays under the app menu on macOS). On **Windows/Linux** the shell calls both `Menu.setApplicationMenu` and `win.setMenu(menu)` with `autoHideMenuBar: false` (Parallels smoke showed `setApplicationMenu` alone left no bar). On **macOS** the menu lives in the system menu bar.
+The native **File** menu owns New / Open… / Open Shared… / Import Tempo MIDI… / Save / Share… / Export… (⌘ on macOS, Ctrl on Windows). **Window → Timecode…** opens Sync/Gen. **Help** owns ShowCueDesigner Help… / Keyboard Shortcuts… (⌘/Ctrl+/) / Alpha Testing… (About stays under the app menu on macOS). On **Windows/Linux** the shell calls both `Menu.setApplicationMenu` and `win.setMenu(menu)` with `autoHideMenuBar: false` (Parallels smoke showed `setApplicationMenu` alone left no bar). On **macOS** the menu lives in the system menu bar.
 
 Delivery is `cue:file` IPC (preload `onFileAction`) plus a `cuedesigner-file` CustomEvent fallback for string actions. Preload `FILE_ACTIONS` must include every string action (including **Window → Timecode…** / `"timecode"` and Help `"help"` / `"shortcuts"` / `"help-alpha"`) or the bridge drops it. **Open** / **Open Shared** use `dialog.showOpenDialog` and send file bytes; **Save** / **Share** use `dialog.showSaveDialog` via `cue:save-file`.
 
@@ -237,3 +237,7 @@ npm run package:win:dir -w @cuedesigner/electron
 ```
 
 Produces `packages/electron/release/<platform>-unpacked/` with `renderer/` + `dist/main.js` inside `app.asar`. Host-dir smoke is a pack-layout check; `package:win:dir` verifies the Windows binary layout without building NSIS.
+
+## Icons
+
+Master PNG: [`build/icon.png`](build/icon.png). See [`build/ICONS.md`](build/ICONS.md).

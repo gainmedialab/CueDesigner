@@ -6,7 +6,7 @@
 if (process.platform !== "darwin") {
   console.error(
     `[package:mac] Refusing to run on ${process.platform}.\n` +
-      `  Build CueDesigner.app / DMG / zip on a macOS machine:\n` +
+      `  Build ShowCueDesigner.app / DMG / zip on a macOS machine:\n` +
       `    npm run package:mac\n` +
       `  On Linux agents, smoke-test the pack layout with:\n` +
       `    npm run package:dir -w @cuedesigner/electron`,

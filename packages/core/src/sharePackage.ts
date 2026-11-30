@@ -1,9 +1,12 @@
 import { deserializeProject, PersistError, serializeProject } from "./persist.js";
+import {
+  PROJECT_FILE_EXTENSION,
+  PROJECT_FILE_EXTENSION_LEGACY,
+  SHARE_PACKAGE_EXTENSION,
+  SHARE_PACKAGE_EXTENSION_LEGACY,
+} from "./projectFiles.js";
 import { touchProject } from "./project.js";
 import type { MediaRef, Project, ProjectFile } from "./types.js";
-
-/** Portable team-share archive extension (Drive / Dropbox / USB). */
-export const SHARE_PACKAGE_EXTENSION = ".cueproj.zip";
 
 /** Canonical project JSON path inside a share package. */
 export const SHARE_PROJECT_PATH = "project.json";
@@ -28,7 +31,7 @@ export interface SharePackageMedia {
 }
 
 export interface BuiltSharePackage {
-  /** Suggested download filename, e.g. My_Show.cueproj.zip */
+  /** Suggested download filename, e.g. My_Show.socd.zip */
   filename: string;
   entries: SharePackageEntry[];
   /** True when media bytes were packed under media/ */
@@ -98,8 +101,8 @@ export function sharePackageReadme(project: Project, includedMedia: boolean): st
     ? `- Media is under ${SHARE_MEDIA_DIR} and referenced by project.media.relativePath.`
     : `- This package has NO media bytes. The recipient must use Import audio for “${project.media?.name ?? "the show track"}”.`;
 
-  return `CueDesigner shared show package
-================================
+  return `ShowCueDesigner shared show package
+====================================
 
 Show: ${project.name}
 Project id: ${project.id}
@@ -108,20 +111,21 @@ Shared: ${new Date().toISOString()}
 
 How to open
 -----------
-1. In CueDesigner (web or Electron), click **Open shared**.
-2. Choose this .cueproj.zip file (USB, NAS, Drive, or Dropbox download).
+1. In ShowCueDesigner (web or Electron), click **Open shared**.
+2. Choose this ${SHARE_PACKAGE_EXTENSION} file (USB, NAS, Drive, or Dropbox download).
+   Legacy ${SHARE_PACKAGE_EXTENSION_LEGACY} packages still open.
 3. Cues, departments, and settings restore offline — no account or network required.
 4. If media is missing, the app prompts you to Import audio.
 
 Contents
 --------
-- ${SHARE_PROJECT_PATH} — full show (same schema as .cueproj.json)
+- ${SHARE_PROJECT_PATH} — full show (same schema as ${PROJECT_FILE_EXTENSION})
 ${mediaLine}
 - ${SHARE_README_PATH} — this file
 
 Team handoff (MVP file sharing)
 -------------------------------
-CueDesigner MVP sharing is **file-based**, not realtime multiplayer.
+ShowCueDesigner MVP sharing is **file-based**, not realtime multiplayer.
 
 - Prefer one **show master** who owns the latest package.
 - Hand off via USB / NAS / Drive / Dropbox: Share → send zip → teammate Open shared.
@@ -130,11 +134,12 @@ CueDesigner MVP sharing is **file-based**, not realtime multiplayer.
 - Do **not** edit the same Dropbox/Drive copy from two machines at once.
   Last writer wins and silent overwrites are easy; instead Share a new package after your pass.
 - Keep department exports (MagicQ / grandMA / Eos / Hog / Avolites / SFX / FireOne) separate from the master show package.
-- Local **Save** (.cueproj.json) remains for single-operator work; **Share** is for portable handoff with media.
+- Local **Save** (${PROJECT_FILE_EXTENSION}) remains for single-operator work; **Share** is for portable handoff with media.
+  Legacy ${PROJECT_FILE_EXTENSION_LEGACY} files still open.
 
 Offline
 -------
-No internet is required after install. Never upload show files to CueDesigner servers —
+No internet is required after install. Never upload show files to ShowCueDesigner servers —
 everything stays on the machines you copy between.
 `;
 }
@@ -186,7 +191,7 @@ export function buildSharePackage(options: {
     project = { ...project, media: { ...rest } };
   }
 
-  // project.json uses the same ProjectFile shape as .cueproj.json (no mediaDataUrl —
+  // project.json uses the same ProjectFile shape as .socd (no mediaDataUrl —
   // binary lives under media/ for teammate handoff).
   entries.unshift({
     filename: SHARE_PROJECT_PATH,
@@ -210,6 +215,7 @@ function findProjectJson(
 ): { path: string; text: string } {
   const preferred = [
     SHARE_PROJECT_PATH,
+    "show.socd",
     "show.cueproj.json",
     "project.cueproj.json",
   ];
@@ -219,9 +225,12 @@ function findProjectJson(
       return { path: p, text: new TextDecoder().decode(bytes) };
     }
   }
-  // Any *.cueproj.json at archive root
+  // Any *.socd or *.cueproj.json at archive root
   for (const [path, bytes] of files) {
-    if (!path.includes("/") && path.endsWith(".cueproj.json")) {
+    if (
+      !path.includes("/") &&
+      (path.endsWith(".socd") || path.endsWith(".cueproj.json"))
+    ) {
       return { path, text: new TextDecoder().decode(bytes) };
     }
   }
@@ -238,7 +247,7 @@ function findProjectJson(
     }
   }
   throw new PersistError(
-    `Share package missing ${SHARE_PROJECT_PATH} (or a .cueproj.json)`,
+    `Share package missing ${SHARE_PROJECT_PATH} (or a .socd / .cueproj.json)`,
   );
 }
 
@@ -309,12 +318,13 @@ export function parseSharePackage(
   };
 }
 
-/** True when a filename looks like a CueDesigner share archive. */
+/** True when a filename looks like a ShowCueDesigner (or legacy) share archive. */
 export function isSharePackageFilename(name: string): boolean {
   const lower = name.toLowerCase();
   return (
-    lower.endsWith(".cueproj.zip") ||
+    lower.endsWith(SHARE_PACKAGE_EXTENSION) ||
+    lower.endsWith(SHARE_PACKAGE_EXTENSION_LEGACY) ||
     lower.endsWith(".cuedesigner.zip") ||
-    (lower.endsWith(".zip") && lower.includes("cue"))
+    (lower.endsWith(".zip") && (lower.includes("cue") || lower.includes("socd")))
   );
 }

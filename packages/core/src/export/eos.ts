@@ -62,7 +62,7 @@ function buildEosAscii(project: Project, options: ExportOptions): string {
   const rows = resolveExportCues(project, options.departmentIds);
   const lines: string[] = [
     "Ident 3:0",
-    `! CueDesigner Eos export — ${project.name}`,
+    `! ShowCueDesigner Eos export — ${project.name}`,
     `! FPS=${project.settings.fps}; TC offset=${project.settings.showTcOffsetSec || 0}s`,
     "! Planning only — empty cues (no channel levels). Assign looks / TC events on Eos.",
     "! Cue List Follows",
