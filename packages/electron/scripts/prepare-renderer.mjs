@@ -2,6 +2,9 @@
 /**
  * Copy the built web UI into packages/electron/renderer so electron-builder
  * can ship a self-contained desktop app (no workspace sibling paths at runtime).
+ *
+ * Always refreshes packages/web/dist first (via ensure-web-dist.mjs) so a
+ * branch checkout cannot leave Electron loading a stale unpackaged UI.
  */
 import fs from "node:fs";
 import path from "node:path";
@@ -14,6 +17,7 @@ const webDist = path.join(electronRoot, "..", "web", "dist");
 const rendererDest = path.join(electronRoot, "renderer");
 const indexHtml = path.join(webDist, "index.html");
 const tsconfig = path.join(electronRoot, "tsconfig.json");
+const ensureWebDist = path.join(__dirname, "ensure-web-dist.mjs");
 const tscBin = path.join(
   electronRoot,
   "..",
@@ -31,6 +35,16 @@ if (!fs.existsSync(tscBin)) {
   process.exit(1);
 }
 
+console.log("[prepare-renderer] Ensuring packages/web/dist is current…");
+const webBuild = spawnSync(process.execPath, [ensureWebDist], {
+  cwd: electronRoot,
+  stdio: "inherit",
+  env: process.env,
+});
+if ((webBuild.status ?? 1) !== 0) {
+  process.exit(webBuild.status ?? 1);
+}
+
 console.log("[prepare-renderer] Building Electron main/preload from src/ → dist/");
 const build = spawnSync(tscBin, ["-p", tsconfig], {
   cwd: electronRoot,
@@ -42,8 +56,8 @@ if ((build.status ?? 1) !== 0) {
 
 if (!fs.existsSync(indexHtml)) {
   console.error(
-    "[prepare-renderer] Missing packages/web/dist/index.html.\n" +
-      "  Run: npm run build -w @cuedesigner/web",
+    "[prepare-renderer] Missing packages/web/dist/index.html after ensure-web-dist.\n" +
+      "  Run: npm run build -w @cuedesigner/core && npm run build -w @cuedesigner/web",
   );
   process.exit(1);
 }

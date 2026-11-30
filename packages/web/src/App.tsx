@@ -2,18 +2,22 @@ import {
   addDepartment,
   clampBpm,
   clampTimelineZoom,
+  copyCuesBetweenSections,
   copyCuesToDepartments,
+  updateSection as updateProjectSection,
   countdownDeptScopeLabel,
   countdownToCueSec,
   createCue,
   createId,
   createProject,
+  cuesInSection,
   COUNTDOWN_DEPT_SCOPES,
   deleteCue,
   deleteDepartment,
   deleteCuesForDepartment,
   buildSharePackage,
   deserializeProject,
+  duplicateCuesWithDelta,
   emptySyncStatus,
   findNextCue,
   formatAbsoluteTime,
@@ -43,6 +47,7 @@ import {
   projectDownloadBlob,
   renameDepartment,
   recolorDepartment,
+  recomputeOrdinals,
   rehearsalLoopModeLabel,
   REHEARSAL_LOOP_MODES,
   resolveSharedOpenEditMode,
@@ -131,6 +136,11 @@ import {
   loadTempoTrackVisible,
   saveTempoTrackVisible,
 } from "./tempoTrackPrefs";
+import { SectionsTrack } from "./SectionsTrack";
+import {
+  loadSectionsTrackVisible,
+  saveSectionsTrackVisible,
+} from "./sectionsTrackPrefs";
 import {
   base64ToUint8Array,
   loadOscPrefs,
@@ -211,6 +221,16 @@ export function App() {
   /** Department targets for Copy to… (other depts only). */
   const [copyTargetDeptIds, setCopyTargetDeptIds] = useState<string[]>([]);
   const [copyPanelOpen, setCopyPanelOpen] = useState(false);
+  /** Copy cues from one section into another (relative offsets). */
+  const [sectionCopySourceId, setSectionCopySourceId] = useState<string>("");
+  const [sectionCopyTargetId, setSectionCopyTargetId] = useState<string>("");
+  const [sectionCopyPanelOpen, setSectionCopyPanelOpen] = useState(false);
+  /** Selected Arrangement section (lane + inspector list). */
+  const [selectedSectionId, setSelectedSectionId] = useState<string | null>(
+    null,
+  );
+  /** Local draft while editing section name in Inspector (null = show committed). */
+  const [sectionNameDraft, setSectionNameDraft] = useState<string | null>(null);
   const [playing, setPlaying] = useState(false);
   const [currentTime, setCurrentTime] = useState(0);
   const [mediaUrl, setMediaUrl] = useState<string | null>(null);
@@ -310,6 +330,10 @@ export function App() {
   /** Advanced visual tempo lane — hidden by default; persisted per device. */
   const [tempoTrackVisible, setTempoTrackVisible] = useState<boolean>(() =>
     loadTempoTrackVisible(),
+  );
+  /** Arrangement-style Sections lane — hidden by default; persisted per device. */
+  const [sectionsTrackVisible, setSectionsTrackVisible] = useState<boolean>(
+    () => loadSectionsTrackVisible(),
   );
   /** Keyboard shortcut popover (? / Help → Keyboard Shortcuts…). */
   const [helpOpen, setHelpOpen] = useState(false);
@@ -1500,7 +1524,11 @@ export function App() {
         }
         return;
       }
-      if (isTextEntryTarget(e.target)) return;
+      // Section rename / cue fields / any text input — let characters through.
+      // Check both event target and activeElement (capture-phase edge cases).
+      if (isTextEntryTarget(e.target) || isTextEntryTarget(document.activeElement)) {
+        return;
+      }
 
       // Escape closes Help docs / Timecode / File / drawers / shortcuts / Timing ▾ first.
       if (e.code === "Escape" || e.key === "Escape") {
@@ -1611,7 +1639,14 @@ export function App() {
 
     const runDesktopAction = (action: string) => {
       if (exportOpenRef.current) return;
-      if (isTextEntryTarget(document.activeElement)) return;
+      // Electron before-input still nudges IPC for bare letters; suppress while
+      // typing so remapped C/N/… do not steal section-rename / cue-label keys.
+      if (
+        isTextEntryTarget(document.activeElement) ||
+        isTextEntryTarget(document.querySelector(":focus"))
+      ) {
+        return;
+      }
       // Legacy aliases from older Electron builds.
       let normalized: ShortcutAction | "placeCueFree" = action as ShortcutAction;
       if (action === "toggle-click") normalized = "click";
@@ -2291,13 +2326,18 @@ export function App() {
     e.preventDefault();
     if (e.button !== 0) return;
 
-    selectCue(cue.id, { toggle: e.metaKey || e.ctrlKey });
+    const toggleSelect = e.metaKey || e.ctrlKey;
+    selectCue(cue.id, { toggle: toggleSelect });
     setActiveDeptId(cue.departmentId);
     setPlaceDeptIds((prev) =>
       prev.includes(cue.departmentId) ? prev : [...prev, cue.departmentId],
     );
-    // Show Mode: select only — no drag-move
+    // Show Mode: select only — no drag-move / Option-drag copy
     if (editsLocked) return;
+    // Option/Alt-drag at pointer-down → duplicate selection (relative offsets).
+    // During a copy drag, Alt is reserved for copy (snap still applies).
+    // Normal drag: Alt continues to bypass magnetic snap.
+    const copyMode = e.altKey && !toggleSelect;
     dragCueIdRef.current = cue.id;
 
     const marker = e.currentTarget;
@@ -2318,6 +2358,26 @@ export function App() {
       duration || 1,
     );
     const grabOffsetT = pointerTAtStart - cue.tAbs;
+    const primaryStartT = cue.tAbs;
+    // Multi-select: move/copy the whole set when the grabbed cue is selected.
+    // (After selectCue above, include this cue even if it wasn't yet.)
+    const dragIds = (
+      selectedCueIds.includes(cue.id)
+        ? selectedCueIds
+        : toggleSelect
+          ? [...selectedCueIds, cue.id]
+          : [cue.id]
+    ).filter((id, i, arr) => arr.indexOf(id) === i);
+    // Absolute origins so each pointermove reapplies delta from drag-start
+    // (avoids stacking moveCuesByDelta on already-shifted positions).
+    const originById = new Map<string, number>();
+    for (const id of dragIds) {
+      const src =
+        id === cue.id
+          ? cue
+          : project.cues.find((c) => c.id === id);
+      if (src) originById.set(id, src.tAbs);
+    }
 
     const onMove = (ev: PointerEvent) => {
       if (!dragCueIdRef.current) return;
@@ -2327,6 +2387,8 @@ export function App() {
         scrollEl.scrollLeft = lockedScrollLeft;
         suppressScrollFollowPauseRef.current = false;
       }
+      // Option-drag: commit on pointer-up to avoid littering intermediate copies.
+      if (copyMode) return;
       const rect = lane.getBoundingClientRect();
       const width = rect.width || 1;
       const pointerT = lanePercentToTime(
@@ -2336,13 +2398,57 @@ export function App() {
       const raw = Math.max(0, Math.min(duration || 1, pointerT - grabOffsetT));
       setProject((p) => {
         const t = applySnap(raw, p.settings, ev.altKey);
+        const delta = t - primaryStartT;
+        if (dragIds.length <= 1) {
+          return touchProject({
+            ...p,
+            cues: moveCue(p.cues, dragCueIdRef.current!, t),
+          });
+        }
+        const next = p.cues.map((c) => {
+          const origin = originById.get(c.id);
+          if (origin == null) return c;
+          return { ...c, tAbs: Math.max(0, origin + delta) };
+        });
         return touchProject({
           ...p,
-          cues: moveCue(p.cues, dragCueIdRef.current!, t),
+          cues: recomputeOrdinals(next),
         });
       });
     };
     const onUp = (ev: PointerEvent) => {
+      if (copyMode && dragCueIdRef.current) {
+        const rect = lane.getBoundingClientRect();
+        const width = rect.width || 1;
+        const pointerT = lanePercentToTime(
+          ((ev.clientX - rect.left) / width) * 100,
+          duration || 1,
+        );
+        const raw = Math.max(0, Math.min(duration || 1, pointerT - grabOffsetT));
+        setProject((p) => {
+          const t = applySnap(raw, p.settings, false);
+          const delta = t - primaryStartT;
+          if (Math.abs(delta) < 0.0005) {
+            return p;
+          }
+          if (!canMutateShow(editMode, "copyCue")) {
+            setStatus(showModeBlockedStatus("copy cue"));
+            return p;
+          }
+          const { cues: nextCues, createdIds } = duplicateCuesWithDelta(p.cues, {
+            sourceCueIds: dragIds,
+            deltaT: delta,
+            idFactory: createId,
+          });
+          if (createdIds.length > 0) {
+            setSelectedCueIds(createdIds);
+            setStatus(
+              `Option-drag: copied ${createdIds.length} cue${createdIds.length === 1 ? "" : "s"} (relative positions kept).`,
+            );
+          }
+          return touchProject({ ...p, cues: nextCues });
+        });
+      }
       dragCueIdRef.current = null;
       if (marker.hasPointerCapture(ev.pointerId)) {
         marker.releasePointerCapture(ev.pointerId);
@@ -2602,6 +2708,21 @@ export function App() {
         next
           ? "Tempo track shown — edit Jump/Ramp points under the ruler."
           : "Tempo track hidden.",
+      );
+      return next;
+    });
+    setHelpOpen(false);
+    setGridTimingMenuOpen(false);
+  }, []);
+
+  const toggleSectionsTrackVisible = useCallback(() => {
+    setSectionsTrackVisible((prev) => {
+      const next = !prev;
+      saveSectionsTrackVisible(next);
+      setStatus(
+        next
+          ? "Sections track shown — draw named song ranges under the ruler."
+          : "Sections track hidden.",
       );
       return next;
     });
@@ -3283,11 +3404,11 @@ export function App() {
           <button
             type="button"
             className={`shell-toggle${shellDrawer === "grid" ? " open" : ""}${
-              tempoTrackVisible ? " active-tempo" : ""
+              tempoTrackVisible || sectionsTrackVisible ? " active-tempo" : ""
             }`}
             aria-expanded={shellDrawer === "grid"}
             aria-controls="shell-drawer-grid"
-            title="Snap, Click, Zoom, Follow — Timing ▾ and Tempo track"
+            title="Snap, Click, Zoom, Follow — Timing ▾, Tempo track, Sections track"
             onClick={() => toggleShellDrawer("grid")}
           >
             Grid
@@ -3415,9 +3536,17 @@ export function App() {
                         snap
                       </li>
                       <li>
+                        <kbd>Alt</kbd>/<kbd>⌥</kbd>-drag selected cues to copy
+                        them (keeps relative spacing)
+                      </li>
+                      <li>
                         <kbd>Ctrl</kbd>/<kbd>⌘</kbd>+wheel zooms to cursor
                       </li>
                       <li>⌘/Ctrl-click multi-select cues</li>
+                      <li>
+                        Sections track (Grid chip): draw ranges; Inspector list
+                        renames inline; Copy section cues…
+                      </li>
                       <li>
                         Full docs: menu bar{" "}
                         <strong>Help → CueDesigner Help…</strong>
@@ -4186,6 +4315,28 @@ export function App() {
               </span>
             ) : null}
           </button>
+          <button
+            type="button"
+            className={`tempo-track-toggle sections-track-toggle${sectionsTrackVisible ? " on" : ""}`}
+            data-testid="sections-track-toggle"
+            aria-pressed={sectionsTrackVisible}
+            title={
+              sectionsTrackVisible
+                ? "Hide Sections track (named song ranges under the ruler)"
+                : "Show Sections track — draw named Arrangement-style ranges"
+            }
+            onClick={toggleSectionsTrackVisible}
+          >
+            Sections
+            {project.sections.length > 0 ? (
+              <span
+                className="tempo-track-toggle-meta"
+                title={`${project.sections.length} section${project.sections.length === 1 ? "" : "s"}`}
+              >
+                {project.sections.length}
+              </span>
+            ) : null}
+          </button>
         </div>
 
         <div
@@ -4867,6 +5018,32 @@ export function App() {
                   }}
                 />
               ) : null}
+              {sectionsTrackVisible ? (
+                <SectionsTrack
+                  sections={project.sections}
+                  durationSec={duration}
+                  playheadSec={currentTime}
+                  editsLocked={editsLocked}
+                  showModeBanner={SHOW_MODE_BANNER}
+                  selectedSectionId={selectedSectionId}
+                  onSelectSection={(id) => {
+                    setSelectedSectionId(id);
+                    setSectionNameDraft(null);
+                  }}
+                  allowEdit={() =>
+                    allowShowEdit("projectSettings", "sections track")
+                  }
+                  snapTime={(t) => applySnap(t, project.settings, false)}
+                  formatPlayheadTime={formatAbsoluteTime}
+                  onStatus={setStatus}
+                  onSeekSection={(section) => seek(section.tStart)}
+                  onChangeSections={(sections) => {
+                    setProject((p) =>
+                      touchProject({ ...p, sections }),
+                    );
+                  }}
+                />
+              ) : null}
               <div className="tracks">
                 {project.departments.map((d, idx) => (
                   <div className="track" key={d.id}>
@@ -4952,6 +5129,283 @@ export function App() {
         </main>
 
         <aside className="panel">
+          <h2>Sections</h2>
+          {project.sections.length === 0 ? (
+            <p className="cue-list-empty">
+              No sections — enable Sections in Grid and drag on the lane
+            </p>
+          ) : (
+            <ul className="cue-list section-list" data-testid="section-list">
+              {[...project.sections]
+                .sort((a, b) => a.tStart - b.tStart)
+                .map((s) => {
+                  const cueCount = cuesInSection(project.cues, s).length;
+                  const editingName =
+                    selectedSectionId === s.id && sectionNameDraft != null;
+                  return (
+                    <li
+                      key={s.id}
+                      className={`cue-row${selectedSectionId === s.id ? " selected" : ""}`}
+                      title={`${s.name} · ${formatTime(s.tStart, timeMode, project.settings)} → ${formatTime(s.tEnd, timeMode, project.settings)} · ${cueCount} cue${cueCount === 1 ? "" : "s"} · click name to rename`}
+                      onClick={() => {
+                        setSelectedSectionId(s.id);
+                        seek(s.tStart);
+                        if (!sectionsTrackVisible) {
+                          setSectionsTrackVisible(true);
+                          saveSectionsTrackVisible(true);
+                        }
+                      }}
+                    >
+                      <span
+                        className="section-swatch"
+                        style={{ background: s.color }}
+                        title="Section color"
+                        aria-hidden
+                      />
+                      <span className="t">
+                        {formatTime(s.tStart, timeMode, project.settings)}
+                      </span>
+                      <span className="label section-name-cell">
+                        <input
+                          type="text"
+                          className="section-name-input"
+                          data-testid="section-rename-input"
+                          value={editingName ? sectionNameDraft : s.name}
+                          disabled={editsLocked}
+                          readOnly={editsLocked}
+                          spellCheck={false}
+                          aria-label={`Rename ${s.name}`}
+                          title={
+                            editsLocked
+                              ? SHOW_MODE_BANNER
+                              : "Click to rename section"
+                          }
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setSelectedSectionId(s.id);
+                            seek(s.tStart);
+                          }}
+                          onFocus={() => {
+                            setSelectedSectionId(s.id);
+                            setSectionNameDraft(s.name);
+                            if (!sectionsTrackVisible) {
+                              setSectionsTrackVisible(true);
+                              saveSectionsTrackVisible(true);
+                            }
+                          }}
+                          onChange={(e) => {
+                            if (editsLocked) return;
+                            setSectionNameDraft(e.target.value);
+                          }}
+                          onBlur={() => {
+                            if (editsLocked) {
+                              setSectionNameDraft(null);
+                              return;
+                            }
+                            const raw = sectionNameDraft ?? s.name;
+                            const name = raw.trim() || "Section";
+                            setSectionNameDraft(null);
+                            if (name === s.name) return;
+                            if (
+                              !allowShowEdit(
+                                "projectSettings",
+                                "sections track",
+                              )
+                            ) {
+                              return;
+                            }
+                            setProject((p) =>
+                              touchProject({
+                                ...p,
+                                sections: updateProjectSection(
+                                  p.sections,
+                                  s.id,
+                                  { name },
+                                ),
+                              }),
+                            );
+                            setStatus(`Section renamed · ${name}`);
+                          }}
+                          onKeyDown={(e) => {
+                            e.stopPropagation();
+                            if (e.key === "Enter") {
+                              (e.target as HTMLInputElement).blur();
+                            }
+                            if (e.key === "Escape") {
+                              setSectionNameDraft(null);
+                              (e.target as HTMLInputElement).blur();
+                            }
+                          }}
+                        />
+                        <span className="section-cue-count">
+                          · {cueCount}
+                        </span>
+                      </span>
+                      <input
+                        type="color"
+                        className="section-color-input"
+                        value={s.color}
+                        disabled={editsLocked}
+                        title={
+                          editsLocked
+                            ? SHOW_MODE_BANNER
+                            : `Color for ${s.name}`
+                        }
+                        aria-label={`Color for ${s.name}`}
+                        onClick={(e) => e.stopPropagation()}
+                        onChange={(e) => {
+                          e.stopPropagation();
+                          if (
+                            !allowShowEdit("projectSettings", "sections track")
+                          ) {
+                            return;
+                          }
+                          const color = e.target.value;
+                          setProject((p) =>
+                            touchProject({
+                              ...p,
+                              sections: updateProjectSection(
+                                p.sections,
+                                s.id,
+                                { color },
+                              ),
+                            }),
+                          );
+                          setSelectedSectionId(s.id);
+                        }}
+                      />
+                    </li>
+                  );
+                })}
+            </ul>
+          )}
+          {project.sections.length >= 2 ? (
+            <div className="copy-to-panel section-copy-panel">
+              {!sectionCopyPanelOpen ? (
+                <button
+                  type="button"
+                  data-testid="section-copy-open"
+                  disabled={editsLocked}
+                  title={
+                    editsLocked
+                      ? SHOW_MODE_BANNER
+                      : "Copy cues from one section into another (relative offsets)"
+                  }
+                  onClick={() => {
+                    if (!allowShowEdit("copyCue", "copy cue")) return;
+                    const sorted = [...project.sections].sort(
+                      (a, b) => a.tStart - b.tStart,
+                    );
+                    const source =
+                      (selectedSectionId &&
+                        sorted.find((s) => s.id === selectedSectionId)) ||
+                      sorted[0]!;
+                    const target =
+                      sorted.find((s) => s.id !== source.id) ?? sorted[1]!;
+                    setSectionCopySourceId(source.id);
+                    setSectionCopyTargetId(target.id);
+                    setSectionCopyPanelOpen(true);
+                  }}
+                >
+                  Copy section cues…
+                </button>
+              ) : (
+                <>
+                  <p className="copy-to-label">Copy cues between sections</p>
+                  <label className="section-copy-field">
+                    From
+                    <select
+                      value={sectionCopySourceId}
+                      disabled={editsLocked}
+                      onChange={(e) => setSectionCopySourceId(e.target.value)}
+                    >
+                      {project.sections.map((s) => (
+                        <option key={s.id} value={s.id}>
+                          {s.name}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <label className="section-copy-field">
+                    Into
+                    <select
+                      value={sectionCopyTargetId}
+                      disabled={editsLocked}
+                      onChange={(e) => setSectionCopyTargetId(e.target.value)}
+                    >
+                      {project.sections.map((s) => (
+                        <option key={s.id} value={s.id}>
+                          {s.name}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <p className="hint">
+                    Preserves each cue’s offset from the source section start.
+                    {selectedCueIds.length > 0
+                      ? " Selection limits which cues are copied."
+                      : " All cues in the source section are copied."}
+                  </p>
+                  <div className="copy-to-actions">
+                    <button
+                      type="button"
+                      className="primary"
+                      data-testid="section-copy-confirm"
+                      disabled={
+                        editsLocked ||
+                        !sectionCopySourceId ||
+                        !sectionCopyTargetId ||
+                        sectionCopySourceId === sectionCopyTargetId
+                      }
+                      onClick={() => {
+                        if (!allowShowEdit("copyCue", "copy cue")) return;
+                        const source = project.sections.find(
+                          (s) => s.id === sectionCopySourceId,
+                        );
+                        const target = project.sections.find(
+                          (s) => s.id === sectionCopyTargetId,
+                        );
+                        if (!source || !target) return;
+                        const { cues: nextCues, createdIds } =
+                          copyCuesBetweenSections(project.cues, {
+                            sourceSection: source,
+                            targetSection: target,
+                            idFactory: createId,
+                            sourceCueIds:
+                              selectedCueIds.length > 0
+                                ? selectedCueIds
+                                : undefined,
+                          });
+                        if (createdIds.length === 0) {
+                          setStatus(
+                            "Copy section cues: nothing to copy (empty source or selection outside section).",
+                          );
+                          return;
+                        }
+                        setProject((p) =>
+                          touchProject({ ...p, cues: nextCues }),
+                        );
+                        setSelectedCueIds(createdIds);
+                        setSelectedSectionId(target.id);
+                        setSectionCopyPanelOpen(false);
+                        setStatus(
+                          `Copied ${createdIds.length} cue${createdIds.length === 1 ? "" : "s"} ${source.name} → ${target.name}.`,
+                        );
+                      }}
+                    >
+                      Copy
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setSectionCopyPanelOpen(false)}
+                    >
+                      Cancel
+                    </button>
+                  </div>
+                </>
+              )}
+            </div>
+          ) : null}
           <h2>Cues</h2>
           {project.cues.length === 0 ? (
             <p className="cue-list-empty">
@@ -4967,14 +5421,17 @@ export function App() {
                   <li
                     key={c.id}
                     className={`cue-row${selectedCueIds.includes(c.id) ? " selected" : ""}`}
-                    title={`Show order #${c.ordinalGlobal} · ${dept?.name ?? "?"} ${c.cueNoDept}`}
+                    title={`Dept ${c.cueNoDept} · show order #${c.ordinalGlobal} · ${dept?.name ?? "?"}`}
                     onClick={(e) => {
                       selectCue(c.id, { toggle: e.metaKey || e.ctrlKey });
                       seek(c.tAbs);
                     }}
                   >
-                    <span className="ordinal" title="Global show-order ordinal">
-                      #{c.ordinalGlobal}
+                    <span
+                      className="dept-cue-badge"
+                      title="Per-department cue number (same as timeline badge)"
+                    >
+                      {c.cueNoDept}
                     </span>
                     <span className="t">
                       {formatTime(c.tAbs, timeMode, project.settings)}
@@ -4982,9 +5439,14 @@ export function App() {
                     <span className="label">
                       <span style={{ color: dept?.color }}>{dept?.name ?? "?"}</span>
                       {" "}
-                      <span className="dept-cue-no">{c.cueNoDept}</span>
-                      {" "}
                       {c.label}
+                      <span
+                        className="show-ordinal"
+                        title="Global show-order ordinal"
+                      >
+                        {" "}
+                        · #{c.ordinalGlobal}
+                      </span>
                     </span>
                   </li>
                 );
@@ -5144,8 +5606,9 @@ export function App() {
               )}
               {selectedCueIds.length > 1 && (
                 <p className="hint">
-                  Multi-select: Copy to… duplicates all selected cues onto other
-                  departments. Edit label/time on a single selection.
+                  Multi-select: drag moves together; Alt/⌥-drag copies with
+                  relative spacing. Copy to… duplicates onto other departments.
+                  Edit label/time on a single selection.
                 </p>
               )}
               <div className="copy-to-panel">

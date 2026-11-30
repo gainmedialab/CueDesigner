@@ -5,7 +5,9 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "prebuild": "node scripts/ensure-core-built.mjs",
     "build": "tsc -p tsconfig.json --noEmit && vite build",
+    "pretypecheck": "node scripts/ensure-core-built.mjs",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "preview": "vite preview"
   },

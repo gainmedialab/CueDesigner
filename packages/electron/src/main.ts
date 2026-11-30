@@ -722,15 +722,16 @@ function wireShortcutBridge(win: BrowserWindow): void {
       return;
     }
 
-    // Bare-letter bridge on all desktops (Follow/Snap/Click/…). preventDefault +
-    // IPC is the authoritative path. Renderer ignores DOM for letter keys and
-    // only listens to CustomEvent when onShortcut IPC is missing (stale preload).
+    // Bare-letter bridge on all desktops (Follow/Snap/Click/…). IPC nudges the
+    // renderer; do NOT preventDefault — that would eat characters while focus
+    // is in a text field (section rename, cue label, etc.). The renderer skips
+    // shortcut actions when activeElement is text entry, and ignores DOM letter
+    // keys on desktop (letterOwnedByBridge) so IPC stays single-fire.
     const bindings =
       bridgedByWebContents.get(win.webContents) ?? DEFAULT_BRIDGED_BINDINGS;
     const action = bridgedDesktopAction(input, bindings);
     if (!action) return;
 
-    event.preventDefault();
     win.webContents.send("cue:shortcut", action);
     // Fallback for stale preloads without onShortcut — modern renderer ignores
     // this when IPC is wired (listening to both caused Win double-toggles).

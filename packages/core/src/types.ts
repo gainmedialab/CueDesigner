@@ -95,6 +95,21 @@ export interface TempoEvent {
   curve?: TempoCurve;
 }
 
+/**
+ * Named song section spanning a file-relative time range (Arrangement-style).
+ * Inclusive of both ends for cue membership.
+ */
+export interface Section {
+  id: string;
+  name: string;
+  /** Section start (file-relative seconds). */
+  tStart: number;
+  /** Section end (file-relative seconds). */
+  tEnd: number;
+  /** Lane / Inspector color (CSS hex), like department swatches. */
+  color: string;
+}
+
 export interface ProjectSettings {
   /**
    * Primary / first-segment tempo (whole BPM only).
@@ -141,6 +156,11 @@ export interface Project {
   settings: ProjectSettings;
   departments: Department[];
   cues: Cue[];
+  /**
+   * Arrangement-style named sections (song ranges).
+   * Absent on legacy files — normalized to `[]` on load.
+   */
+  sections: Section[];
   media: MediaRef | null;
 }
 
