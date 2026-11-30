@@ -77,11 +77,12 @@ Alpha builds are **unsigned** and **not notarized**. Right-click → Open, or `x
 ## Smoke
 
 1. About name **ShowCueDesigner** + title = **0.1.0-alpha.6**
-2. Menu bar **… Window · Help**
-3. **File → Save** writes `*.socd`; **Open** still accepts legacy `*.cueproj.json`
-4. **File → Share** writes `*.socd.zip`; **Open Shared** still accepts `*.cueproj.zip`
-5. Dock / About icon = SC + timeline (see `packages/electron/build/ICONS.md`)
-6. Help / File / Window → Timecode… / Grid / Show Mode as needed
+2. Top-left brand **ShowCueDesigner** (not CueDesigner)
+3. Menu bar **… Window · Help**
+4. **File → Save** writes `*.socd`; **Open** still accepts legacy `*.cueproj.json`
+5. **File → Share** writes `*.socd.zip`; **Open Shared** still accepts `*.cueproj.zip`
+6. Dock / About icon = SC + timeline (see `packages/electron/build/ICONS.md`)
+7. Help / File / Window → Timecode… / Grid / Show Mode as needed
 
 ## Icons
 

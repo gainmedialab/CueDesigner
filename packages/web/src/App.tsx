@@ -2867,8 +2867,8 @@ export function App() {
   return (
     <div className={`app${editsLocked ? " show-mode" : ""}`}>
       <header className="topbar">
-        <div className="brand">
-          Cue<span>Designer</span>
+        <div className="brand" aria-label="ShowCueDesigner">
+          ShowCue<span>Designer</span>
         </div>
         <div className="meta" title={`${tempoChip} BPM · ${sigNum}/${sigDen} · ${project.settings.fps}`}>
           {project.name}
