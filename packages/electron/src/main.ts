@@ -2,6 +2,7 @@ import {
   app,
   BrowserWindow,
   Menu,
+  MenuItem,
   dialog,
   ipcMain,
   session,
@@ -301,14 +302,78 @@ function wireOscIpc(): void {
 /** Built once; applied via setApplicationMenu and per-window setMenu on Win/Linux. */
 let applicationMenu: Electron.Menu | null = null;
 
+function appVersionLabel(): string {
+  return app.getVersion();
+}
+
+function menuBarHasHelp(menu: Electron.Menu | null | undefined): boolean {
+  return (menu?.items ?? []).some((item) => {
+    const label = typeof item.label === "string" ? item.label : "";
+    const role = typeof item.role === "string" ? item.role : "";
+    return /help/i.test(label) || role.toLowerCase() === "help";
+  });
+}
+
+function buildHelpSubmenu(): Electron.MenuItemConstructorOptions[] {
+  const isMac = process.platform === "darwin";
+  return [
+    {
+      label: "CueDesigner Help…",
+      click: (_item, browserWindow) => sendFileAction("help", browserWindow),
+    },
+    {
+      label: "Keyboard Shortcuts…",
+      // Prefer Slash over "/" — some Electron/macOS builds mishandle "/" accelerators.
+      accelerator: "CmdOrControl+Slash",
+      click: (_item, browserWindow) =>
+        sendFileAction("shortcuts", browserWindow),
+    },
+    {
+      label: "Alpha Testing…",
+      click: (_item, browserWindow) =>
+        sendFileAction("help-alpha", browserWindow),
+    },
+    ...(!isMac
+      ? [
+          { type: "separator" as const },
+          { role: "about" as const },
+        ]
+      : []),
+  ];
+}
+
+/**
+ * Ensure Help is the last top-level item. If buildFromTemplate / role handling
+ * dropped it, append a plain labeled Help menu (packaged-path fail-safe).
+ */
+function ensureHelpOnMenu(menu: Electron.Menu): Electron.Menu {
+  if (menuBarHasHelp(menu)) return menu;
+  console.warn(
+    "[CueDesigner] Help absent after buildFromTemplate — appending labeled Help menu",
+  );
+  menu.append(
+    new MenuItem({
+      label: "Help",
+      submenu: Menu.buildFromTemplate(buildHelpSubmenu()),
+    }),
+  );
+  return menu;
+}
+
 /**
  * Standard macOS/Win menu — File owns New/Open/Save/Share/Export (HIG).
  * Copy stays ⌘/Ctrl+C (never bare C).
  * Returns the Menu so Windows windows can call `win.setMenu` (setApplicationMenu
  * alone is not always enough for a visible bar under Parallels / Win11).
+ *
+ * Help: Electron docs recommend role:"help" with a submenu on macOS. Packaged
+ * Electron 34 builds previously omitted Help when role-only/spread was used, so
+ * we set label+role, then append a plain Help item if getApplicationMenu() still
+ * lacks it, and re-apply after the first window is ready-to-show.
  */
 function installApplicationMenu(): Electron.Menu {
   const isMac = process.platform === "darwin";
+  const helpSubmenu = buildHelpSubmenu();
   // `&` → Windows/Linux Alt mnemonic underline (not shown on macOS labels the same way).
   const template: Electron.MenuItemConstructorOptions[] = [
     ...(isMac
@@ -440,40 +505,20 @@ function installApplicationMenu(): Electron.Menu {
     },
   ];
 
-  // Help must be a normal labeled top-level menu (same pattern as File/Window).
-  // Do NOT use role:"help" alone on macOS — Electron docs say non-label options
-  // for role items are ignored; packaged Electron 34 builds were observed with
-  // File…Window present and Help entirely absent from the system menu bar.
-  const helpSubmenu: Electron.MenuItemConstructorOptions[] = [
-    {
-      label: "CueDesigner Help…",
-      click: (_item, browserWindow) => sendFileAction("help", browserWindow),
-    },
-    {
-      label: "Keyboard Shortcuts…",
-      accelerator: "CmdOrControl+/",
-      click: (_item, browserWindow) =>
-        sendFileAction("shortcuts", browserWindow),
-    },
-    {
-      label: "Alpha Testing…",
-      click: (_item, browserWindow) =>
-        sendFileAction("help-alpha", browserWindow),
-    },
-    ...(!isMac
-      ? [
-          { type: "separator" as const },
-          { role: "about" as const },
-        ]
-      : []),
-  ];
-  template.push({
-    label: isMac ? "Help" : "&Help",
-    submenu: helpSubmenu,
-  });
+  // macOS: Electron tutorial uses role:"help" + submenu. Always also set label
+  // so inspection / fail-safe append can see it. Never rely on role-only spread.
+  template.push(
+    isMac
+      ? { role: "help", label: "Help", submenu: helpSubmenu }
+      : { label: "&Help", submenu: helpSubmenu },
+  );
 
   const menuLabelEntries = (want: string) => {
-    const item = template.find((entry) => entry.label === want);
+    const item = template.find(
+      (entry) =>
+        entry.label === want ||
+        (want === "Help" && entry.role === "help"),
+    );
     return Array.isArray(item?.submenu)
       ? item.submenu
           .filter((entry) => entry.type !== "separator")
@@ -486,26 +531,23 @@ function installApplicationMenu(): Electron.Menu {
   };
   const fileMenuEntries = menuLabelEntries(isMac ? "File" : "&File");
   const helpMenuEntries = menuLabelEntries(isMac ? "Help" : "&Help");
-  let menu = Menu.buildFromTemplate(template);
+
+  let menu = ensureHelpOnMenu(Menu.buildFromTemplate(template));
   Menu.setApplicationMenu(menu);
   applicationMenu = menu;
 
-  // Runtime assert: if Help vanished from the live menu, force a label-only rebuild.
-  const liveLabels = (Menu.getApplicationMenu()?.items ?? []).map(
-    (item) => item.label,
-  );
-  const helpVisible = liveLabels.some(
-    (label) => typeof label === "string" && /help/i.test(label),
-  );
-  if (!helpVisible) {
+  // Second pass against the live application menu (packaged macOS can diverge
+  // from the Menu instance we just built).
+  if (!menuBarHasHelp(Menu.getApplicationMenu())) {
     console.warn(
-      `[CueDesigner] Help missing from application menu after first set (${liveLabels.join(" | ") || "empty"}); forcing label-only Help`,
+      "[CueDesigner] Help still missing from getApplicationMenu() — rebuilding with plain labeled Help",
     );
-    template[template.length - 1] = {
+    const fallbackTemplate = template.slice(0, -1);
+    fallbackTemplate.push({
       label: "Help",
       submenu: helpSubmenu,
-    };
-    menu = Menu.buildFromTemplate(template);
+    });
+    menu = ensureHelpOnMenu(Menu.buildFromTemplate(fallbackTemplate));
     Menu.setApplicationMenu(menu);
     applicationMenu = menu;
   }
@@ -514,13 +556,18 @@ function installApplicationMenu(): Electron.Menu {
     (item) => item.label,
   );
   console.log(
-    `[CueDesigner] application menu installed (platform=${process.platform})`,
+    `[CueDesigner] application menu installed (platform=${process.platform}) v${appVersionLabel()}`,
   );
   console.log(
     `[CueDesigner] menu bar: ${liveAfter.join(" · ") || "(none)"}`,
   );
   console.log(`[CueDesigner] File menu items: ${fileMenuEntries.join(" | ")}`);
   console.log(`[CueDesigner] Help menu items: ${helpMenuEntries.join(" | ")}`);
+  if (!menuBarHasHelp(Menu.getApplicationMenu())) {
+    console.error(
+      "[CueDesigner] FATAL menu check: Help still absent after fail-safes",
+    );
+  }
   return menu;
 }
 
@@ -636,7 +683,12 @@ function fileActionFromAccelerator(input: {
   if (is("KeyS", "s") && !input.shift) return "save";
   if (is("KeyE", "e") && !input.shift) return "export";
   if (is("KeyT", "t") && !input.shift) return "timecode";
-  if ((code === "Slash" || key === "/") && !input.shift) return "shortcuts";
+  if (
+    (code === "Slash" || key === "/" || key === "?") &&
+    !input.shift
+  ) {
+    return "shortcuts";
+  }
   return null;
 }
 
@@ -776,10 +828,23 @@ function createWindow(): void {
 
   win.once("ready-to-show", () => {
     attachWindowMenu(win);
+    // Packaged macOS: re-assert the application menu after the first window
+    // exists — Electron can leave a partial bar if Help was only set earlier.
+    if (process.platform === "darwin") {
+      installApplicationMenu();
+    }
+    win.setTitle(`CueDesigner ${appVersionLabel()}`);
     win.show();
     if (process.platform !== "darwin") {
       console.log(
         `[CueDesigner] ready-to-show menuBarVisible=${win.isMenuBarVisible()}`,
+      );
+    } else {
+      const labels = (Menu.getApplicationMenu()?.items ?? []).map(
+        (item) => item.label,
+      );
+      console.log(
+        `[CueDesigner] ready-to-show menu bar: ${labels.join(" · ") || "(none)"}`,
       );
     }
   });
@@ -847,13 +912,16 @@ if (!gotLock) {
     installApplicationMenu();
 
     if (process.platform === "darwin") {
+      // About must show the full semver (e.g. 0.1.0-alpha.4). If you see plain
+      // "0.1.0", you are running a pre–PR #33 / stale Applications copy.
+      const ver = appVersionLabel();
       app.setAboutPanelOptions({
         applicationName: "CueDesigner",
-        applicationVersion: app.getVersion(),
-        version: `${app.getVersion()} (macOS alpha)`,
+        applicationVersion: ver,
+        version: `PR #33 · macOS alpha · ${ver}`,
         copyright: "Copyright © gainmedialab",
         credits:
-          "macOS alpha — unsigned / not notarized. Planning and export only. This software does not arm, enable, or fire pyrotechnic or SFX hardware. See Help → Alpha Testing…",
+          `${ver} — macOS alpha, unsigned / not notarized. Planning and export only. This software does not arm, enable, or fire pyrotechnic or SFX hardware. Help → CueDesigner Help… (or topbar Help / ?).`,
       });
     }
 

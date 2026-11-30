@@ -36,7 +36,7 @@ Unpackaged Electron prefers `packages/web/dist` over any leftover `renderer/` fo
 
 ## Package a macOS app (alpha)
 
-Produces a runnable `.app` plus **DMG** and **zip** under `packages/electron/release/`. Artifact names include the alpha version from `package.json` (e.g. `CueDesigner-0.1.0-alpha.1-mac-arm64.dmg`).
+Produces a runnable `.app` plus **DMG** and **zip** under `packages/electron/release/`. Artifact names include the alpha version from `package.json` (e.g. `CueDesigner-0.1.0-alpha.4-mac-arm64.dmg`). About / window title must show that same `0.1.0-alpha.N` — plain `0.1.0` means a stale pre–PR #33 build.
 
 ```bash
 # from repo root (builds core → web → electron, copies renderer, runs electron-builder)

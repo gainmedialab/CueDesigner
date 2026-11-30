@@ -54,15 +54,18 @@ CUEDESIGNER_DEV_URL=http://localhost:5173 npm run dev:electron
 
 ### Package a macOS DMG / zip (alpha)
 
-Requires a **macOS** host. Version is labeled **0.1.0-alpha.*** (see root `package.json`). Builds core + web, copies the renderer into the Electron package, then runs electron-builder:
+Requires a **macOS** host and the PR branch (not stale `main`). Version must be **`0.1.0-alpha.N`** — if About shows plain `0.1.0`, you built the wrong ref. Builds core + web, copies the renderer, then electron-builder:
 
 ```bash
+git checkout cursor/mac-alpha-installer-377e && git pull
+node -p "require('./packages/electron/package.json').version"   # → 0.1.0-alpha.4
+rm -rf packages/electron/renderer packages/electron/release
 npm run package:mac
 ```
 
-Artifacts land in `packages/electron/release/` (`CueDesigner-<ver>-mac-<arch>.dmg` + `.zip`). **Alpha builds are unsigned and not notarized** — Gatekeeper will warn. Testers: right-click → Open, or `xattr -cr /Applications/CueDesigner.app` once. Full install / limits / bug-report steps: [`ALPHA.md`](ALPHA.md) and [`docs/alpha-testing.md`](docs/alpha-testing.md). Signing / notarization env vars and universal binaries: [`packages/electron/README.md`](packages/electron/README.md).
+Artifact: `packages/electron/release/CueDesigner-0.1.0-alpha.4-mac-<arch>.dmg` (+ `.zip`). Quit old app, replace `/Applications/CueDesigner.app`, confirm About + window title show **0.1.0-alpha.4**. **Unsigned / not notarized** — right-click → Open or `xattr -cr`. Full steps: [`ALPHA.md`](ALPHA.md).
 
-In-app: **Help → CueDesigner Help…** (operator guide) · **Help → Keyboard Shortcuts…** · **Help → Alpha Testing…**.
+Help: menu bar **Help** (after Window) · topbar **Help ▾** · **?** docs panel.
 
 ### Package Windows (NSIS + portable)
 
