@@ -112,7 +112,7 @@ export const HELP_SECTIONS: HelpSection[] = [
       "Rename inline in the Inspector Sections list — click/focus the name field (shortcuts like C/N are suppressed while typing)",
       "Pick a color per section in the list — blocks and list use that color",
       "Click a section row (outside the name field) to jump the playhead to that start",
-      "Copy section cues… — paste all cues from one section into another (every department), keeping offsets from the source start; optional “Selected cues only”; new cues get the next per-department numbers (same scheme as place / Copy to…)",
+      "Copy section cues… — paste cues from one section into another for departments with Place on checked only, keeping offsets from the source start; optional “Selected cues only”; new cues get the next per-department numbers (same scheme as place / Copy to…)",
       "Cue list leads with the per-department number (same as the timeline badge); show-order #ordinal is secondary",
       "Alt/⌥-drag selected cues to copy them with relative spacing; plain multi-drag moves the selection together",
       "Show Mode locks section edits",

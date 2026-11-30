@@ -5296,7 +5296,7 @@ export function App() {
                   title={
                     editsLocked
                       ? SHOW_MODE_BANNER
-                      : "Copy cues from one section into another (relative offsets)"
+                      : "Copy Place-on department cues from one section into another (relative offsets)"
                   }
                   onClick={() => {
                     if (!allowShowEdit("copyCue", "copy cue")) return;
@@ -5311,9 +5311,9 @@ export function App() {
                       sorted.find((s) => s.id !== source.id) ?? sorted[1]!;
                     setSectionCopySourceId(source.id);
                     setSectionCopyTargetId(target.id);
-                    // Default: copy every cue in the source (all departments).
                     // Opt-in selection filter — leftover single-cue selection
-                    // after placing on Lighting must not silently copy one cue.
+                    // after placing must not silently copy only that one cue.
+                    // Department scope = current Place on checkboxes (same as Cue).
                     setSectionCopySelectedOnly(false);
                     setSectionCopyPanelOpen(true);
                   }}
@@ -5352,14 +5352,26 @@ export function App() {
                     </select>
                   </label>
                   <p className="hint">
-                    Preserves each cue’s offset from the source section start
-                    for every department (Pyro, Lighting, …). New per-dept
-                    numbers follow place / Copy to….
+                    Copies only departments with{" "}
+                    <strong>Place on</strong> checked
+                    {placeDeptIds.length > 0
+                      ? ` (${placeDeptIds
+                          .map(
+                            (id) =>
+                              project.departments.find((d) => d.id === id)
+                                ?.name ?? "?",
+                          )
+                          .join(", ")})`
+                      : activeDeptId
+                        ? ` (${project.departments.find((d) => d.id === activeDeptId)?.name ?? "active"})`
+                        : ""}
+                    . Preserves each cue’s offset from the source section start;
+                    new per-dept numbers follow place / Copy to….
                   </p>
                   {selectedCueIds.length > 0 ? (
                     <label
                       className="export-check section-copy-selected-only"
-                      title="When off, all cues in the source section are copied (recommended). When on, only the current selection that also falls in the source is copied."
+                      title="When off, all Place-on cues in the source section are copied. When on, only the current selection that also falls in the source (and Place-on depts) is copied."
                     >
                       <input
                         type="checkbox"
@@ -5384,7 +5396,8 @@ export function App() {
                         editsLocked ||
                         !sectionCopySourceId ||
                         !sectionCopyTargetId ||
-                        sectionCopySourceId === sectionCopyTargetId
+                        sectionCopySourceId === sectionCopyTargetId ||
+                        (placeDeptIds.length === 0 && !activeDeptId)
                       }
                       onClick={() => {
                         if (!allowShowEdit("copyCue", "copy cue")) return;
@@ -5395,11 +5408,25 @@ export function App() {
                           (s) => s.id === sectionCopyTargetId,
                         );
                         if (!source || !target) return;
+                        // Same Place-on scope as Cue at playhead — never all tracks.
+                        const departmentIds =
+                          placeDeptIds.length > 0
+                            ? placeDeptIds
+                            : activeDeptId
+                              ? [activeDeptId]
+                              : [];
+                        if (departmentIds.length === 0) {
+                          setStatus(
+                            "Copy section cues: enable Place on for at least one department.",
+                          );
+                          return;
+                        }
                         const { cues: nextCues, createdIds } =
                           copyCuesBetweenSections(project.cues, {
                             sourceSection: source,
                             targetSection: target,
                             idFactory: createId,
+                            departmentIds,
                             sourceCueIds:
                               sectionCopySelectedOnly &&
                               selectedCueIds.length > 0
@@ -5407,10 +5434,17 @@ export function App() {
                                 : undefined,
                           });
                         if (createdIds.length === 0) {
+                          const placeNames = departmentIds
+                            .map(
+                              (id) =>
+                                project.departments.find((d) => d.id === id)
+                                  ?.name ?? "?",
+                            )
+                            .join(", ");
                           setStatus(
                             sectionCopySelectedOnly
-                              ? "Copy section cues: nothing to copy (selection empty or outside source section)."
-                              : "Copy section cues: nothing to copy (empty source section).",
+                              ? `Copy section cues: nothing to copy (selection empty/outside source, or not on Place on: ${placeNames}).`
+                              : `Copy section cues: nothing to copy (no cues in source on Place on: ${placeNames}).`,
                           );
                           return;
                         }
@@ -5422,7 +5456,7 @@ export function App() {
                         setSectionCopyPanelOpen(false);
                         setSectionCopySelectedOnly(false);
                         setStatus(
-                          `Copied ${createdIds.length} cue${createdIds.length === 1 ? "" : "s"} ${source.name} → ${target.name}.`,
+                          `Copied ${createdIds.length} cue${createdIds.length === 1 ? "" : "s"} ${source.name} → ${target.name} (Place on).`,
                         );
                       }}
                     >
