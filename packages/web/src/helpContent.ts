@@ -156,6 +156,7 @@ export const HELP_SECTIONS: HelpSection[] = [
     bullets: [
       "Desk → Behringer Wing: set Wing IP + UDP port (default 2223); Dry-run logs encoded OSC without sending",
       "Cue Inspector → Console: searchable multi-action list with nested category chips (channels, buses, FX, show, …); summary like Wing · Snap 12 + 2 more; Advanced shows OSC paths",
+      "Cue library (Window → Cue Library…): save a selected cue’s console actions + fields to a personal device library; search and insert at playhead or apply actions onto the selection",
       "Playhead cross fires actions in order; continue + log on send failure",
       "In (Companion): /cuedesigner/record, /cue/record, /go (when Record from GO), /record/free, transport play/pause/stop/toggle",
       "Out Companion Desk GO: /cuedesigner/desk/go when Send is enabled (separate from Wing target)",
@@ -176,6 +177,7 @@ export const HELP_SECTIONS: HelpSection[] = [
       "Alt/⌥-drag — copy selected cue(s), keeping relative spacing",
       "Copy to… — duplicate selected cue(s) onto other departments",
       "Copy track cues… (Departments panel) — copy every cue from one department track onto another at the same times; new per-dept numbers. Distinct from Copy section cues…",
+      "Save to library… / Library… — personal cue templates (console actions + label/note/fields) stored on this device, not in the .socd file",
       "⌘/Ctrl-click multi-select",
       "Pyro/SFX department shows planning-only safety copy",
     ],

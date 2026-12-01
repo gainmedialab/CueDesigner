@@ -86,7 +86,7 @@ Alpha builds are **unsigned** and **not notarized**. Right-click → Open, or `x
 
 ## Behringer Wing OSC
 
-OSC drawer → Desk = Wing → IP + UDP **2223**; Dry-run logs without send. Cue Inspector **Console** adds ordered pack actions from a broad Wing catalog (nested category chips). Playhead cross fires them (continue + log on failure). macOS firewall must allow outbound UDP. Full notes: `docs/alpha-testing.md`.
+OSC drawer → Desk = Wing → IP + UDP **2223**; Dry-run logs without send. Cue Inspector **Console** adds ordered pack actions from a broad Wing catalog (nested category chips). **Save to library…** / Window → **Cue Library…** stores personal console-action templates on this device for recall. Playhead cross fires them (continue + log on failure). macOS firewall must allow outbound UDP. Full notes: `docs/alpha-testing.md`.
 
 ## Icons
 
