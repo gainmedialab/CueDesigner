@@ -107,6 +107,7 @@ type AudioContextWithSink = AudioContext & {
   sinkId?: string;
 };
 
+// ── LTC out (Web Audio + optional setSinkId / channel merge) ─────────
 /**
  * Schedules continuous LTC frames locked to Internal media time + TC offset.
  * Safe in Chromium / Electron (macOS first). Does not touch TimecodeSync chase.
@@ -1113,6 +1114,7 @@ function looksLikeDedicatedMidiOut(name: string): boolean {
   );
 }
 
+// ── Flavour facade (one outgoing clock; chase stays independent) ─────
 /**
  * Facade over LTC + MTC generate. App keeps one ref; flavour switches disarm
  * the previous backend so only one outgoing clock is live.

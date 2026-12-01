@@ -67,7 +67,9 @@ export interface TimecodeChaseSample {
 }
 
 /**
- * Owns device I/O for LTC + MTC. Safe to construct in browser and Electron.
+ * Owns device I/O for LTC + MTC chase. Safe in browser and Electron.
+ * Public surface: setSource / sampleChase / device enumerators.
+ * Internals: shared lock+freewheel, then MTC / LTC backends (banners below).
  */
 export class TimecodeSync {
   private source: SyncClockSource = "internal";
@@ -261,6 +263,7 @@ export class TimecodeSync {
 
   // --- Internal helpers ------------------------------------------------------
 
+  // ── Shared lock / freewheel / watchdog ──────────────────────────────
   private resetLock(): void {
     this.lockCount = 0;
     this.lastFrame = null;

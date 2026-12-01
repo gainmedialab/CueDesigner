@@ -1,5 +1,11 @@
 import type { ProjectSettings, TempoCurve, TempoEvent } from "./types.js";
 
+/**
+ * Tempo map — Cubase-style events (jump pairs + ramps) over absolute seconds.
+ *
+ * Sections: normalize/migrate · bpmAt / beats↔absolute · mutate (upsert/curve/remove)
+ */
+
 /** Settings fields the tempo map reads (`tempoMap` optional for legacy partials). */
 export type TempoMapSettings = Pick<
   ProjectSettings,
@@ -26,6 +32,7 @@ export function isSameTempoTime(a: number, b: number): boolean {
   return Math.abs(a - b) <= SAME_T_EPS;
 }
 
+// ── Normalize / migrate ──────────────────────────────────────────────
 /**
  * Cubase-style segment kind between consecutive points:
  * - same tAbs → jump
@@ -180,6 +187,7 @@ export function tempoMapFromSettings(settings: TempoMapSettings): TempoEvent[] {
   );
 }
 
+// ── Query: bpmAt + beats ↔ absolute (tempo-map aware) ────────────────
 /** Index of the map segment covering tAbs (last event with tAbs ≤ t). */
 function segmentIndexAt(map: readonly TempoEvent[], tAbs: number): number {
   let i = 0;
@@ -414,6 +422,7 @@ export function gridStepBeats(
  * - ramp: single point at tAbs
  * - jump: coincident pair (prevBpm@t, newBpm@t) when possible
  */
+// ── Mutate: upsert / curve / remove / rebase ─────────────────────────
 function editableMap(settings: TempoMapSettings): TempoEvent[] {
   // Runtime edits always use Cubase geometry. Legacy migration happens on load.
   return normalizeTempoMap(

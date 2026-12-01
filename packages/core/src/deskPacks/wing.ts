@@ -86,6 +86,7 @@ const showLibActions: DeskPackParamOption[] = [
   { value: "IDLE", label: "IDLE" },
 ];
 
+// ── Param / action builders (keep ACTIONS rows thin) ─────────────────
 function intParam(
   id: string,
   label: string,
@@ -260,6 +261,7 @@ function soloAct(
   return onOffAct(id, label, category, keywords, [indexParam], address, "solo");
 }
 
+// ── Category browse tree (chips); search remains primary ─────────────
 /** Nested browse tree for the searchable action picker. */
 export const WING_CATEGORY_TREE: readonly DeskPackCategoryNode[] = [
   {
@@ -310,6 +312,7 @@ export const WING_CATEGORY_TREE: readonly DeskPackCategoryNode[] = [
   { id: "other", label: "Other" },
 ];
 
+// ── Action catalog (grouped by strip/domain banners below) ───────────
 const ACTIONS: DeskPackAction[] = [
   // ── Show / snapshots ──────────────────────────────────────────────
   {

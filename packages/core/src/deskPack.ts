@@ -100,6 +100,7 @@ export type ConsoleTarget = {
   dryRun: boolean;
 };
 
+// ── Project console target (Wing / none) ─────────────────────────────
 export const WING_OSC_DEFAULT_PORT = 2223;
 
 export const DEFAULT_CONSOLE_TARGET: ConsoleTarget = {
@@ -156,6 +157,7 @@ export function withCopiedCueExtras(
   return out;
 }
 
+// ── Action params + numeric draft parsing (inspector text fields) ────
 export function findDeskPackAction(
   pack: DeskPack,
   actionId: string,
@@ -220,6 +222,7 @@ export function parseConsoleNumericParam(
   return out;
 }
 
+// ── Encode pack action → OSC message(s) ──────────────────────────────
 /** Substitute `{param}` tokens in an address template. */
 export function fillAddressTemplate(
   template: string,
@@ -340,6 +343,7 @@ export function summarizeCueConsole(
   return `${deskLabel} · ${head} + ${n - 1} more`;
 }
 
+// ── Category tree helpers (picker chips / search filter) ─────────────
 /** Collect this node id plus all descendant ids (for category chip filtering). */
 export function collectCategoryIds(
   node: DeskPackCategoryNode,

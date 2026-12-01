@@ -1,3 +1,13 @@
+/**
+ * Electron main process for ShowCueDesigner.
+ *
+ * Owns: BrowserWindow lifecycle, native File dialogs, application menu,
+ * macOS/Win shortcut bridges, UDP OSC listen/send, Sequoia Local Network probe.
+ * Renderer still owns project state, encode, and timeline logic.
+ *
+ * Search section markers: File bridge · OSC IPC · Menu · Shortcuts · Window · App ready
+ */
+
 import {
   app,
   BrowserWindow,
@@ -112,6 +122,7 @@ type FileOpenPayload = {
 
 type FileBridgePayload = BridgedFileAction | FileOpenPayload;
 
+// ── Window targeting helpers ─────────────────────────────────────────
 function asBrowserWindow(
   win: BrowserWindow | Electron.BaseWindow | null | undefined,
 ): BrowserWindow | null {
@@ -132,6 +143,7 @@ function resolveTargetWindow(
   return first && !first.isDestroyed() ? first : null;
 }
 
+// ── File bridge: menu → IPC (+ CustomEvent for string actions) ───────
 /**
  * Deliver File-menu payloads:
  * - Always IPC (`cue:file`) for preload listeners.
@@ -294,6 +306,7 @@ async function openWithNativeDialog(
   }
 }
 
+// ── IPC: native Save dialog ──────────────────────────────────────────
 function wireFileIpc(): void {
   ipcMain.handle(
     "cue:save-file",
@@ -327,6 +340,7 @@ function wireFileIpc(): void {
   );
 }
 
+// ── IPC: OSC UDP + Local Network privacy helpers ─────────────────────
 /** Live OSC desk GO / record — UDP listen + send (Mac/Win; no native addons). */
 function wireOscIpc(): void {
   ipcMain.handle("cue:osc-get-status", () => getOscListenState());
@@ -374,6 +388,7 @@ function wireOscIpc(): void {
   );
 }
 
+// ── Application / window menus (macOS menu bar + Win/Linux window menu) ─
 /** Built once; applied via setApplicationMenu and per-window setMenu on Win/Linux. */
 let applicationMenu: Electron.Menu | null = null;
 
@@ -689,6 +704,7 @@ function installApplicationMenu(): Electron.Menu {
   return menu;
 }
 
+// ── Per-window menu attach (Windows/Linux) ───────────────────────────
 /** Ensure this window shows the File/Edit/View bar (Windows/Linux). */
 function attachWindowMenu(win: BrowserWindow): void {
   if (process.platform === "darwin") return;
@@ -726,6 +742,7 @@ const bridgedByWebContents = new WeakMap<
   BridgedBinding[]
 >();
 
+// ── Shortcut bridge: bare letters + File accelerators → renderer ─────
 function normalizeBridgeBindings(raw: unknown): BridgedBinding[] {
   if (!Array.isArray(raw)) return DEFAULT_BRIDGED_BINDINGS.slice();
   const out: BridgedBinding[] = [];
@@ -874,6 +891,7 @@ function wireShortcutBindingIpc(): void {
   });
 }
 
+// ── Renderer path + media / MIDI permission policy ───────────────────
 function webDistIndex(): string {
   // Unpackaged (`electron .` after npm run build): ALWAYS prefer the workspace
   // web dist. A leftover packages/electron/renderer/ from package:mac /
@@ -919,6 +937,7 @@ function allowPermission(permission: string): boolean {
   }
 }
 
+// ── BrowserWindow create / load ──────────────────────────────────────
 function createWindow(): void {
   const preload = path.join(__dirname, "preload.js");
   const win = new BrowserWindow({
@@ -1049,7 +1068,8 @@ if (!gotLock) {
     win.focus();
   });
 
-  app.whenReady().then(() => {
+  // ── App ready: CSP, menu, Local Network probe, first window ──────────
+app.whenReady().then(() => {
     app.setName("ShowCueDesigner");
     wireFileIpc();
     wireOscIpc();

@@ -71,6 +71,7 @@ export type OscResolveOptions = {
   recordFromGo?: boolean;
 };
 
+// ── Address routing (Companion / desk → app actions) ─────────────────
 /** Normalize OSC address: trim, collapse trailing slash (except root). */
 export function normalizeOscAddress(raw: string): string {
   let a = raw.trim();
@@ -111,6 +112,7 @@ export function resolveOscAddress(
   return { type: "unknown", address: path };
 }
 
+// ── OSC 1.0 encode / decode (single messages; no bundles in v1) ──────
 /** Pad a string/bytes to a 4-byte boundary with nulls (OSC 1.0). */
 function pad4(bytes: Uint8Array): Uint8Array {
   const rem = bytes.length % 4;

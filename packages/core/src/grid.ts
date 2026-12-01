@@ -6,6 +6,11 @@ import {
   gridStepBeats,
 } from "./tempoMap.js";
 
+/**
+ * Musical grid + ruler marks. Snap / grid lines honor the tempo map when present.
+ * Absolute ruler uses "nice" second intervals; musical ruler uses bar/beat edges.
+ */
+
 /** Quarter-note duration in seconds from whole BPM (standard metronome BPM). */
 export function quarterNoteSec(bpm: number): number {
   const raw = Number.isFinite(bpm) && bpm > 0 ? bpm : 120;
@@ -177,6 +182,7 @@ export function gridResolutionLabel(res: GridResolution): string {
   }
 }
 
+// ── Ruler + grid-line mark generators ────────────────────────────────
 /** Nice absolute-time intervals (seconds) for ruler marks. */
 const RULER_INTERVALS_SEC = [
   0.05, 0.1, 0.25, 0.5, 1, 2, 5, 10, 15, 30, 60, 120, 300, 600,

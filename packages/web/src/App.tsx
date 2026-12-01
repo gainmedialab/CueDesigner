@@ -247,7 +247,17 @@ function sameTempoMap(
   return true;
 }
 
+/**
+ * ShowCueDesigner root UI — kept as one component on purpose.
+ * Handlers close over many refs/clocks; prefer banners over risky extraction.
+ *
+ * Search these section markers:
+ *   State · Refs · Effects (invariants / audio+sync / RAF)
+ *   Timeline (zoom/follow/waveform) · Transport+shortcuts · Project I/O
+ *   Cues+library · OSC/console fire · JSX chrome/workspace
+ */
 export function App() {
+  // ── State ──────────────────────────────────────────────────────────
   const [project, setProject] = useState<Project>(() => createProject("Untitled Show"));
   const [activeDeptId, setActiveDeptId] = useState<string>("");
   /**
@@ -418,6 +428,7 @@ export function App() {
   const [shortcutBindings, setShortcutBindings] = useState<ShortcutBindings>(
     () => loadShortcutBindings(),
   );
+  // ── Refs / session helpers (menus, drawers, desktop shell) ─────────
   const helpPopoverRef = useRef<HTMLDivElement | null>(null);
   const shortcutBindingsRef = useRef(shortcutBindings);
   shortcutBindingsRef.current = shortcutBindings;
@@ -622,6 +633,7 @@ export function App() {
     () => undefined,
   );
 
+  // ── Playback / sync / generate refs (RAF + device routes) ──────────
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const syncRef = useRef<TimecodeSync | null>(null);
   const generateRef = useRef<GenerateController | null>(null);
@@ -738,6 +750,7 @@ export function App() {
     }
   }, []);
 
+  // ── Effects: project invariants ────────────────────────────────────
   // Keep active department valid
   useEffect(() => {
     if (!project.departments.find((d) => d.id === activeDeptId)) {
@@ -789,6 +802,7 @@ export function App() {
     setTcOffsetDraft(null);
   }, [project.settings.fps, project.settings.showTcOffsetSec]);
 
+  // ── Effects: audio element, metronome, LTC/MTC sync + generate ─────
   // Audio element + click metronome. Media uses native HTMLMediaElement (no MES).
   useEffect(() => {
     const audio = new Audio();
@@ -1098,6 +1112,7 @@ export function App() {
     return () => audio.removeEventListener("loadedmetadata", syncDuration);
   }, [mediaUrl]);
 
+  // ── Effects: RAF playhead clock (+ console cue crossings) ──────────
   // RAF clock: Internal follows HTMLMediaElement while playing; LTC/MTC is
   // chase-only (file stays paused) — playhead follows TC when locked/freewheel.
   // Soft-seek paused media on drift so returning to Internal resumes at chase pos.
@@ -1175,6 +1190,7 @@ export function App() {
     };
   }, [playing, syncSource, applyFollowScroll]);
 
+  // ── Timeline: scrollport, viewport waveform, zoom / follow ─────────
   // Measure timeline scrollport for denser ruler marks + track scroll for waveform.
   // Manual scroll suspends follow (checkbox stays on); programmatic scrolls are ignored.
   useEffect(() => {
@@ -1358,6 +1374,7 @@ export function App() {
     return () => el.removeEventListener("wheel", onWheel);
   }, [applyTimelineZoom, duration, zoom]);
 
+  // ── Transport: seek, rehearsal loop, play/pause ────────────────────
   const seek = useCallback((t: number) => {
     const audio = audioRef.current;
     const clamped = Math.max(0, Math.min(t, audio?.duration || duration || 0));
@@ -1494,6 +1511,7 @@ export function App() {
   const placeAtPlayheadRef = useRef<(bypassSnap?: boolean) => void>(() => undefined);
 
   /** Returns false when Show Mode blocks the action (and sets status). */
+  // ── Show Mode gates + shortcut-driven place / click ────────────────
   const allowShowEdit = useCallback(
     (action: ShowModeLockedAction, label: string): boolean => {
       if (canMutateShow(editModeRef.current, action)) return true;
@@ -1547,6 +1565,7 @@ export function App() {
   const placeCueFromShortcutRef = useRef(placeCueFromShortcut);
   placeCueFromShortcutRef.current = placeCueFromShortcut;
 
+  // ── Keyboard + desktop menu/IPC bridges ────────────────────────────
   // Space / F / G / H / S / J / C / N / I / O / L — transport / grid / Click /
   // place-cue / rehearsal loop. Does not touch MES or lockToMediaClock.
   // Electron also nudges C/N via preload IPC (macOS menu can drop bare keydown).
@@ -1964,6 +1983,7 @@ export function App() {
     return () => document.removeEventListener("pointerdown", onPointerDown, true);
   }, [helpMenuOpen]);
 
+  // ── Project I/O: media, save/open/share, tempo MIDI ────────────────
   const clearPlaybackMedia = useCallback(() => {
     if (mediaUrl) URL.revokeObjectURL(mediaUrl);
     setMediaUrl(null);
@@ -2424,6 +2444,7 @@ export function App() {
     return new File([bytes], name, { type: mime });
   };
 
+  // ── Cues: select/place, library, lane pointer drag ─────────────────
   const selectCue = (cueId: string, opts?: { toggle?: boolean }) => {
     setSelectedCueIds((prev) => {
       if (opts?.toggle) {
@@ -2827,6 +2848,7 @@ export function App() {
   const loopRegionValid = isValidLoopRegion(loopA, loopB);
   const loopArmed = loopEnabled && loopRegionValid;
 
+  // ── OSC prefs, Companion/desk GO, Wing console fire ────────────────
   const toggleShellDrawer = useCallback(
     (id: "loop" | "grid" | "osc" | "companion") => {
       setShellDrawer((prev) => (prev === id ? null : id));
@@ -3252,8 +3274,10 @@ export function App() {
     setTcOffsetDraft(null);
   };
 
+  // ── Render ─────────────────────────────────────────────────────────
   return (
     <div className={`app${editsLocked ? " show-mode" : ""}`}>
+      {/* ── Top bar: brand, File/Window/Help ── */}
       <header className="topbar">
         <div className="brand" aria-label="ShowCueDesigner">
           ShowCue<span>Designer</span>
@@ -3664,6 +3688,7 @@ export function App() {
         </div>
       ) : null}
 
+      {/* ── Chrome: transport, shell toggles, drawers ── */}
       <div className="chrome">
       <div className="transport">
         <div className="transport-primary" aria-label="Transport and next cue">
@@ -4007,6 +4032,7 @@ export function App() {
         </Suspense>
       ) : null}
 
+      {/* ── Timecode panel (chase + generate) ── */}
       {timecodePanelOpen ? (
         <div
           id="timecode-panel"
@@ -4529,6 +4555,7 @@ export function App() {
         </div>
       ) : null}
 
+      {/* ── Shell drawers: Loop / Grid / OSC Wing / Companion ── */}
       {shellDrawer === "loop" ? (
       <div
         id="shell-drawer-loop"
@@ -5307,6 +5334,7 @@ export function App() {
       ) : null}
       </div>
 
+      {/* ── Workspace: departments | timeline | right rail ── */}
       <div className="workspace">
         <aside className="panel dept-panel">
           <h2>Departments</h2>
@@ -5659,6 +5687,7 @@ export function App() {
           ) : null}
         </aside>
 
+        {/* ── Timeline: ruler, tracks, cues, sections/tempo lanes ── */}
         <main className="timeline-wrap">
           <div className="timeline-scroll" ref={timelineScrollRef}>
             <div
@@ -5856,6 +5885,7 @@ export function App() {
           </div>
         </main>
 
+        {/* ── Right rail: Inspector / Cues / Library ── */}
         <aside className="panel right-rail" data-testid="right-rail">
           <div className="rail-tabs" role="tablist" aria-label="Right column">
             <button

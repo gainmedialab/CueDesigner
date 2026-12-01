@@ -33,6 +33,7 @@ let socket: dgram.Socket | null = null;
 let listenPort = 9000;
 let lastError: string | null = null;
 
+// ── Socket lifecycle ─────────────────────────────────────────────────
 function broadcastPacket(evt: OscPacketEvent): void {
   for (const win of BrowserWindow.getAllWindows()) {
     if (win.isDestroyed()) continue;
@@ -117,6 +118,7 @@ export function setOscListen(opts: {
   });
 }
 
+// ── Outbound send helpers (host sanitize + Local Network errors) ─────
 /** Hostnames / IPv4 only — reject URLs, paths, NUL, whitespace. */
 function isSafeOscHost(host: string): boolean {
   const h = host.trim();
