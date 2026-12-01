@@ -57,6 +57,9 @@ mac:
   extendInfo:
     NSMicrophoneUsageDescription: ShowCueDesigner needs microphone access to chase LTC from an audio input.
     NSBluetoothAlwaysUsageDescription: ShowCueDesigner may use Bluetooth MIDI interfaces when available.
+    # Sequoia+: without this, LAN UDP (Wing OSC) is silently denied as EHOSTUNREACH
+    # while Terminal ping still works (CLI tools are exempt from Local Network privacy).
+    NSLocalNetworkUsageDescription: ShowCueDesigner sends OSC to your audio console (Behringer Wing) and Companion on the local network.
   # Default = host arch. On Apple Silicon Macs pass `--universal` for a
   # universal binary once you are cutting a release for mixed show machines.
   target:
