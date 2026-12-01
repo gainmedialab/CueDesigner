@@ -189,9 +189,9 @@ function formatSendError(
       `${base} (UDP ${host}:${port} via ${localBind}). ` +
       `Likely macOS Local Network deny for ShowCueDesigner ` +
       `(com.gainmedialab.showcuedesigner) — not the old CueDesigner row. ` +
-      `On launch the app probes mDNS to trigger Allow; if you missed it, open ` +
-      `System Settings → Privacy & Security → Local Network, enable ` +
-      `ShowCueDesigner, quit/relaunch, and retry. Terminal ping is exempt.`
+      `Use Help → Request Local Network Access… (or the OSC drawer button), ` +
+      `click Allow, or open System Settings → Privacy & Security → Local Network, ` +
+      `enable ShowCueDesigner, quit/relaunch, and retry. Terminal ping is exempt.`
     );
   }
   return `${base} (UDP ${host}:${port} via ${localBind})`;

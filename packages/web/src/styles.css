@@ -843,6 +843,32 @@ button.mode-toggle.edit {
   color: var(--text);
 }
 
+.osc-group-controls .grid-field.osc-lna-actions {
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem;
+  min-height: var(--osc-control-h);
+}
+
+.osc-lna-btn {
+  appearance: none;
+  border: 1px solid color-mix(in srgb, var(--text) 28%, transparent);
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 0.72rem;
+  line-height: 1.2;
+  padding: 0.2rem 0.45rem;
+  border-radius: 2px;
+  cursor: pointer;
+}
+
+.osc-lna-btn:hover {
+  border-color: color-mix(in srgb, var(--accent) 55%, transparent);
+  color: var(--accent);
+}
+
 .osc-group-controls .grid-field input[type="checkbox"] {
   width: 0.9rem;
   height: 0.9rem;

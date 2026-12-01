@@ -218,6 +218,16 @@ contextBridge.exposeInMainWorld("cueDesktop", {
   }): Promise<{ ok: true } | { ok: false; error: string }> {
     return ipcRenderer.invoke("cue:osc-send", opts);
   },
+  /** Re-run Sequoia Local Network consent triggers (macOS). */
+  requestLocalNetworkAccess(opts?: {
+    force?: boolean;
+  }): Promise<{ ok: true } | { ok: false; error?: string }> {
+    return ipcRenderer.invoke("cue:local-network-probe", opts ?? { force: true });
+  },
+  /** Open System Settings → Privacy → Local Network (best-effort deep link). */
+  openLocalNetworkSettings(): Promise<{ ok: boolean; error?: string }> {
+    return ipcRenderer.invoke("cue:open-local-network-settings");
+  },
   /** Inbound OSC packets from the main-process UDP socket. */
   onOscPacket(cb: (packet: CueDesktopOscPacket) => void): () => void {
     const listener = (_event: unknown, payload: unknown) => {

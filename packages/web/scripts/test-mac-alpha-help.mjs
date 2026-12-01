@@ -175,11 +175,20 @@ assert.match(alphaMd, /hdiutil detach/);
 assert.match(alphaMd, /git checkout main/);
 assert.match(alphaMd, /Local Network/);
 assert.match(alphaMd, /EHOSTUNREACH/);
-assert.match(alphaMd, /mDNS|NSBonjourServices/);
+assert.match(alphaMd, /mDNS|NSBonjourServices|Bonjour|_osc\._udp/);
+assert.match(alphaMd, /ad-hoc|adhoc|Request Local Network/i);
 assert.match(builderYml, /NSLocalNetworkUsageDescription/);
 assert.match(builderYml, /NSBonjourServices/);
 assert.match(builderYml, /_osc\._udp/);
 assert.match(builderYml, /_showcuedesigner\._udp/);
+assert.match(builderYml, /after-pack-adhoc-sign/);
+const afterPackSrc = fs.readFileSync(
+  path.join(__dirname, "../../electron/scripts/after-pack-adhoc-sign.mjs"),
+  "utf8",
+);
+assert.match(afterPackSrc, /codesign/);
+assert.match(afterPackSrc, /--sign/);
+assert.match(afterPackSrc, /com\.gainmedialab\.showcuedesigner|adhoc|Ad-hoc/);
 const oscUdpSrc = fs.readFileSync(
   path.join(__dirname, "../../electron/src/oscUdp.ts"),
   "utf8",
@@ -193,8 +202,20 @@ const localNetworkProbeSrc = fs.readFileSync(
 );
 assert.match(localNetworkProbeSrc, /224\.0\.0\.251/);
 assert.match(localNetworkProbeSrc, /probeLocalNetworkAccessOnce/);
+assert.match(localNetworkProbeSrc, /socket\.connect/);
+assert.match(localNetworkProbeSrc, /dns-sd/);
+assert.match(localNetworkProbeSrc, /_osc\._udp/);
+assert.match(localNetworkProbeSrc, /openLocalNetworkSettings/);
 assert.match(mainSrc, /probeLocalNetworkAccessOnce/);
 assert.match(mainSrc, /localNetworkProbe/);
+assert.match(mainSrc, /cue:local-network-probe/);
+assert.match(mainSrc, /Request Local Network Access/);
+assert.match(mainSrc, /openLocalNetworkSettings/);
+assert.match(preloadSrc, /requestLocalNetworkAccess/);
+assert.match(preloadSrc, /openLocalNetworkSettings/);
+assert.match(appSrc, /requestLocalNetworkAccess/);
+assert.match(appSrc, /openLocalNetworkSettings/);
+assert.match(appSrc, /osc-local-network-actions/);
 
 console.log(
   JSON.stringify({
@@ -206,5 +227,6 @@ console.log(
     unsignedMac: true,
     localNetworkPrivacy: true,
     localNetworkProbe: true,
+    localNetworkAdhocSign: true,
   }),
 );

@@ -104,6 +104,12 @@ interface CueDesktopBridge {
     port: number;
     packetBase64: string;
   }): Promise<{ ok: true } | { ok: false; error: string }>;
+  /** Re-arm macOS Sequoia Local Network Allow triggers. */
+  requestLocalNetworkAccess?(opts?: {
+    force?: boolean;
+  }): Promise<{ ok: true } | { ok: false; error?: string }>;
+  /** Best-effort open System Settings → Local Network. */
+  openLocalNetworkSettings?(): Promise<{ ok: boolean; error?: string }>;
   onOscPacket?(cb: (packet: CueDesktopOscPacket) => void): () => void;
 }
 

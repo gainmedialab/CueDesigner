@@ -1,7 +1,9 @@
 # ShowCueDesigner — desktop packaging (macOS + Windows).
-# Alpha packages are unsigned (identity: null) — not notarized. Testers:
-# right-click Open or `xattr -cr` (see ALPHA.md). Set CSC_LINK / APPLE_ID
-# on a packaging Mac when ready for Developer ID + notarization.
+# Alpha: mac.identity null (electron-builder skips Developer ID) then
+# afterPack ad-hoc codesign so Sequoia Local Network TCC binds to
+# com.gainmedialab.showcuedesigner instead of Identifier=Electron.
+# Still not notarized — testers: right-click Open or `xattr -cr` (ALPHA.md).
+# Set CSC_LINK / APPLE_ID on a packaging Mac for Developer ID + notarization.
 #
 # appId migration: was com.gainmedialab.cuedesigner. New installs use
 # com.gainmedialab.showcuedesigner — macOS treats this as a different app
@@ -46,10 +48,15 @@ fileAssociations:
     role: Editor
     mimeType: application/x-showcuedesigner-project
 
+# Ad-hoc sign after pack when identity is null (see scripts/after-pack-adhoc-sign.mjs).
+afterPack: scripts/after-pack-adhoc-sign.mjs
+
 mac:
   category: public.app-category.music
-  # Local/dev builds skip signing unless CSC_* credentials are present.
+  # Skip Developer ID unless CSC_* is set; afterPack still ad-hoc signs for TCC.
   identity: null
+  # Hardened runtime is for Developer ID builds. afterPack ad-hoc sign omits
+  # --options runtime so Electron Framework library validation still loads.
   hardenedRuntime: true
   gatekeeperAssess: false
   entitlements: build/entitlements.mac.plist
@@ -60,8 +67,9 @@ mac:
     # Sequoia+: without this, LAN UDP (Wing OSC) is silently denied as EHOSTUNREACH
     # while Terminal ping still works (CLI tools are exempt from Local Network privacy).
     NSLocalNetworkUsageDescription: ShowCueDesigner sends OSC to your audio console (Behringer Wing) and Companion on the local network.
-    # Declared so the launch-time mDNS multicast probe / Bonjour path can surface
-    # the Local Network Allow prompt for ShowCueDesigner (not the old CueDesigner row).
+    # Required for Bonjour browse / dns-sd _osc._udp probe to surface Local Network Allow.
+    # Expected in /Applications/ShowCueDesigner.app/Contents/Info.plist after package:mac:
+    #   NSBonjourServices = (_osc._udp, _showcuedesigner._udp)
     NSBonjourServices:
       - _osc._udp
       - _showcuedesigner._udp
@@ -77,10 +85,11 @@ dmg:
   title: ShowCueDesigner
   writeUpdateInfo: false
 
-# Optional notarization (Apple Developer). Leave unset for unsigned local DMG/zip.
+# Optional notarization (Apple Developer). Leave unset for alpha DMG/zip.
 # electron-builder reads these when present:
 #   APPLE_ID, APPLE_APP_SPECIFIC_PASSWORD, APPLE_TEAM_ID
 # Or afterPack/afterSign hooks can call @electron/notarize.
+# Real Developer ID signing skips the ad-hoc afterPack path.
 
 win:
   # Unsigned local builds; set CSC_LINK / CSC_KEY_PASSWORD for Authenticode.
