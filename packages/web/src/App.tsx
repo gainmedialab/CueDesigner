@@ -1250,7 +1250,7 @@ export function App() {
       timelineDurationSec: duration,
       viewStartFrac: viewStartPx / laneW,
       viewEndFrac: viewEndPx / laneW,
-      color: "#6b8caf",
+      color: "#7aa2d4",
     });
   }, [
     waveform,
@@ -1992,7 +1992,8 @@ export function App() {
           // IndexedDB optional — in-memory + embed still work this session
         }
       }
-      loadWaveformData(objectUrl)
+      // Decode from the Blob directly — fetch(blob:) is blocked by CSP connect-src.
+      loadWaveformData(blob)
         .then(setWaveform)
         .catch(() => undefined);
       return objectUrl;
