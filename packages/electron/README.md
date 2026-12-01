@@ -61,7 +61,7 @@ Hard-refresh will not help — Electron is serving `file://` dist, not Vite. Do 
 
 ## Package a macOS app (alpha)
 
-Produces a runnable `.app` plus **DMG** and **zip** under `packages/electron/release/`. `package:mac` runs `ensure-alpha-version.mjs` (refuses plain `0.1.0`) and `package-mac.mjs` (passes `-c.extraMetadata.version` so the DMG is e.g. `ShowCueDesigner-0.1.0-alpha.11-mac-arm64.dmg`). About / window title must match — plain `0.1.0` means a stale pre–PR #33 app. If `hdiutil detach` exits 16: `hdiutil detach /dev/diskN -force`, then `rm -rf release` and re-run.
+Produces a runnable `.app` plus **DMG** and **zip** under `packages/electron/release/`. `package:mac` runs `ensure-alpha-version.mjs` (refuses plain `0.1.0`) and `package-mac.mjs` (passes `-c.extraMetadata.version` so the DMG is e.g. `ShowCueDesigner-0.1.0-alpha.12-mac-arm64.dmg`). About / window title must match — plain `0.1.0` means a stale pre–PR #33 app. If `hdiutil detach` exits 16: `hdiutil detach /dev/diskN -force`, then `rm -rf release` and re-run.
 
 ```bash
 # from repo root (builds core → web → electron, copies renderer, runs electron-builder)
