@@ -1,4 +1,5 @@
-import type { Cue, Department } from "./types.js";
+import { withCopiedCueExtras } from "./deskPack.js";
+import type { Cue, CueConsole, Department } from "./types.js";
 
 /** Trim + collapse whitespace for a per-department cue number. */
 export function normalizeDeptCueNumber(raw: string): string {
@@ -29,6 +30,8 @@ export function createCue(input: {
   fadeSec?: number;
   /** Optional export planning fields (prefire, module/pin, etc.). */
   fields?: Cue["fields"];
+  /** Optional ordered console actions (Wing pack, etc.). */
+  console?: CueConsole;
 }): Omit<Cue, "ordinalGlobal"> {
   return {
     id: input.id,
@@ -39,6 +42,7 @@ export function createCue(input: {
     note: input.note,
     fadeSec: input.fadeSec,
     fields: input.fields,
+    console: input.console,
   };
 }
 
@@ -157,10 +161,7 @@ export function copyCuesToDepartments(
         note: source.note,
         fadeSec: source.fadeSec,
       });
-      const withFields: Omit<Cue, "ordinalGlobal"> = source.fields
-        ? { ...draft, fields: { ...source.fields } }
-        : draft;
-      next = placeCue(next, withFields);
+      next = placeCue(next, withCopiedCueExtras(draft, source));
       createdIds.push(id);
     }
   }

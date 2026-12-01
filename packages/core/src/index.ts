@@ -14,4 +14,7 @@ export * from "./midiTempoImport.js";
 export * from "./rehearsal.js";
 export * from "./showMode.js";
 export * from "./osc.js";
+export * from "./deskPack.js";
+export * from "./deskPacks/wing.js";
+export * from "./consoleFire.js";
 export * from "./export/index.js";

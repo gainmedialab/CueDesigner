@@ -1,4 +1,5 @@
 import { createCue, nextDeptCueNumber, placeCue, recomputeOrdinals } from "./cues.js";
+import { withCopiedCueExtras } from "./deskPack.js";
 import type { Cue, Section } from "./types.js";
 
 /** Minimum section span (seconds). */
@@ -239,10 +240,7 @@ export function copyCuesBetweenSections(
       note: source.note,
       fadeSec: source.fadeSec,
     });
-    const withFields: Omit<Cue, "ordinalGlobal"> = source.fields
-      ? { ...draft, fields: { ...source.fields } }
-      : draft;
-    next = placeCue(next, withFields);
+    next = placeCue(next, withCopiedCueExtras(draft, source));
     createdIds.push(id);
   }
   return { cues: next, createdIds };
@@ -286,10 +284,7 @@ export function duplicateCuesWithDelta(
       note: source.note,
       fadeSec: source.fadeSec,
     });
-    const withFields: Omit<Cue, "ordinalGlobal"> = source.fields
-      ? { ...draft, fields: { ...source.fields } }
-      : draft;
-    next = placeCue(next, withFields);
+    next = placeCue(next, withCopiedCueExtras(draft, source));
     createdIds.push(id);
   }
   return { cues: next, createdIds };

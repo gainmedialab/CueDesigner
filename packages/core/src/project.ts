@@ -1,3 +1,8 @@
+import {
+  DEFAULT_CONSOLE_TARGET,
+  normalizeConsoleTarget,
+  type ConsoleTarget,
+} from "./deskPack.js";
 import { createSeededDepartments } from "./departments.js";
 import {
   normalizeTempoMap,
@@ -123,7 +128,18 @@ export function createProject(name = "Untitled Show"): Project {
     cues: [],
     sections: [],
     media: null,
+    consoleTarget: { ...DEFAULT_CONSOLE_TARGET },
   };
+}
+
+/** Update project-level console desk target (Wing + IP/port + dry-run). */
+export function updateConsoleTarget(
+  project: Project,
+  patch: Partial<ConsoleTarget>,
+): Project {
+  const current = normalizeConsoleTarget(project.consoleTarget);
+  const next = normalizeConsoleTarget({ ...current, ...patch });
+  return touchProject({ ...project, consoleTarget: next });
 }
 
 export function touchProject(project: Project): Project {

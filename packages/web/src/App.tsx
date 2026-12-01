@@ -61,12 +61,19 @@ import {
   snapToGrid,
   SYNC_CLOCK_SOURCES,
   OSC_PATHS,
+  WING_OSC_DEFAULT_PORT,
   clampOscPort,
   decodeOscPacket,
+  deskPackForTargetKind,
   encodeOscMessage,
+  formatOscMessagePreview,
+  normalizeConsoleTarget,
   oscCompanionHelpText,
+  planConsoleFiresForCrossing,
   resolveOscAddress,
+  summarizeCueConsole,
   tempoMapFromSettings,
+  updateConsoleTarget,
   TIME_DISPLAY_MODES,
   timeDisplayModeLabel,
   timeFieldLabel,
@@ -76,10 +83,12 @@ import {
   updateCue,
   updateSettings,
   type AppEditMode,
+  type ConsoleTarget,
   type CountdownDeptScope,
   type Cue,
   type FrameRateLabel,
   type GridResolution,
+  type OscMessage,
   type Project,
   type RehearsalLoopMode,
   type ShowModeLockedAction,
@@ -156,6 +165,7 @@ const TempoTrack = lazy(() =>
 const SectionsTrack = lazy(() =>
   import("./SectionsTrack").then((m) => ({ default: m.SectionsTrack })),
 );
+import { ConsoleCueInspector } from "./ConsoleCueInspector";
 import {
   base64ToUint8Array,
   loadOscPrefs,
@@ -351,6 +361,8 @@ export function App() {
   const [oscListening, setOscListening] = useState(false);
   const [oscListenError, setOscListenError] = useState<string | null>(null);
   const [oscLastEvent, setOscLastEvent] = useState<string | null>(null);
+  /** Outbound Wing / desk dry-run + send log (newest first). */
+  const [oscDryRunLog, setOscDryRunLog] = useState<string[]>([]);
   /** Advanced visual tempo lane — hidden by default; persisted per device. */
   const [tempoTrackVisible, setTempoTrackVisible] = useState<boolean>(() =>
     loadTempoTrackVisible(),
@@ -1005,6 +1017,13 @@ export function App() {
       followTransportActiveRef.current = false;
       suppressScrollFollowPauseRef.current = false;
     };
+    const noteConsoleCrossing = (t: number) => {
+      const prev = consoleFirePrevTRef.current;
+      consoleFirePrevTRef.current = t;
+      if (prev != null && t > prev) {
+        fireConsoleCuesCrossingRef.current(prev, t);
+      }
+    };
     const tick = () => {
       const sync = syncRef.current;
       const chase = external ? sync?.sampleChase() : null;
@@ -1012,6 +1031,7 @@ export function App() {
         const t = chase.tAbs;
         currentTimeRef.current = t;
         setCurrentTime(t);
+        noteConsoleCrossing(t);
         followTransportActiveRef.current = true;
         applyFollowScroll(t, durationRef.current || 0);
         const audio = audioRef.current;
@@ -1031,13 +1051,16 @@ export function App() {
           enabled: loopEnabledRef.current,
         });
         if (wrapTo != null) {
+          // Loop wrap — reset crossing baseline without firing the jump.
           audio.currentTime = wrapTo;
           t = wrapTo;
+          consoleFirePrevTRef.current = wrapTo;
           metronomeRef.current?.resync();
           generateRef.current?.resync();
         }
         currentTimeRef.current = t;
         setCurrentTime(t);
+        if (wrapTo == null) noteConsoleCrossing(t);
         followTransportActiveRef.current = true;
         applyFollowScroll(t, durationRef.current || audio.duration || 0);
         rafRef.current = requestAnimationFrame(tick);
@@ -1247,7 +1270,10 @@ export function App() {
     const audio = audioRef.current;
     const clamped = Math.max(0, Math.min(t, audio?.duration || duration || 0));
     if (audio) audio.currentTime = clamped;
+    currentTimeRef.current = clamped;
     setCurrentTime(clamped);
+    // Scrub / jump must not fire every console cue between old and new time.
+    consoleFirePrevTRef.current = clamped;
     // Immediate resync (seeked also fires); keeps click + LTC out locked across scrub.
     metronomeRef.current?.resync();
     generateRef.current?.resync();
@@ -1357,6 +1383,13 @@ export function App() {
   seekRef.current = seek;
   const oscPrefsRef = useRef(oscPrefs);
   oscPrefsRef.current = oscPrefs;
+  const projectRef = useRef(project);
+  projectRef.current = project;
+  /** Last playhead sample for console cue crossing (null = do not fire yet). */
+  const consoleFirePrevTRef = useRef<number | null>(null);
+  const fireConsoleCuesCrossingRef = useRef<(prevT: number, nextT: number) => void>(
+    () => undefined,
+  );
   const exportOpenRef = useRef(exportOpen);
   exportOpenRef.current = exportOpen;
   const chaseOnlyRef = useRef(chaseOnly);
@@ -2593,6 +2626,93 @@ export function App() {
     });
   }, []);
 
+  const appendOscLog = useCallback((line: string) => {
+    setOscLastEvent(line);
+    setOscDryRunLog((prev) => [line, ...prev].slice(0, 48));
+  }, []);
+
+  const patchConsoleTarget = useCallback((patch: Partial<ConsoleTarget>) => {
+    setProject((p) => updateConsoleTarget(p, patch));
+  }, []);
+
+  /**
+   * Send (or dry-run log) OSC messages for Wing console cues.
+   * Continue + log on failure — do not abort the remainder of the list.
+   */
+  const dispatchConsoleOscMessages = useCallback(
+    async (messages: OscMessage[], context: string) => {
+      const target = normalizeConsoleTarget(projectRef.current.consoleTarget);
+      if (target.kind !== "wing") return;
+      const desktop = window.cueDesktop;
+      for (const msg of messages) {
+        const preview = formatOscMessagePreview(msg);
+        if (target.dryRun) {
+          appendOscLog(`[dry-run] ${context}: ${preview}`);
+          continue;
+        }
+        if (!oscUdpAvailable || !desktop?.sendOsc) {
+          appendOscLog(`[skip] ${context}: ${preview} (UDP needs desktop)`);
+          continue;
+        }
+        try {
+          const packet = encodeOscMessage(msg.address, msg.args);
+          const result = await desktop.sendOsc({
+            host: target.host,
+            port: target.port,
+            packetBase64: uint8ArrayToBase64(packet),
+          });
+          if (!result.ok) {
+            appendOscLog(`[fail] ${context}: ${preview} — ${result.error}`);
+            setStatus(`Wing OSC send failed: ${result.error}`);
+            continue;
+          }
+          appendOscLog(
+            `[sent] ${context}: ${preview} → ${target.host}:${target.port}`,
+          );
+        } catch (err) {
+          const reason = err instanceof Error ? err.message : String(err);
+          appendOscLog(`[fail] ${context}: ${preview} — ${reason}`);
+          setStatus(`Wing OSC send failed: ${reason}`);
+        }
+      }
+    },
+    [appendOscLog, oscUdpAvailable],
+  );
+
+  const fireConsoleCuesCrossing = useCallback(
+    (prevT: number, nextT: number) => {
+      const target = normalizeConsoleTarget(projectRef.current.consoleTarget);
+      if (target.kind !== "wing") return;
+      const pack = deskPackForTargetKind("wing");
+      if (!pack) return;
+      const plans = planConsoleFiresForCrossing(
+        projectRef.current.cues,
+        prevT,
+        nextT,
+        (cueConsole) =>
+          cueConsole.packId === pack.id ? pack : deskPackForTargetKind(
+            cueConsole.packId === "wing" ? "wing" : "none",
+          ),
+      );
+      if (plans.length === 0) return;
+      void (async () => {
+        for (const plan of plans) {
+          for (const w of plan.warnings) {
+            appendOscLog(`[warn] ${plan.cueLabel}: ${w}`);
+          }
+          if (plan.messages.length === 0) continue;
+          await dispatchConsoleOscMessages(
+            plan.messages,
+            `cue ${plan.cueLabel}`,
+          );
+        }
+      })();
+    },
+    [appendOscLog, dispatchConsoleOscMessages],
+  );
+
+  fireConsoleCuesCrossingRef.current = fireConsoleCuesCrossing;
+
   /** Handle one inbound OSC action (desktop UDP or web CustomEvent test). */
   const handleOscAction = useCallback(
     (address: string, sourceLabel: string) => {
@@ -2780,9 +2900,14 @@ export function App() {
         : null;
   const sectionsChipMeta =
     project.sections.length > 0 ? String(project.sections.length) : null;
-  const oscChipMeta = oscListening
-    ? `UDP ${oscPrefs.listenPort}`
-    : null;
+  const consoleTarget = normalizeConsoleTarget(project.consoleTarget);
+  const wingPack = deskPackForTargetKind(consoleTarget.kind);
+  const oscChipMeta = (() => {
+    if (consoleTarget.kind === "wing") {
+      return consoleTarget.dryRun ? "Wing · dry-run" : "Wing";
+    }
+    return oscListening ? `UDP ${oscPrefs.listenPort}` : null;
+  })();
 
   runFileActionRef.current = (payload: CueDesktopFilePayload) => {
     // Native dialog already chose a file (Electron Open / Open Shared).
@@ -4595,6 +4720,76 @@ export function App() {
               <code className="osc-web-note-code">cuedesigner-osc</code>.
             </span>
           ) : null}
+          <div className="osc-desk-row" data-testid="osc-desk-target">
+            <label className="grid-field">
+              Desk
+              <select
+                value={consoleTarget.kind}
+                title="Project-level audio console target (saved with the show)"
+                onChange={(e) => {
+                  const kind =
+                    e.target.value === "wing" ? "wing" : "none";
+                  patchConsoleTarget({
+                    kind,
+                    port:
+                      kind === "wing"
+                        ? consoleTarget.port || WING_OSC_DEFAULT_PORT
+                        : consoleTarget.port,
+                  });
+                }}
+              >
+                <option value="none">None</option>
+                <option value="wing">Behringer Wing</option>
+              </select>
+            </label>
+            <label className="grid-field">
+              Wing IP
+              <input
+                className="osc-host-input"
+                type="text"
+                value={consoleTarget.host}
+                disabled={consoleTarget.kind !== "wing"}
+                spellCheck={false}
+                title="Wing console IP (UDP OSC). Allow outbound UDP in macOS firewall when sending."
+                onChange={(e) =>
+                  patchConsoleTarget({ host: e.target.value })
+                }
+              />
+            </label>
+            <label className="grid-field">
+              Wing port
+              <input
+                className="osc-port-input"
+                type="number"
+                min={1}
+                max={65535}
+                value={consoleTarget.port}
+                disabled={consoleTarget.kind !== "wing"}
+                title={`Wing OSC UDP port (default ${WING_OSC_DEFAULT_PORT})`}
+                onChange={(e) =>
+                  patchConsoleTarget({
+                    port:
+                      Number(e.target.value) ||
+                      WING_OSC_DEFAULT_PORT,
+                  })
+                }
+              />
+            </label>
+            <label
+              className="grid-field osc-arm"
+              title="Log encoded OSC without UDP send — use with a local sniffer or before a real Wing is on the network"
+            >
+              <input
+                type="checkbox"
+                checked={consoleTarget.dryRun}
+                disabled={consoleTarget.kind !== "wing"}
+                onChange={(e) =>
+                  patchConsoleTarget({ dryRun: e.target.checked })
+                }
+              />
+              Dry-run
+            </label>
+          </div>
           <label
             className="grid-field osc-arm"
             title={
@@ -4695,7 +4890,7 @@ export function App() {
               value={oscPrefs.sendHost}
               title={
                 oscUdpAvailable
-                  ? "UDP send host"
+                  ? "UDP send host (Companion desk GO)"
                   : "Saved for desktop — UDP send is Electron-only"
               }
               spellCheck={false}
@@ -4712,7 +4907,7 @@ export function App() {
               value={oscPrefs.sendPort}
               title={
                 oscUdpAvailable
-                  ? "UDP send port"
+                  ? "UDP send port (Companion desk GO)"
                   : "Saved for desktop — UDP send is Electron-only"
               }
               onChange={(e) =>
@@ -4739,6 +4934,34 @@ export function App() {
             <span className="osc-last-event" title={oscLastEvent}>
               {oscLastEvent}
             </span>
+          ) : null}
+          {consoleTarget.kind === "wing" ? (
+            <div className="osc-dry-log" data-testid="osc-dry-run-log">
+              <div className="osc-dry-log-head">
+                <span>OSC log</span>
+                <button
+                  type="button"
+                  disabled={oscDryRunLog.length === 0}
+                  onClick={() => setOscDryRunLog([])}
+                >
+                  Clear
+                </button>
+              </div>
+              {oscDryRunLog.length === 0 ? (
+                <p className="osc-dry-log-empty">
+                  Wing cues log here on playhead cross
+                  {consoleTarget.dryRun ? " (dry-run)" : ""}.
+                </p>
+              ) : (
+                <ul>
+                  {oscDryRunLog.slice(0, 12).map((line, i) => (
+                    <li key={`${i}-${line.slice(0, 24)}`} title={line}>
+                      {line}
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
           ) : null}
         </div>
       ) : null}
@@ -5758,6 +5981,29 @@ export function App() {
               >
                 Snap to grid
               </button>
+              {wingPack ? (
+                <ConsoleCueInspector
+                  pack={wingPack}
+                  value={selectedCue.console}
+                  disabled={editsLocked}
+                  onChange={(next) => {
+                    if (!allowShowEdit("updateCue", "edit cue")) return;
+                    setProject((p) =>
+                      touchProject({
+                        ...p,
+                        cues: updateCue(p.cues, selectedCue.id, {
+                          console: next,
+                        }),
+                      }),
+                    );
+                  }}
+                />
+              ) : (
+                <p className="console-inspector-off hint">
+                  Set OSC → Desk to Behringer Wing to attach console actions
+                  to this cue.
+                </p>
+              )}
                 </>
               )}
               {selectedCueIds.length > 1 && (
@@ -5930,11 +6176,18 @@ export function App() {
               .sort((a, b) => a.ordinalGlobal - b.ordinalGlobal)
               .map((c) => {
                 const dept = project.departments.find((d) => d.id === c.departmentId);
+                const consoleSummary = summarizeCueConsole(
+                  c.console?.packId === "wing" ? wingPack : null,
+                  c.console,
+                  "Wing",
+                );
                 return (
                   <li
                     key={c.id}
                     className={`cue-row${selectedCueIds.includes(c.id) ? " selected" : ""}`}
-                    title={`Dept ${c.cueNoDept} · show order #${c.ordinalGlobal} · ${dept?.name ?? "?"}`}
+                    title={`Dept ${c.cueNoDept} · show order #${c.ordinalGlobal} · ${dept?.name ?? "?"}${
+                      consoleSummary ? ` · ${consoleSummary}` : ""
+                    }`}
                     onClick={(e) => {
                       selectCue(c.id, { toggle: e.metaKey || e.ctrlKey });
                       seek(c.tAbs);
@@ -5960,6 +6213,15 @@ export function App() {
                         {" "}
                         · #{c.ordinalGlobal}
                       </span>
+                      {consoleSummary ? (
+                        <span
+                          className="console-cue-chip"
+                          title={consoleSummary}
+                        >
+                          {" "}
+                          · {consoleSummary}
+                        </span>
+                      ) : null}
                     </span>
                   </li>
                 );

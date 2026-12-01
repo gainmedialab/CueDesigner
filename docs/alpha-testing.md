@@ -84,6 +84,20 @@ Alpha builds are **unsigned** and **not notarized**. Right-click → Open, or `x
 6. Dock / About icon = SC + timeline (see `packages/electron/build/ICONS.md`)
 7. Help / File / Window → Timecode… / Grid / Show Mode as needed
 
+## Behringer Wing OSC (console cues)
+
+Timeline cues can fire a curated Wing OSC pack (snapshots / mutes / DCA) — complementary to Companion, not a full remote mixer.
+
+1. Open the **OSC** drawer → **Desk = Behringer Wing**
+2. Set **Wing IP** + **Wing port** (UDP **2223** is the documented OSC port)
+3. Leave **Dry-run** on until you verify messages in the OSC log (or an OSC sniffer such as Protokol / `oscdump`)
+4. Select a cue → Inspector **Console** → **+ Add action** (search “snap…” / “mute…”); order matters; **Advanced OSC** shows encoded paths
+5. Play through the cue — dry-run logs each message; turn Dry-run off to send to the Wing
+6. macOS **Firewall**: allow ShowCueDesigner outbound UDP when sending to a real console
+7. Show-item recall (`/$ctl/lib/$actionidx` + `GO`) needs an **open Show** on the Wing — Wing Edit alone is not a guaranteed OSC target
+
+Planning/export pyro safety copy is unchanged. No pyro arm/fire OSC paths.
+
 ## Icons
 
 Master PNG: `packages/electron/build/icon.png` (electron-builder generates `.icns` / `.ico` at package time). Notes: `packages/electron/build/ICONS.md`.

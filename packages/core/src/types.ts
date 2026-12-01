@@ -1,5 +1,9 @@
+import type { ConsoleTarget, CueConsole } from "./deskPack.js";
+
 /** Schema version for project migrations. */
 export const PROJECT_SCHEMA_VERSION = 1 as const;
+
+export type { ConsoleTarget, CueConsole };
 
 export type FrameRate =
   | 23.976
@@ -56,6 +60,11 @@ export interface Cue {
   fadeSec?: number;
   /** Extensible fields for export adapters */
   fields?: Record<string, string | number | boolean>;
+  /**
+   * Optional ordered console actions (Wing pack, etc.).
+   * Omitted on legacy cues; older builds ignore unknown keys.
+   */
+  console?: CueConsole;
 }
 
 /** Magnetic grid resolution for cue snap / overlay. */
@@ -162,6 +171,11 @@ export interface Project {
    */
   sections: Section[];
   media: MediaRef | null;
+  /**
+   * Project-level audio desk OSC target (Wing + IP/port + dry-run).
+   * Absent on legacy files — normalized to defaults on load.
+   */
+  consoleTarget?: ConsoleTarget;
 }
 
 export interface ProjectFile {

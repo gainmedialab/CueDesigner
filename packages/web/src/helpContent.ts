@@ -151,14 +151,17 @@ export const HELP_SECTIONS: HelpSection[] = [
     id: "osc",
     title: "OSC (desktop)",
     paragraphs: [
-      "OSC drawer: Companion-ready UDP on the desktop Electron app. Web keeps prefs for parity but Listen/Send stay off (no UDP in the browser).",
+      "OSC drawer: Companion-ready UDP on the desktop Electron app, plus a project-level Behringer Wing desk target for timeline console cues. Web keeps prefs for parity but Listen/Send stay off (no UDP in the browser).",
     ],
     bullets: [
-      "In: /cuedesigner/record, /cue/record, /go (when Record from GO), /record/free, transport play/pause/stop/toggle",
-      "Out: /cuedesigner/desk/go when Send is enabled",
-      "Default listen port 9000; send often 9001 to Companion",
-      "Show Mode still blocks record (edits locked)",
-      "No pyro arm/fire OSC paths",
+      "Desk → Behringer Wing: set Wing IP + UDP port (default 2223); Dry-run logs encoded OSC without sending",
+      "Cue Inspector → Console: searchable multi-action list (snapshots / mutes / DCA); summary like Wing · Snap 12 + 2 more; Advanced shows OSC paths",
+      "Playhead cross fires actions in order; continue + log on send failure",
+      "In (Companion): /cuedesigner/record, /cue/record, /go (when Record from GO), /record/free, transport play/pause/stop/toggle",
+      "Out Companion Desk GO: /cuedesigner/desk/go when Send is enabled (separate from Wing target)",
+      "macOS: allow ShowCueDesigner outbound UDP in Firewall when talking to a real Wing",
+      "Show Mode still blocks record/edits; console fire still runs",
+      "No pyro arm/fire OSC paths — planning/export safety copy unchanged",
     ],
   },
   {
