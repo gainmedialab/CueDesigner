@@ -1,3 +1,4 @@
+import { normalizeConsoleTarget } from "./deskPack.js";
 import {
   clampBpm,
   clampMetronomeVolume,
@@ -156,11 +157,15 @@ export function deserializeProject(json: string): ProjectFile {
   // Accept both wrapped { project } and bare Project for flexibility
   const projectRaw = "project" in root ? root.project : root;
   assertProjectShape(projectRaw);
-  const rawRecord = projectRaw as Project & { sections?: unknown };
+  const rawRecord = projectRaw as Project & {
+    sections?: unknown;
+    consoleTarget?: unknown;
+  };
   const normalized: Project = {
     ...projectRaw,
     settings: normalizeSettings(projectRaw.settings),
     sections: normalizeSections(rawRecord.sections),
+    consoleTarget: normalizeConsoleTarget(rawRecord.consoleTarget),
   };
   return {
     project: normalized,

@@ -84,6 +84,10 @@ Alpha builds are **unsigned** and **not notarized**. Right-click → Open, or `x
 6. Dock / About icon = SC + timeline (see `packages/electron/build/ICONS.md`)
 7. Help / File / Window → Timecode… / Grid / Show Mode as needed
 
+## Behringer Wing OSC
+
+OSC drawer → Desk = Wing → IP + UDP **2223**; Dry-run logs without send. Cue Inspector **Console** adds ordered pack actions (snap/mute/DCA). Playhead cross fires them (continue + log on failure). macOS firewall must allow outbound UDP. Full notes: `docs/alpha-testing.md`.
+
 ## Icons
 
 Master PNG: `packages/electron/build/icon.png` (electron-builder generates `.icns` / `.ico` at package time). Notes: `packages/electron/build/ICONS.md`.

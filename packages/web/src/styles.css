@@ -771,6 +771,297 @@ button.mode-toggle.edit {
   padding: 0.25rem 0.55rem;
 }
 
+.osc-desk-row {
+  flex: 1 1 100%;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 0.45rem 0.65rem;
+  padding-bottom: 0.35rem;
+  margin-bottom: 0.15rem;
+  border-bottom: 1px solid rgba(58, 69, 88, 0.55);
+}
+
+.osc-dry-log {
+  flex: 1 1 100%;
+  margin-top: 0.35rem;
+  max-width: 42rem;
+  font-size: 0.72rem;
+  color: var(--text-muted);
+}
+
+.osc-dry-log-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin-bottom: 0.2rem;
+  color: var(--text);
+  font-size: 0.75rem;
+}
+
+.osc-dry-log-head button {
+  font-size: 0.7rem;
+  padding: 0.1rem 0.4rem;
+}
+
+.osc-dry-log-empty {
+  margin: 0;
+}
+
+.osc-dry-log ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  max-height: 6.5rem;
+  overflow: auto;
+  font-family: var(--mono);
+  line-height: 1.35;
+}
+
+.osc-dry-log li {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding: 0.08rem 0;
+  border-bottom: 1px solid rgba(58, 69, 88, 0.35);
+}
+
+.console-inspector {
+  margin-top: 0.75rem;
+  padding-top: 0.65rem;
+  border-top: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+
+.console-inspector-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.console-inspector-title {
+  font-size: 0.8rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+.console-summary {
+  font-size: 0.75rem;
+  color: var(--text);
+  max-width: 14rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.console-summary.muted {
+  color: var(--text-muted);
+}
+
+.console-inspector-hint,
+.console-inspector-off {
+  margin: 0;
+  font-size: 0.72rem;
+  color: var(--text-muted);
+  line-height: 1.35;
+}
+
+.console-action-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.console-action-row {
+  border: 1px solid rgba(58, 69, 88, 0.55);
+  border-radius: 4px;
+  padding: 0.35rem 0.4rem;
+  background: rgba(14, 18, 24, 0.35);
+}
+
+.console-action-main {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.console-action-idx {
+  font-family: var(--mono);
+  font-size: 0.72rem;
+  color: var(--text-muted);
+  min-width: 1.2rem;
+}
+
+.console-action-label {
+  flex: 1;
+  font-size: 0.8rem;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.console-action-tools {
+  display: flex;
+  gap: 0.15rem;
+}
+
+.console-action-tools button {
+  font-size: 0.72rem;
+  padding: 0.1rem 0.35rem;
+  min-width: 1.4rem;
+}
+
+.console-action-edit {
+  margin-top: 0.4rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.console-params {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem 0.55rem;
+}
+
+.console-param {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  font-size: 0.72rem;
+  color: var(--text-muted);
+}
+
+.console-param input,
+.console-param select {
+  min-width: 5rem;
+  font-size: 0.8rem;
+}
+
+.console-add,
+.console-advanced-toggle,
+.console-cancel {
+  align-self: flex-start;
+  font-size: 0.78rem;
+  padding: 0.25rem 0.5rem;
+}
+
+.console-picker {
+  border: 1px solid rgba(58, 69, 88, 0.65);
+  border-radius: 4px;
+  padding: 0.45rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  background: rgba(10, 14, 20, 0.55);
+}
+
+.console-picker-search {
+  width: 100%;
+  font-size: 0.8rem;
+}
+
+.console-cat-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+}
+
+.console-cat-chip {
+  font-size: 0.68rem;
+  padding: 0.15rem 0.4rem;
+  border-radius: 3px;
+  border: 1px solid rgba(58, 69, 88, 0.7);
+  background: transparent;
+  color: var(--text-muted);
+}
+
+.console-cat-chip.active {
+  color: var(--text);
+  border-color: rgba(90, 140, 220, 0.8);
+  background: rgba(50, 90, 150, 0.25);
+}
+
+.console-picker-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  max-height: 10rem;
+  overflow: auto;
+}
+
+.console-picker-list button {
+  width: 100%;
+  display: flex;
+  justify-content: space-between;
+  gap: 0.5rem;
+  text-align: left;
+  font-size: 0.78rem;
+  padding: 0.3rem 0.35rem;
+  background: transparent;
+  border: none;
+  color: var(--text);
+}
+
+.console-picker-list button:hover {
+  background: rgba(50, 90, 150, 0.2);
+}
+
+.console-picker-cat {
+  color: var(--text-muted);
+  font-size: 0.68rem;
+  text-transform: uppercase;
+}
+
+.console-picker-empty {
+  font-size: 0.75rem;
+  color: var(--text-muted);
+  padding: 0.35rem;
+}
+
+.console-osc-preview {
+  margin: 0;
+  padding: 0.4rem;
+  font-family: var(--mono);
+  font-size: 0.68rem;
+  line-height: 1.4;
+  max-height: 7rem;
+  overflow: auto;
+  white-space: pre-wrap;
+  word-break: break-word;
+  background: rgba(8, 10, 14, 0.65);
+  border: 1px solid rgba(58, 69, 88, 0.55);
+  border-radius: 3px;
+  color: var(--text-muted);
+}
+
+.console-cue-chip {
+  color: var(--text-muted);
+  font-size: 0.72rem;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
 /* Primary clock / Next read larger than secondary shell chips (HIG hierarchy). */
 .transport .clock-block .clock {
   font-size: 1.25rem;
