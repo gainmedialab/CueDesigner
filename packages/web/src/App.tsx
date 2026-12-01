@@ -3067,6 +3067,13 @@ export function App() {
     };
   }, [oscPrefs.listenEnabled, oscPrefs.listenPort]);
 
+  // Sequoia: re-arm Local Network triggers when the OSC drawer opens (macOS desktop).
+  useEffect(() => {
+    if (shellDrawer !== "osc") return;
+    if (desktopPlatform !== "darwin") return;
+    void window.cueDesktop?.requestLocalNetworkAccess?.({ force: true });
+  }, [shellDrawer, desktopPlatform]);
+
   // Desktop UDP packets + web test CustomEvent (`cuedesigner-osc`).
   useEffect(() => {
     const desktop = window.cueDesktop;
@@ -5022,6 +5029,48 @@ export function App() {
                     />
                     Dry-run
                   </label>
+                  {isDesktopShell && desktopPlatform === "darwin" ? (
+                    <div
+                      className="grid-field osc-lna-actions"
+                      data-testid="osc-local-network-actions"
+                      title="macOS Sequoia blocks Wing OSC until Local Network is Allowed for ShowCueDesigner (not the old CueDesigner row)"
+                    >
+                      <button
+                        type="button"
+                        className="osc-lna-btn"
+                        onClick={() => {
+                          void window.cueDesktop
+                            ?.requestLocalNetworkAccess?.({ force: true })
+                            .then(() => {
+                              setStatus(
+                                "Requested Local Network access — click Allow if macOS prompts",
+                              );
+                            });
+                        }}
+                      >
+                        Request Local Network
+                      </button>
+                      <button
+                        type="button"
+                        className="osc-lna-btn"
+                        onClick={() => {
+                          void window.cueDesktop
+                            ?.openLocalNetworkSettings?.()
+                            .then((result) => {
+                              setStatus(
+                                result?.ok
+                                  ? "Opened Local Network settings — enable ShowCueDesigner, then quit/relaunch"
+                                  : `Could not open Local Network settings${
+                                      result?.error ? `: ${result.error}` : ""
+                                    }`,
+                              );
+                            });
+                        }}
+                      >
+                        Open Local Network Settings
+                      </button>
+                    </div>
+                  ) : null}
                 </>
               ) : null}
             </div>

@@ -12,7 +12,10 @@ import * as fs from "node:fs";
 import * as fsp from "node:fs/promises";
 import * as path from "node:path";
 import { pathToFileURL } from "node:url";
-import { probeLocalNetworkAccessOnce } from "./localNetworkProbe";
+import {
+  openLocalNetworkSettings,
+  probeLocalNetworkAccessOnce,
+} from "./localNetworkProbe";
 import {
   getOscListenState,
   sendOscPacket,
@@ -361,6 +364,14 @@ function wireOscIpc(): void {
       });
     },
   );
+  // Sequoia Local Network — re-arm probe + open Privacy settings from OSC UI.
+  ipcMain.handle("cue:local-network-probe", (_event, raw?: { force?: unknown }) => {
+    probeLocalNetworkAccessOnce({ force: Boolean(raw?.force) });
+    return { ok: true as const };
+  });
+  ipcMain.handle("cue:open-local-network-settings", async () =>
+    openLocalNetworkSettings(),
+  );
 }
 
 /** Built once; applied via setApplicationMenu and per-window setMenu on Win/Linux. */
@@ -397,6 +408,23 @@ function buildHelpSubmenu(): Electron.MenuItemConstructorOptions[] {
       click: (_item, browserWindow) =>
         sendFileAction("help-alpha", browserWindow),
     },
+    ...(isMac
+      ? [
+          { type: "separator" as const },
+          {
+            label: "Request Local Network Access…",
+            click: () => {
+              probeLocalNetworkAccessOnce({ force: true });
+            },
+          },
+          {
+            label: "Local Network Settings…",
+            click: () => {
+              void openLocalNetworkSettings();
+            },
+          },
+        ]
+      : []),
     ...(!isMac
       ? [
           { type: "separator" as const },
@@ -1062,9 +1090,10 @@ if (!gotLock) {
     );
     createWindow();
 
-    // Sequoia+: one-shot mDNS multicast so Local Network Allow appears for
-    // ShowCueDesigner before the first Wing OSC unicast (which otherwise can
-    // fail as EHOSTUNREACH without ever listing the app). No-op off macOS.
+    // Sequoia+: stack UDP-connect / mDNS / Bonjour browse so Local Network
+    // Allow appears for ShowCueDesigner before the first Wing OSC unicast
+    // (which otherwise can fail as EHOSTUNREACH without listing the app).
+    // No-op off macOS. Ad-hoc afterPack signing helps TCC bind the grant.
     probeLocalNetworkAccessOnce();
 
     app.on("activate", () => {

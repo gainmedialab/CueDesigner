@@ -88,7 +88,7 @@ npm run package:mac -- --universal
 
 ### Unsigned vs signed / notarized (alpha honesty)
 
-**Alpha status:** builds are **unsigned** (`identity: null` in `electron-builder.yml`) and **not notarized**. Gatekeeper will block a normal double-click.
+**Alpha status:** `mac.identity: null` (no Developer ID) then **`afterPack` ad-hoc codesign** so Sequoia Local Network TCC attributes the app as `com.gainmedialab.showcuedesigner` instead of Identifier=`Electron`. Still **not notarized** — Gatekeeper blocks a normal double-click.
 
 **Tester install:**
 
@@ -96,6 +96,7 @@ npm run package:mac -- --universal
 2. **Right-click** → **Open** → confirm Open.
 3. If still blocked: `xattr -cr /Applications/ShowCueDesigner.app`, then right-click → Open again.
 4. Grant Mic / MIDI when chasing or generating TC.
+5. On Sequoia, expect a **Local Network → Allow** dialog (or use Help → Request Local Network Access…). Confirm `codesign -dvv /Applications/ShowCueDesigner.app` shows the ShowCueDesigner identifier (adhoc), and Info.plist includes `NSLocalNetworkUsageDescription` + `NSBonjourServices`.
 
 When you have an Apple Developer account, set on the packaging Mac:
 
@@ -106,7 +107,7 @@ When you have an Apple Developer account, set on the packaging Mac:
 | `APPLE_APP_SPECIFIC_PASSWORD` | App-specific password |
 | `APPLE_TEAM_ID` | Team ID |
 
-Then remove or override `mac.identity: null` and re-run `npm run package:mac`. electron-builder will sign with hardened runtime + the entitlements in `build/entitlements.mac.plist` (mic for LTC, USB MIDI, etc.).
+Then remove or override `mac.identity: null` and re-run `npm run package:mac`. electron-builder will sign with hardened runtime + the entitlements in `build/entitlements.mac.plist` (mic for LTC, USB MIDI, etc.); the ad-hoc afterPack hook no-ops when CSC_* is set.
 
 ## Package Windows (NSIS + portable)
 

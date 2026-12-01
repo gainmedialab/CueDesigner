@@ -88,7 +88,7 @@ Alpha builds are **unsigned** and **not notarized**. Right-click → Open, or `x
 
 OSC drawer → Desk = Wing → IP + UDP **2223**; Dry-run logs without send. Cue Inspector **Console** adds ordered pack actions from a broad Wing catalog (nested category chips). **Save to library…** / Window → **Cue Library…** stores personal console-action templates on this device for recall. Playhead cross fires them (continue + log on failure).
 
-**macOS Sequoia Local Network:** On first launch after install, macOS should prompt **Allow** local network for **ShowCueDesigner** (mDNS probe at ready). Terminal `ping` to the Wing can succeed while app UDP fails with **`EHOSTUNREACH`** — CLI tools are exempt. Enable **ShowCueDesigner** (not the old **CueDesigner** row) under **System Settings → Privacy & Security → Local Network**, quit/relaunch, and retry. Builds need `NSLocalNetworkUsageDescription` + `NSBonjourServices` in Info.plist. Full notes: `docs/alpha-testing.md`.
+**macOS Sequoia Local Network:** Launch (and opening the OSC drawer) runs UDP-connect + mDNS + Bonjour `_osc._udp` probes so macOS can prompt **Allow** for **ShowCueDesigner**. Alpha DMGs are **ad-hoc signed** (still not notarized) so TCC binds to `com.gainmedialab.showcuedesigner` instead of Identifier=`Electron`. Terminal `ping` can succeed while app UDP fails with **`EHOSTUNREACH`** — CLI tools are exempt. If no dialog: Help → **Request Local Network Access…** / OSC drawer buttons, or enable **ShowCueDesigner** (not old **CueDesigner**) under **System Settings → Privacy & Security → Local Network**, quit/relaunch. Info.plist needs `NSLocalNetworkUsageDescription` + `NSBonjourServices` (`_osc._udp`, `_showcuedesigner._udp`). Full notes: `docs/alpha-testing.md`.
 
 ## Icons
 
