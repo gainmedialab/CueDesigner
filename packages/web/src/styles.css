@@ -2834,7 +2834,8 @@ button kbd {
   bottom: 0;
   left: 0;
   height: 100%;
-  opacity: 0.35;
+  /* Dark show-floor: keep peaks readable without drowning cue markers. */
+  opacity: 0.55;
   pointer-events: none;
   z-index: 1;
 }

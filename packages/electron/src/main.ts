@@ -33,7 +33,9 @@ const RENDERER_CSP = [
   "font-src 'self'",
   "img-src 'self' data: blob:",
   "media-src 'self' blob: data:",
-  "connect-src 'self'",
+  // blob: allowed so any residual fetch(blob:) (waveform historically) is not blocked;
+  // waveform decode itself prefers Blob.arrayBuffer() and does not need fetch.
+  "connect-src 'self' blob:",
   "worker-src 'self' blob:",
   "object-src 'none'",
   "base-uri 'self'",

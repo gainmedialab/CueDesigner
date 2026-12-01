@@ -40,7 +40,8 @@
     "build:web": "npm run build -w @cuedesigner/core && npm run build -w @cuedesigner/web",
     "package:mac": "npm run build -w @cuedesigner/core && npm run build -w @cuedesigner/web && npm run package:mac -w @cuedesigner/electron",
     "package:win": "npm run build -w @cuedesigner/core && npm run build -w @cuedesigner/web && npm run package:win -w @cuedesigner/electron",
-    "package:win:dir": "npm run build -w @cuedesigner/core && npm run build -w @cuedesigner/web && npm run package:win:dir -w @cuedesigner/electron"
+    "package:win:dir": "npm run build -w @cuedesigner/core && npm run build -w @cuedesigner/web && npm run package:win:dir -w @cuedesigner/electron",
+    "test:waveform": "node packages/web/scripts/test-waveform-decode.mjs"
   },
   "engines": {
     "node": ">=20"

@@ -60,16 +60,25 @@ export interface WaveformData {
   bufferDurationSec: number;
 }
 
-/** Decode audio bytes once; peaks are derived later against timeline tAbs. */
+/**
+ * Decode audio bytes once; peaks are derived later against timeline tAbs.
+ *
+ * Takes a `Blob` / `ArrayBuffer` (not a blob: URL + `fetch`). CSP
+ * `connect-src 'self'` blocks `fetch(blob:…)` while `<audio src=blob:…>`
+ * still plays — that mismatch left playback working with an empty waveform.
+ */
 export async function loadWaveformData(
-  objectUrl: string,
+  source: Blob | ArrayBuffer,
 ): Promise<WaveformData> {
-  const res = await fetch(objectUrl);
-  const buf = await res.arrayBuffer();
+  const buf =
+    source instanceof ArrayBuffer
+      ? source.slice(0)
+      : await source.arrayBuffer();
   const ctx = new AudioContext();
   try {
     const decoded = await ctx.decodeAudioData(buf.slice(0));
-    const channel = decoded.getChannelData(0);
+    // Copy PCM out before closing — do not retain a view into context memory.
+    const channel = new Float32Array(decoded.getChannelData(0));
     return {
       channel,
       sampleRate: decoded.sampleRate,
@@ -175,10 +184,10 @@ export function drawWaveform(
 
 /** @deprecated Prefer loadWaveformData + drawWaveform (time-accurate). */
 export async function buildPeaks(
-  objectUrl: string,
+  source: Blob | ArrayBuffer,
   buckets = 512,
 ): Promise<Float32Array> {
-  const wave = await loadWaveformData(objectUrl);
+  const wave = await loadWaveformData(source);
   return peaksForTimeSpan(wave, 0, wave.bufferDurationSec, buckets);
 }
 
