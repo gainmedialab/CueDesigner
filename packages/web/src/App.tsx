@@ -4941,226 +4941,230 @@ export function App() {
             }
           >
             <span className="osc-group-label">Desk</span>
-            <label className="grid-field">
-              Target
-              <select
-                value={consoleTarget.kind}
-                title="Project-level audio console target (saved with the show)"
-                onChange={(e) => {
-                  const kind =
-                    e.target.value === "wing" ? "wing" : "none";
-                  patchConsoleTarget({
-                    kind,
-                    port:
-                      kind === "wing"
-                        ? consoleTarget.port || WING_OSC_DEFAULT_PORT
-                        : consoleTarget.port,
-                  });
-                }}
-              >
-                <option value="none">None</option>
-                <option value="wing">Behringer Wing</option>
-              </select>
-            </label>
-            {consoleTarget.kind === "wing" ? (
-              <>
-                <label className="grid-field">
-                  Wing IP
-                  <input
-                    className="osc-host-input"
-                    type="text"
-                    value={consoleTarget.host}
-                    spellCheck={false}
-                    title="Wing console IP (UDP OSC). Allow outbound UDP in macOS firewall when sending."
-                    onChange={(e) =>
-                      patchConsoleTarget({ host: e.target.value })
-                    }
-                  />
-                </label>
-                <label className="grid-field">
-                  Port
-                  <input
-                    className="osc-port-input"
-                    type="number"
-                    min={1}
-                    max={65535}
-                    value={consoleTarget.port}
-                    title={`Wing OSC UDP port (default ${WING_OSC_DEFAULT_PORT})`}
-                    onChange={(e) =>
-                      patchConsoleTarget({
-                        port:
-                          Number(e.target.value) ||
-                          WING_OSC_DEFAULT_PORT,
-                      })
-                    }
-                  />
-                </label>
-                <label
-                  className="grid-field osc-arm"
-                  title="Log encoded OSC without UDP send — use with a local sniffer or before a real Wing is on the network"
+            <div className="osc-group-controls">
+              <label className="grid-field">
+                Target
+                <select
+                  value={consoleTarget.kind}
+                  title="Project-level audio console target (saved with the show)"
+                  onChange={(e) => {
+                    const kind =
+                      e.target.value === "wing" ? "wing" : "none";
+                    patchConsoleTarget({
+                      kind,
+                      port:
+                        kind === "wing"
+                          ? consoleTarget.port || WING_OSC_DEFAULT_PORT
+                          : consoleTarget.port,
+                    });
+                  }}
                 >
-                  <input
-                    type="checkbox"
-                    checked={consoleTarget.dryRun}
-                    onChange={(e) =>
-                      patchConsoleTarget({ dryRun: e.target.checked })
-                    }
-                  />
-                  Dry-run
-                </label>
-              </>
-            ) : null}
+                  <option value="none">None</option>
+                  <option value="wing">Behringer Wing</option>
+                </select>
+              </label>
+              {consoleTarget.kind === "wing" ? (
+                <>
+                  <label className="grid-field">
+                    Wing IP
+                    <input
+                      className="osc-host-input"
+                      type="text"
+                      value={consoleTarget.host}
+                      spellCheck={false}
+                      title="Wing console IP (UDP OSC). Allow outbound UDP in macOS firewall when sending."
+                      onChange={(e) =>
+                        patchConsoleTarget({ host: e.target.value })
+                      }
+                    />
+                  </label>
+                  <label className="grid-field">
+                    Port
+                    <input
+                      className="osc-port-input"
+                      type="number"
+                      min={1}
+                      max={65535}
+                      value={consoleTarget.port}
+                      title={`Wing OSC UDP port (default ${WING_OSC_DEFAULT_PORT})`}
+                      onChange={(e) =>
+                        patchConsoleTarget({
+                          port:
+                            Number(e.target.value) ||
+                            WING_OSC_DEFAULT_PORT,
+                        })
+                      }
+                    />
+                  </label>
+                  <label
+                    className="grid-field osc-arm"
+                    title="Log encoded OSC without UDP send — use with a local sniffer or before a real Wing is on the network"
+                  >
+                    <input
+                      type="checkbox"
+                      checked={consoleTarget.dryRun}
+                      onChange={(e) =>
+                        patchConsoleTarget({ dryRun: e.target.checked })
+                      }
+                    />
+                    Dry-run
+                  </label>
+                </>
+              ) : null}
+            </div>
           </div>
           <div
             className="osc-group osc-group-companion"
             data-testid="osc-companion-group"
           >
             <span className="osc-group-label">Companion / GO</span>
-            <label
-              className="grid-field osc-arm"
-              title={
-                oscUdpAvailable
-                  ? "Bind UDP listen for Companion / desk GO → record at playhead"
-                  : "UDP listen needs the desktop app — prefs still save for when you open Electron"
-              }
-            >
-              <input
-                type="checkbox"
-                checked={oscUdpAvailable ? oscPrefs.listenEnabled : false}
-                disabled={!oscUdpAvailable}
-                onChange={(e) =>
-                  patchOscPrefs({ listenEnabled: e.target.checked })
-                }
-              />
-              Listen
-            </label>
-            <label className="grid-field">
-              Port
-              <input
-                className="osc-port-input"
-                type="number"
-                min={1}
-                max={65535}
-                value={oscPrefs.listenPort}
+            <div className="osc-group-controls">
+              <label
+                className="grid-field osc-arm"
                 title={
                   oscUdpAvailable
-                    ? "UDP listen port"
-                    : "Saved for desktop — UDP bind is Electron-only"
+                    ? "Bind UDP listen for Companion / desk GO → record at playhead"
+                    : "UDP listen needs the desktop app — prefs still save for when you open Electron"
                 }
-                onChange={(e) =>
-                  patchOscPrefs({
-                    listenPort: Number(e.target.value) || oscPrefs.listenPort,
-                  })
+              >
+                <input
+                  type="checkbox"
+                  checked={oscUdpAvailable ? oscPrefs.listenEnabled : false}
+                  disabled={!oscUdpAvailable}
+                  onChange={(e) =>
+                    patchOscPrefs({ listenEnabled: e.target.checked })
+                  }
+                />
+                Listen
+              </label>
+              <label className="grid-field">
+                Port
+                <input
+                  className="osc-port-input"
+                  type="number"
+                  min={1}
+                  max={65535}
+                  value={oscPrefs.listenPort}
+                  title={
+                    oscUdpAvailable
+                      ? "UDP listen port"
+                      : "Saved for desktop — UDP bind is Electron-only"
+                  }
+                  onChange={(e) =>
+                    patchOscPrefs({
+                      listenPort: Number(e.target.value) || oscPrefs.listenPort,
+                    })
+                  }
+                />
+              </label>
+              <label
+                className="grid-field osc-arm"
+                title={`Map desk GO / Companion button to ${OSC_PATHS.go}`}
+              >
+                <input
+                  type="checkbox"
+                  checked={oscPrefs.recordFromGo}
+                  onChange={(e) =>
+                    patchOscPrefs({ recordFromGo: e.target.checked })
+                  }
+                />
+                Record from GO
+              </label>
+              <span
+                className={`sync-status osc-status${oscListening ? " osc-listening" : ""}`}
+                title={
+                  oscListenError ??
+                  (oscListening
+                    ? "Listening"
+                    : oscUdpAvailable
+                      ? "Off"
+                      : "UDP unavailable in the browser — see Help")
                 }
-              />
-            </label>
-            <label
-              className="grid-field"
-              title={`Map desk GO / Companion button to ${OSC_PATHS.go}`}
-            >
-              <input
-                type="checkbox"
-                checked={oscPrefs.recordFromGo}
-                onChange={(e) =>
-                  patchOscPrefs({ recordFromGo: e.target.checked })
-                }
-              />
-              Record from GO
-            </label>
-            <span
-              className={`sync-status osc-status${oscListening ? " osc-listening" : ""}`}
-              title={
-                oscListenError ??
-                (oscListening
-                  ? "Listening"
+              >
+                <span className="sync-lock-dot" aria-hidden />
+                {oscListening
+                  ? `UDP ${oscPrefs.listenPort}`
                   : oscUdpAvailable
-                    ? "Off"
-                    : "UDP unavailable in the browser — see Help")
-              }
-            >
-              <span className="sync-lock-dot" aria-hidden />
-              {oscListening
-                ? `UDP ${oscPrefs.listenPort}`
-                : oscUdpAvailable
-                  ? oscListenError
-                    ? "Error"
-                    : "Off"
-                  : "Desktop only"}
-            </span>
-            <span className="osc-path-hint" title={oscCompanionHelpText()}>
-              {OSC_PATHS.record}
-            </span>
-            <label
-              className="grid-field osc-arm"
-              title={
-                oscUdpAvailable
-                  ? "Send optional desk GO to Companion / console"
-                  : "UDP send needs the desktop app — prefs still save"
-              }
-            >
-              <input
-                type="checkbox"
-                checked={oscUdpAvailable ? oscPrefs.sendEnabled : false}
-                disabled={!oscUdpAvailable}
-                onChange={(e) =>
-                  patchOscPrefs({ sendEnabled: e.target.checked })
-                }
-              />
-              Send
-            </label>
-            <label className="grid-field">
-              Host
-              <input
-                className="osc-host-input"
-                type="text"
-                value={oscPrefs.sendHost}
-                title={
-                  oscUdpAvailable
-                    ? "UDP send host (Companion desk GO)"
-                    : "Saved for desktop — UDP send is Electron-only"
-                }
-                spellCheck={false}
-                onChange={(e) => patchOscPrefs({ sendHost: e.target.value })}
-              />
-            </label>
-            <label className="grid-field">
-              Out
-              <input
-                className="osc-port-input"
-                type="number"
-                min={1}
-                max={65535}
-                value={oscPrefs.sendPort}
-                title={
-                  oscUdpAvailable
-                    ? "UDP send port (Companion desk GO)"
-                    : "Saved for desktop — UDP send is Electron-only"
-                }
-                onChange={(e) =>
-                  patchOscPrefs({
-                    sendPort: Number(e.target.value) || oscPrefs.sendPort,
-                  })
-                }
-              />
-            </label>
-            <button
-              type="button"
-              className="osc-send-go"
-              disabled={!oscPrefs.sendEnabled || !oscUdpAvailable}
-              title={
-                oscUdpAvailable
-                  ? `Send ${OSC_PATHS.deskGo} (Companion maps to console GO)`
-                  : "Desk GO UDP send needs the desktop app"
-              }
-              onClick={() => void sendDeskGo()}
-            >
-              Desk GO
-            </button>
-            {oscLastEvent ? (
-              <span className="osc-last-event" title={oscLastEvent}>
-                {oscLastEvent}
+                    ? oscListenError
+                      ? "Error"
+                      : "Off"
+                    : "Desktop only"}
               </span>
-            ) : null}
+              <span className="osc-path-hint" title={oscCompanionHelpText()}>
+                {OSC_PATHS.record}
+              </span>
+              <label
+                className="grid-field osc-arm"
+                title={
+                  oscUdpAvailable
+                    ? "Send optional desk GO to Companion / console"
+                    : "UDP send needs the desktop app — prefs still save"
+                }
+              >
+                <input
+                  type="checkbox"
+                  checked={oscUdpAvailable ? oscPrefs.sendEnabled : false}
+                  disabled={!oscUdpAvailable}
+                  onChange={(e) =>
+                    patchOscPrefs({ sendEnabled: e.target.checked })
+                  }
+                />
+                Send
+              </label>
+              <label className="grid-field">
+                Host
+                <input
+                  className="osc-host-input"
+                  type="text"
+                  value={oscPrefs.sendHost}
+                  title={
+                    oscUdpAvailable
+                      ? "UDP send host (Companion desk GO)"
+                      : "Saved for desktop — UDP send is Electron-only"
+                  }
+                  spellCheck={false}
+                  onChange={(e) => patchOscPrefs({ sendHost: e.target.value })}
+                />
+              </label>
+              <label className="grid-field">
+                Out
+                <input
+                  className="osc-port-input"
+                  type="number"
+                  min={1}
+                  max={65535}
+                  value={oscPrefs.sendPort}
+                  title={
+                    oscUdpAvailable
+                      ? "UDP send port (Companion desk GO)"
+                      : "Saved for desktop — UDP send is Electron-only"
+                  }
+                  onChange={(e) =>
+                    patchOscPrefs({
+                      sendPort: Number(e.target.value) || oscPrefs.sendPort,
+                    })
+                  }
+                />
+              </label>
+              <button
+                type="button"
+                className="osc-send-go"
+                disabled={!oscPrefs.sendEnabled || !oscUdpAvailable}
+                title={
+                  oscUdpAvailable
+                    ? `Send ${OSC_PATHS.deskGo} (Companion maps to console GO)`
+                    : "Desk GO UDP send needs the desktop app"
+                }
+                onClick={() => void sendDeskGo()}
+              >
+                Desk GO
+              </button>
+              {oscLastEvent ? (
+                <span className="osc-last-event" title={oscLastEvent}>
+                  {oscLastEvent}
+                </span>
+              ) : null}
+            </div>
           </div>
           <div className="osc-log-disclosure" data-testid="osc-dry-run-log">
             <button
