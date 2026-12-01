@@ -1,6 +1,6 @@
 {
   "name": "@cuedesigner/electron",
-  "version": "0.1.0-alpha.9",
+  "version": "0.1.0-alpha.10",
   "private": true,
   "description": "ShowCueDesigner desktop shell (macOS + Windows Electron) \u2014 alpha",
   "author": "gainmedialab",

@@ -60,13 +60,13 @@ Requires a **macOS** host and up-to-date **`main`**. Version must be **`0.1.0-al
 
 ```bash
 git checkout main && git pull
-node -p "require('./packages/electron/package.json').version"   # → 0.1.0-alpha.9
+node -p "require('./packages/electron/package.json').version"   # → 0.1.0-alpha.10
 # if prior hdiutil detach failed: hdiutil detach /dev/diskN -force
 rm -rf packages/electron/renderer packages/electron/release
-npm run package:mac   # refuses plain 0.1.0; expects ShowCueDesigner-0.1.0-alpha.9-mac-*.dmg
+npm run package:mac   # refuses plain 0.1.0; expects ShowCueDesigner-0.1.0-alpha.10-mac-*.dmg
 ```
 
-Artifact: `packages/electron/release/ShowCueDesigner-0.1.0-alpha.9-mac-<arch>.dmg` (+ `.zip`). Discard any `CueDesigner-*-mac-*.dmg` or plain `*-0.1.0-mac-*.dmg`. Quit old apps, install `/Applications/ShowCueDesigner.app`, confirm About name **ShowCueDesigner** + title = **0.1.0-alpha.9**. Full steps: [`ALPHA.md`](ALPHA.md).
+Artifact: `packages/electron/release/ShowCueDesigner-0.1.0-alpha.10-mac-<arch>.dmg` (+ `.zip`). Discard any `CueDesigner-*-mac-*.dmg` or plain `*-0.1.0-mac-*.dmg`. Quit old apps, install `/Applications/ShowCueDesigner.app`, confirm About name **ShowCueDesigner** + title = **0.1.0-alpha.10**. Full steps: [`ALPHA.md`](ALPHA.md).
 
 Help: menu bar **Help** (after Window) · topbar **Help ▾** · **?** docs panel.
 
