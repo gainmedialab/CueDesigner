@@ -60,6 +60,11 @@ mac:
     # Sequoia+: without this, LAN UDP (Wing OSC) is silently denied as EHOSTUNREACH
     # while Terminal ping still works (CLI tools are exempt from Local Network privacy).
     NSLocalNetworkUsageDescription: ShowCueDesigner sends OSC to your audio console (Behringer Wing) and Companion on the local network.
+    # Declared so the launch-time mDNS multicast probe / Bonjour path can surface
+    # the Local Network Allow prompt for ShowCueDesigner (not the old CueDesigner row).
+    NSBonjourServices:
+      - _osc._udp
+      - _showcuedesigner._udp
   # Default = host arch. On Apple Silicon Macs pass `--universal` for a
   # universal binary once you are cutting a release for mixed show machines.
   target:

@@ -12,6 +12,7 @@ import * as fs from "node:fs";
 import * as fsp from "node:fs/promises";
 import * as path from "node:path";
 import { pathToFileURL } from "node:url";
+import { probeLocalNetworkAccessOnce } from "./localNetworkProbe";
 import {
   getOscListenState,
   sendOscPacket,
@@ -1060,6 +1061,11 @@ if (!gotLock) {
         `packaged=${app.isPackaged} (win menu+shortcut fix)`,
     );
     createWindow();
+
+    // Sequoia+: one-shot mDNS multicast so Local Network Allow appears for
+    // ShowCueDesigner before the first Wing OSC unicast (which otherwise can
+    // fail as EHOSTUNREACH without ever listing the app). No-op off macOS.
+    probeLocalNetworkAccessOnce();
 
     app.on("activate", () => {
       if (BrowserWindow.getAllWindows().length === 0) createWindow();

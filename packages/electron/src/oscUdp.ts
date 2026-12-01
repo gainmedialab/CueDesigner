@@ -187,9 +187,11 @@ function formatSendError(
   if (err.code === "EHOSTUNREACH" || /EHOSTUNREACH/i.test(base)) {
     return (
       `${base} (UDP ${host}:${port} via ${localBind}). ` +
-      `On macOS Sequoia+, allow ShowCueDesigner under System Settings → ` +
-      `Privacy & Security → Local Network (Terminal ping is exempt). ` +
-      `Rebuilds need NSLocalNetworkUsageDescription so the app appears there.`
+      `Likely macOS Local Network deny for ShowCueDesigner ` +
+      `(com.gainmedialab.showcuedesigner) — not the old CueDesigner row. ` +
+      `On launch the app probes mDNS to trigger Allow; if you missed it, open ` +
+      `System Settings → Privacy & Security → Local Network, enable ` +
+      `ShowCueDesigner, quit/relaunch, and retry. Terminal ping is exempt.`
     );
   }
   return `${base} (UDP ${host}:${port} via ${localBind})`;
