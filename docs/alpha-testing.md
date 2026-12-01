@@ -1,6 +1,6 @@
 # ShowCueDesigner — macOS alpha testing
 
-Colleague alpha for the desktop show programmer. Build **`0.1.0-alpha.9`** from **`main`** on a Mac.
+Colleague alpha for the desktop show programmer. Build **`0.1.0-alpha.10`** from **`main`** on a Mac.
 
 Product name is **ShowCueDesigner** (GitHub repo remains `gainmedialab/CueDesigner`). Project files use **`.socd`** (legacy `.cueproj.json` still opens).
 
@@ -8,10 +8,10 @@ Product name is **ShowCueDesigner** (GitHub repo remains `gainmedialab/CueDesign
 
 | Signal | Meaning |
 |--------|---------|
-| About / title **`0.1.0`** or older than **`0.1.0-alpha.9`** | Stale app — rebuild from `main` |
+| About / title **`0.1.0`** or older than **`0.1.0-alpha.10`** | Stale app — rebuild from `main` |
 | DMG named `CueDesigner-*-mac-*.dmg` | Pre-rename package — **discard** |
 | About name **CueDesigner** (not ShowCueDesigner) | Stale package — **discard** |
-| About / title / DMG **`0.1.0-alpha.9`** + **ShowCueDesigner** | Correct package |
+| About / title / DMG **`0.1.0-alpha.10`** + **ShowCueDesigner** | Correct package |
 
 `npm run package:mac` **refuses** to run unless `packages/electron/package.json` is `0.1.0-alpha.N`.
 
@@ -27,7 +27,7 @@ git checkout main
 git pull origin main
 
 node -p "require('./packages/electron/package.json').version"
-# → must print: 0.1.0-alpha.9
+# → must print: 0.1.0-alpha.10
 
 npm install
 
@@ -45,8 +45,8 @@ If packaging prints `Refusing to package version "0.1.0"`, you are not on `main`
 
 | Arch | DMG |
 |------|-----|
-| Apple Silicon | `packages/electron/release/ShowCueDesigner-0.1.0-alpha.9-mac-arm64.dmg` |
-| Intel | `packages/electron/release/ShowCueDesigner-0.1.0-alpha.9-mac-x64.dmg` |
+| Apple Silicon | `packages/electron/release/ShowCueDesigner-0.1.0-alpha.10-mac-arm64.dmg` |
+| Intel | `packages/electron/release/ShowCueDesigner-0.1.0-alpha.10-mac-x64.dmg` |
 
 **Do not install** any `CueDesigner-*-mac-*.dmg` or plain `*-0.1.0-mac-*.dmg` (missing `-alpha.N` / old product name).
 
@@ -55,11 +55,11 @@ If packaging prints `Refusing to package version "0.1.0"`, you are not on `main`
 ```bash
 # Quit CueDesigner / ShowCueDesigner completely (Cmd+Q)
 rm -rf /Applications/CueDesigner.app /Applications/ShowCueDesigner.app
-# Open ShowCueDesigner-0.1.0-alpha.9-mac-*.dmg → drag to Applications
+# Open ShowCueDesigner-0.1.0-alpha.10-mac-*.dmg → drag to Applications
 # First launch: right-click → Open  (or: xattr -cr /Applications/ShowCueDesigner.app)
 ```
 
-Confirm **About** application name = **ShowCueDesigner** and version / window title = **`0.1.0-alpha.9`**. Menu bar should end **… Window · Help**. Dock icon should show the **SC** + timeline mark (not a lone blue “C”).
+Confirm **About** application name = **ShowCueDesigner** and version / window title = **`0.1.0-alpha.10`**. Menu bar should end **… Window · Help**. Dock icon should show the **SC** + timeline mark (not a lone blue “C”).
 
 ## Gatekeeper
 
@@ -76,7 +76,7 @@ Alpha builds are **unsigned** and **not notarized**. Right-click → Open, or `x
 
 ## Smoke
 
-1. About name **ShowCueDesigner** + title = **0.1.0-alpha.9**
+1. About name **ShowCueDesigner** + title = **0.1.0-alpha.10**
 2. Top-left brand **ShowCueDesigner** (not CueDesigner)
 3. Menu bar **… Window · Help**
 4. **File → Save** writes `*.socd`; **Open** still accepts legacy `*.cueproj.json`
