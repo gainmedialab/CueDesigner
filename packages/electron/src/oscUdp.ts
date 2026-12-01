@@ -4,6 +4,7 @@
  * Main only owns the socket so web stays free of Node dgram.
  */
 import * as dgram from "node:dgram";
+import * as os from "node:os";
 import { BrowserWindow } from "electron";
 
 export type OscListenState = {
@@ -130,6 +131,70 @@ function isSafeOscHost(host: string): boolean {
   return false;
 }
 
+/** True when host is a concrete IPv4 with octets 0–255 (not a hostname). */
+function isIpv4Literal(host: string): boolean {
+  const parts = host.split(".");
+  if (parts.length !== 4) return false;
+  return parts.every((p) => {
+    if (!/^\d{1,3}$/.test(p)) return false;
+    const n = Number(p);
+    return n >= 0 && n <= 255;
+  });
+}
+
+/**
+ * Prefer binding the ephemeral send socket to a local IPv4 on the same
+ * subnet as the destination (multi-homed Mac: WiFi + VPN). Falls back to
+ * OS default (`0.0.0.0`) when no match.
+ */
+function preferredLocalIpv4(destHost: string): string | undefined {
+  if (!isIpv4Literal(destHost)) return undefined;
+  const dest = destHost.split(".").map((p) => Number(p)) as [
+    number,
+    number,
+    number,
+    number,
+  ];
+  let ifaces: NodeJS.Dict<os.NetworkInterfaceInfo[]>;
+  try {
+    ifaces = os.networkInterfaces();
+  } catch {
+    return undefined;
+  }
+  for (const list of Object.values(ifaces)) {
+    if (!list) continue;
+    for (const info of list) {
+      if (info.family !== "IPv4" || info.internal) continue;
+      if (!info.netmask || !isIpv4Literal(info.address)) continue;
+      const mask = info.netmask.split(".").map((p) => Number(p));
+      const local = info.address.split(".").map((p) => Number(p));
+      const same = [0, 1, 2, 3].every(
+        (i) => (local[i]! & mask[i]!) === (dest[i]! & mask[i]!),
+      );
+      if (same) return info.address;
+    }
+  }
+  return undefined;
+}
+
+function formatSendError(
+  err: NodeJS.ErrnoException,
+  host: string,
+  port: number,
+  localBind: string,
+): string {
+  const base = err.message || String(err);
+  if (err.code === "EHOSTUNREACH" || /EHOSTUNREACH/i.test(base)) {
+    return (
+      `${base} (UDP ${host}:${port} via ${localBind}). ` +
+      `On macOS Sequoia+, allow ShowCueDesigner under System Settings → ` +
+      `Privacy & Security → Local Network (Terminal ping is exempt). ` +
+      `Rebuilds need NSLocalNetworkUsageDescription so the app appears there.`
+    );
+  }
+  return `${base} (UDP ${host}:${port} via ${localBind})`;
+}
+
 /** Send a pre-encoded OSC packet (renderer encodes via core). */
 export function sendOscPacket(opts: {
   host: string;
@@ -139,6 +204,9 @@ export function sendOscPacket(opts: {
   const host = (opts.host || "").trim() || "127.0.0.1";
   if (!isSafeOscHost(host)) {
     return Promise.resolve({ ok: false, error: "Invalid OSC host" });
+  }
+  if (isIpv4Literal(host) === false && /^(\d{1,3}\.){3}\d{1,3}$/.test(host)) {
+    return Promise.resolve({ ok: false, error: "Invalid OSC IPv4 host" });
   }
   const port =
     Number.isFinite(opts.port) && opts.port >= 1 && opts.port <= 65535
@@ -157,16 +225,46 @@ export function sendOscPacket(opts: {
     return Promise.resolve({ ok: false, error: "OSC packet too large" });
   }
 
+  const localBind = preferredLocalIpv4(host) ?? "0.0.0.0";
+
   return new Promise((resolve) => {
-    const s = dgram.createSocket("udp4");
-    s.send(bytes, port, host, (err) => {
-      s.close();
-      if (err) {
-        console.warn("[ShowCueDesigner] OSC send error:", err.message);
-        resolve({ ok: false, error: err.message });
-        return;
+    // Explicit udp4 + bind before send: avoid unbound first-send races and
+    // pin the LAN interface when the Mac is multi-homed (WiFi + VPN).
+    const s = dgram.createSocket({ type: "udp4", reuseAddr: true });
+    let settled = false;
+    const finish = (result: SendResult) => {
+      if (settled) return;
+      settled = true;
+      try {
+        s.close();
+      } catch {
+        /* ignore */
       }
-      resolve({ ok: true });
+      resolve(result);
+    };
+
+    s.on("error", (err) => {
+      const e = err as NodeJS.ErrnoException;
+      console.warn("[ShowCueDesigner] OSC send socket error:", e.message);
+      finish({
+        ok: false,
+        error: formatSendError(e, host, port, localBind),
+      });
+    });
+
+    s.bind(0, localBind, () => {
+      s.send(bytes, port, host, (err) => {
+        if (err) {
+          const e = err as NodeJS.ErrnoException;
+          console.warn("[ShowCueDesigner] OSC send error:", e.message);
+          finish({
+            ok: false,
+            error: formatSendError(e, host, port, localBind),
+          });
+          return;
+        }
+        finish({ ok: true });
+      });
     });
   });
 }

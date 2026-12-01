@@ -95,7 +95,8 @@ Timeline cues can fire a broad Wing OSC pack (channels / DCA / buses / mains / m
 5. **Save to library…** stores the cue’s console actions (+ label/note/fields) in a personal device library (Window → **Cue Library…**); **Insert at playhead** / **Apply actions** recalls without rebuilding OSC
 6. Play through the cue — dry-run logs each message; turn Dry-run off to send to the Wing
 7. macOS **Firewall**: allow ShowCueDesigner outbound UDP when sending to a real console
-8. Show-item recall (`/$ctl/lib/$actionidx` + `GO`) needs an **open Show** on the Wing — Wing Edit alone is not a guaranteed OSC target
+8. macOS **Sequoia Local Network**: if the OSC log shows **`EHOSTUNREACH`** to the Wing IP while Terminal `ping` works, open **System Settings → Privacy & Security → Local Network** and enable **ShowCueDesigner**, then quit/relaunch. Builds need `NSLocalNetworkUsageDescription` in the app Info.plist or the app never appears in that list and LAN UDP stays denied (rebuild from `main` after that packaging fix).
+9. Show-item recall (`/$ctl/lib/$actionidx` + `GO`) needs an **open Show** on the Wing — Wing Edit alone is not a guaranteed OSC target
 
 Planning/export pyro safety copy is unchanged. No pyro arm/fire OSC paths. Wing pack catalog is unchanged by the cue library.
 

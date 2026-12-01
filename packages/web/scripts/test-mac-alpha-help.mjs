@@ -173,6 +173,15 @@ assert.match(alphaMd, /ShowCueDesigner-0\.1\.0-alpha\.9-mac-/);
 assert.match(alphaMd, /Refusing to package version|refuses/i);
 assert.match(alphaMd, /hdiutil detach/);
 assert.match(alphaMd, /git checkout main/);
+assert.match(alphaMd, /Local Network/);
+assert.match(alphaMd, /EHOSTUNREACH/);
+assert.match(builderYml, /NSLocalNetworkUsageDescription/);
+const oscUdpSrc = fs.readFileSync(
+  path.join(__dirname, "../../electron/src/oscUdp.ts"),
+  "utf8",
+);
+assert.match(oscUdpSrc, /preferredLocalIpv4/);
+assert.match(oscUdpSrc, /Privacy & Security → Local Network/);
 
 console.log(
   JSON.stringify({
@@ -182,5 +191,6 @@ console.log(
     alphaDocs: true,
     helpMenu: true,
     unsignedMac: true,
+    localNetworkPrivacy: true,
   }),
 );
