@@ -5,7 +5,9 @@
 import {
   createId,
   defaultParamsForAction,
+  deriveCategoryChips,
   encodeDeskPackAction,
+  findCategoryNode,
   formatOscMessagePreview,
   isConsoleNumericDraft,
   parseConsoleNumericParam,
@@ -17,18 +19,10 @@ import {
   type DeskPack,
   type DeskPackAction,
   type DeskPackCategory,
+  type DeskPackCategoryNode,
   type DeskPackParamDef,
 } from "@cuedesigner/core";
 import { useMemo, useState } from "react";
-
-const CATEGORIES: { id: DeskPackCategory | "all"; label: string }[] = [
-  { id: "all", label: "All" },
-  { id: "snapshots", label: "Snapshots" },
-  { id: "channels", label: "Channels" },
-  { id: "dcas", label: "DCAs" },
-  { id: "mains", label: "Mains" },
-  { id: "other", label: "Other" },
-];
 
 type Props = {
   pack: DeskPack;
@@ -151,6 +145,13 @@ function ParamEditor({
   );
 }
 
+function categoryLabel(
+  tree: readonly DeskPackCategoryNode[],
+  id: DeskPackCategory,
+): string {
+  return findCategoryNode(tree, id)?.label ?? id;
+}
+
 function ActionPicker({
   pack,
   disabled,
@@ -163,34 +164,93 @@ function ActionPicker({
   onCancel: () => void;
 }) {
   const [query, setQuery] = useState("");
-  const [category, setCategory] = useState<DeskPackCategory | "all">("all");
-  const hits = useMemo(
-    () => searchDeskPackActions(pack, query, category),
-    [pack, query, category],
+  /** Top-level chip (or "all"); may be a parent with children. */
+  const [topCategory, setTopCategory] = useState<DeskPackCategory | "all">(
+    "all",
   );
+  /** Optional nested chip under the selected top category. */
+  const [subCategory, setSubCategory] = useState<DeskPackCategory | "all">(
+    "all",
+  );
+
+  const tree = useMemo(() => deriveCategoryChips(pack), [pack]);
+  const topChips: { id: DeskPackCategory | "all"; label: string }[] = useMemo(
+    () => [
+      { id: "all", label: "All" },
+      ...tree.map((n) => ({ id: n.id, label: n.label })),
+    ],
+    [tree],
+  );
+  const selectedTop =
+    topCategory === "all" ? undefined : findCategoryNode(tree, topCategory);
+  const subChips = selectedTop?.children ?? [];
+  const filterCategory: DeskPackCategory | "all" =
+    subCategory !== "all" ? subCategory : topCategory;
+
+  const hits = useMemo(
+    () => searchDeskPackActions(pack, query, filterCategory),
+    [pack, query, filterCategory],
+  );
+
   return (
     <div className="console-picker" data-testid="console-action-picker">
       <input
         type="search"
         className="console-picker-search"
-        placeholder="Search snap… mute…"
+        placeholder="Search snap… mute… send…"
         value={query}
         disabled={disabled}
         autoFocus
         onChange={(e) => setQuery(e.target.value)}
       />
       <div className="console-cat-row" role="group" aria-label="Action category">
-        {CATEGORIES.map((c) => (
+        {topChips.map((c) => (
           <button
             key={c.id}
             type="button"
-            className={`console-cat-chip${category === c.id ? " active" : ""}`}
+            className={`console-cat-chip${topCategory === c.id ? " active" : ""}`}
             disabled={disabled}
-            onClick={() => setCategory(c.id)}
+            onClick={() => {
+              setTopCategory(c.id);
+              setSubCategory("all");
+            }}
           >
             {c.label}
           </button>
         ))}
+      </div>
+      {subChips.length > 0 ? (
+        <div
+          className="console-cat-row console-cat-row-sub"
+          role="group"
+          aria-label="Action subcategory"
+        >
+          <button
+            type="button"
+            className={`console-cat-chip${subCategory === "all" ? " active" : ""}`}
+            disabled={disabled}
+            onClick={() => setSubCategory("all")}
+          >
+            All {selectedTop?.label ?? ""}
+          </button>
+          {subChips.map((c) => (
+            <button
+              key={c.id}
+              type="button"
+              className={`console-cat-chip${subCategory === c.id ? " active" : ""}`}
+              disabled={disabled}
+              onClick={() => setSubCategory(c.id)}
+            >
+              {c.label}
+            </button>
+          ))}
+        </div>
+      ) : null}
+      <div className="console-picker-meta" aria-live="polite">
+        {hits.length} action{hits.length === 1 ? "" : "s"}
+        {filterCategory !== "all"
+          ? ` · ${categoryLabel(tree, filterCategory)}`
+          : ""}
       </div>
       <ul className="console-picker-list">
         {hits.length === 0 ? (
@@ -204,7 +264,9 @@ function ActionPicker({
                 onClick={() => onPick(a)}
               >
                 <span className="console-picker-label">{a.label}</span>
-                <span className="console-picker-cat">{a.category}</span>
+                <span className="console-picker-cat">
+                  {categoryLabel(tree, a.category)}
+                </span>
               </button>
             </li>
           ))

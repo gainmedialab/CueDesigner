@@ -155,7 +155,7 @@ export const HELP_SECTIONS: HelpSection[] = [
     ],
     bullets: [
       "Desk → Behringer Wing: set Wing IP + UDP port (default 2223); Dry-run logs encoded OSC without sending",
-      "Cue Inspector → Console: searchable multi-action list (snapshots / mutes / DCA); summary like Wing · Snap 12 + 2 more; Advanced shows OSC paths",
+      "Cue Inspector → Console: searchable multi-action list with nested category chips (channels, buses, FX, show, …); summary like Wing · Snap 12 + 2 more; Advanced shows OSC paths",
       "Playhead cross fires actions in order; continue + log on send failure",
       "In (Companion): /cuedesigner/record, /cue/record, /go (when Record from GO), /record/free, transport play/pause/stop/toggle",
       "Out Companion Desk GO: /cuedesigner/desk/go when Send is enabled (separate from Wing target)",

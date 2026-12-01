@@ -1,19 +1,22 @@
 /**
- * Wing desk pack v0 encode + summary + fire-crossing helpers.
+ * Wing desk pack catalog encode + summary + fire-crossing helpers.
  *   npm run build -w @cuedesigner/core && node packages/core/scripts/test-wing-pack.mjs
  */
 import assert from "node:assert/strict";
 import {
   BUILTIN_DESK_PACKS,
   DEFAULT_CONSOLE_TARGET,
+  WING_CATEGORY_TREE,
   WING_OSC_DEFAULT_PORT,
   WING_PACK_V0,
+  collectCategoryIds,
   createProject,
   cuesCrossedForward,
   deskPackForTargetKind,
   deserializeProject,
   encodeDeskPackAction,
   encodeOscMessage,
+  findCategoryNode,
   formatOscMessagePreview,
   isConsoleNumericDraft,
   normalizeConsoleTarget,
@@ -24,15 +27,34 @@ import {
   serializeProject,
   summarizeCueConsole,
   updateConsoleTarget,
+  wingPackActionCount,
 } from "../dist/index.js";
 
 assert.equal(WING_OSC_DEFAULT_PORT, 2223);
 assert.equal(WING_PACK_V0.id, "wing");
-assert.ok(WING_PACK_V0.actions.length <= 15);
-assert.ok(WING_PACK_V0.actions.length >= 8);
+assert.ok(WING_PACK_V0.actions.length >= 60, "broad catalog expected");
+assert.equal(wingPackActionCount(), WING_PACK_V0.actions.length);
+assert.ok(WING_PACK_V0.categories?.length >= 8);
 assert.equal(BUILTIN_DESK_PACKS.length, 1);
 assert.equal(deskPackForTargetKind("wing")?.id, "wing");
 assert.equal(deskPackForTargetKind("none"), null);
+
+// Unique action ids
+{
+  const ids = WING_PACK_V0.actions.map((a) => a.id);
+  assert.equal(new Set(ids).size, ids.length);
+}
+
+// Category tree covers nested browse (Channels → Strip / Sends)
+{
+  assert.equal(WING_CATEGORY_TREE, WING_PACK_V0.categories);
+  const channels = findCategoryNode(WING_CATEGORY_TREE, "channels");
+  assert.ok(channels?.children?.some((c) => c.id === "channels.sends"));
+  const ids = collectCategoryIds(channels);
+  assert.ok(ids.has("channels"));
+  assert.ok(ids.has("channels.strip"));
+  assert.ok(ids.has("channels.eq"));
+}
 
 // Snapshot recall → two OSC messages
 {
@@ -96,12 +118,53 @@ assert.equal(deskPackForTargetKind("none"), null);
   assert.equal(parseConsoleNumericParam("0", ch), ch.min);
 }
 
-// Search
+// Expanded encodes: send, EQ band path, matrix, FX, USB
+{
+  const send = encodeDeskPackAction(WING_PACK_V0, "ch.send_lvl", {
+    ch: 3,
+    send: 5,
+    db: -6,
+  });
+  assert.equal(send[0].address, "/ch/3/send/5/lvl");
+  assert.equal(send[0].args[0].value, -6);
+
+  const eq = encodeDeskPackAction(WING_PACK_V0, "ch.eq_band_gain", {
+    ch: 2,
+    band: 3,
+    db: 1.5,
+  });
+  assert.equal(eq[0].address, "/ch/2/eq/3g");
+
+  const mtx = encodeDeskPackAction(WING_PACK_V0, "mtx.mute", {
+    mtx: 2,
+    mute: 1,
+  });
+  assert.equal(mtx[0].address, "/mtx/2/mute");
+
+  const fx = encodeDeskPackAction(WING_PACK_V0, "fx.model", {
+    fx: 1,
+    mdl: "HALL",
+  });
+  assert.equal(fx[0].address, "/fx/1/mdl");
+  assert.deepEqual(fx[0].args, [{ type: "s", value: "HALL" }]);
+
+  const play = encodeDeskPackAction(WING_PACK_V0, "play.action", {
+    action: "STOP",
+  });
+  assert.equal(play[0].address, "/play/$action");
+  assert.deepEqual(play[0].args, [{ type: "s", value: "STOP" }]);
+}
+
+// Search + nested category filter
 {
   const hits = searchDeskPackActions(WING_PACK_V0, "snap");
   assert.ok(hits.some((a) => a.id === "snap.recall"));
   const muted = searchDeskPackActions(WING_PACK_V0, "mute", "channels");
-  assert.ok(muted.every((a) => a.category === "channels"));
+  assert.ok(muted.length >= 1);
+  assert.ok(muted.every((a) => a.category.startsWith("channels")));
+  const sends = searchDeskPackActions(WING_PACK_V0, "", "channels.sends");
+  assert.ok(sends.every((a) => a.category === "channels.sends"));
+  assert.ok(sends.some((a) => a.id === "ch.send_lvl"));
 }
 
 // Cue summary
@@ -205,4 +268,6 @@ assert.equal(deskPackForTargetKind("none"), null);
   );
 }
 
-console.log("test-wing-pack: ok");
+console.log(
+  `test-wing-pack: ok (${WING_PACK_V0.actions.length} actions, ${WING_CATEGORY_TREE.length} top categories)`,
+);

@@ -7,12 +7,15 @@ import type { OscArg, OscMessage } from "./osc.js";
 import { normalizeOscAddress } from "./osc.js";
 import type { Cue } from "./types.js";
 
-export type DeskPackCategory =
-  | "snapshots"
-  | "channels"
-  | "dcas"
-  | "mains"
-  | "other";
+/** Category id — leaf or parent; packs define the browse tree separately. */
+export type DeskPackCategory = string;
+
+/** Nested category chip tree for large packs (search remains primary). */
+export type DeskPackCategoryNode = {
+  id: DeskPackCategory;
+  label: string;
+  children?: readonly DeskPackCategoryNode[];
+};
 
 export type DeskPackParamKind = "int" | "float" | "enum" | "bool";
 
@@ -51,6 +54,7 @@ export type DeskPackMessageTemplate = {
 export type DeskPackAction = {
   id: string;
   label: string;
+  /** Leaf (or flat) category id from the pack category tree. */
   category: DeskPackCategory;
   /** Extra search tokens (action id / label always searched). */
   keywords?: string[];
@@ -64,6 +68,8 @@ export type DeskPack = {
   /** Short firmware / protocol hint shown in UI. */
   firmwareHint: string;
   defaultPort: number;
+  /** Browse tree for the picker; omit only for tiny packs. */
+  categories?: readonly DeskPackCategoryNode[];
   actions: DeskPackAction[];
 };
 
@@ -334,14 +340,64 @@ export function summarizeCueConsole(
   return `${deskLabel} · ${head} + ${n - 1} more`;
 }
 
+/** Collect this node id plus all descendant ids (for category chip filtering). */
+export function collectCategoryIds(
+  node: DeskPackCategoryNode,
+): Set<DeskPackCategory> {
+  const out = new Set<DeskPackCategory>([node.id]);
+  for (const child of node.children ?? []) {
+    for (const id of collectCategoryIds(child)) out.add(id);
+  }
+  return out;
+}
+
+/** Find a category node (DFS) by id. */
+export function findCategoryNode(
+  nodes: readonly DeskPackCategoryNode[],
+  id: DeskPackCategory,
+): DeskPackCategoryNode | undefined {
+  for (const n of nodes) {
+    if (n.id === id) return n;
+    const hit = n.children ? findCategoryNode(n.children, id) : undefined;
+    if (hit) return hit;
+  }
+  return undefined;
+}
+
+/**
+ * Flat fallback chips when a pack has no category tree:
+ * unique action.category values in first-seen order.
+ */
+export function deriveCategoryChips(
+  pack: DeskPack,
+): DeskPackCategoryNode[] {
+  if (pack.categories && pack.categories.length > 0) {
+    return [...pack.categories];
+  }
+  const seen = new Set<string>();
+  const chips: DeskPackCategoryNode[] = [];
+  for (const a of pack.actions) {
+    if (seen.has(a.category)) continue;
+    seen.add(a.category);
+    chips.push({ id: a.category, label: a.category });
+  }
+  return chips;
+}
+
 export function searchDeskPackActions(
   pack: DeskPack,
   query: string,
   category?: DeskPackCategory | "all",
 ): DeskPackAction[] {
   const q = query.trim().toLowerCase();
+  let allowed: Set<DeskPackCategory> | null = null;
+  if (category && category !== "all") {
+    const tree = pack.categories ?? deriveCategoryChips(pack);
+    const node = findCategoryNode(tree, category);
+    allowed = node ? collectCategoryIds(node) : new Set([category]);
+  }
   return pack.actions.filter((a) => {
-    if (category && category !== "all" && a.category !== category) return false;
+    if (allowed && !allowed.has(a.category)) return false;
     if (!q) return true;
     const hay = [a.id, a.label, a.category, ...(a.keywords ?? [])]
       .join(" ")

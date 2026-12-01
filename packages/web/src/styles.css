@@ -977,6 +977,11 @@ button.mode-toggle.edit {
   gap: 0.25rem;
 }
 
+.console-cat-row-sub {
+  padding-top: 0.1rem;
+  border-top: 1px solid rgba(58, 69, 88, 0.35);
+}
+
 .console-cat-chip {
   font-size: 0.68rem;
   padding: 0.15rem 0.4rem;
@@ -992,11 +997,16 @@ button.mode-toggle.edit {
   background: rgba(50, 90, 150, 0.25);
 }
 
+.console-picker-meta {
+  font-size: 0.68rem;
+  color: var(--text-muted);
+}
+
 .console-picker-list {
   list-style: none;
   margin: 0;
   padding: 0;
-  max-height: 10rem;
+  max-height: 14rem;
   overflow: auto;
 }
 
