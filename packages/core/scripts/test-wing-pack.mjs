@@ -15,7 +15,9 @@ import {
   encodeDeskPackAction,
   encodeOscMessage,
   formatOscMessagePreview,
+  isConsoleNumericDraft,
   normalizeConsoleTarget,
+  parseConsoleNumericParam,
   planCueConsoleFire,
   planConsoleFiresForCrossing,
   searchDeskPackActions,
@@ -67,6 +69,31 @@ assert.equal(deskPackForTargetKind("none"), null);
   assert.equal(msgs[0].address, "/dca/1/fdr");
   assert.equal(msgs[0].args[0].type, "f");
   assert.equal(msgs[0].args[0].value, -3);
+}
+
+// Numeric inspector drafts: allow `-` / intermediates; commit clamps
+{
+  const db = WING_PACK_V0.actions
+    .find((a) => a.id === "dca.level")
+    ?.params.find((p) => p.id === "db");
+  assert.ok(db);
+  assert.equal(isConsoleNumericDraft("-", "float"), true);
+  assert.equal(isConsoleNumericDraft("-.", "float"), true);
+  assert.equal(isConsoleNumericDraft("-12.5", "float"), true);
+  assert.equal(isConsoleNumericDraft("1e3", "float"), false);
+  assert.equal(isConsoleNumericDraft("-", "int"), true);
+  assert.equal(isConsoleNumericDraft("12", "int"), true);
+  assert.equal(isConsoleNumericDraft("12.5", "int"), false);
+  assert.equal(parseConsoleNumericParam("-", db), db.default);
+  assert.equal(parseConsoleNumericParam("-6", db), -6);
+  assert.equal(parseConsoleNumericParam("-200", db), db.min);
+  assert.equal(parseConsoleNumericParam("99", db), db.max);
+  const ch = WING_PACK_V0.actions
+    .find((a) => a.id === "ch.mute")
+    ?.params.find((p) => p.id === "ch");
+  assert.ok(ch);
+  assert.equal(parseConsoleNumericParam("7", ch), 7);
+  assert.equal(parseConsoleNumericParam("0", ch), ch.min);
 }
 
 // Search

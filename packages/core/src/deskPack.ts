@@ -167,6 +167,53 @@ export function defaultParamsForAction(
   return params;
 }
 
+/**
+ * Allow empty / `-` / `.` / `-1.` style drafts while typing numeric desk params
+ * (inspector uses text inputs; commit on blur/Enter).
+ */
+export function isConsoleNumericDraft(
+  raw: string,
+  kind: "int" | "float",
+): boolean {
+  if (raw === "" || raw === "-" || raw === "+") return true;
+  if (kind === "float") {
+    if (raw === "." || raw === "-." || raw === "+.") return true;
+    return /^[+-]?(?:\d+\.?\d*|\.\d+)$/.test(raw);
+  }
+  return /^[+-]?\d+$/.test(raw);
+}
+
+/** Parse + clamp a numeric param draft; empty/incomplete → default. */
+export function parseConsoleNumericParam(
+  raw: string,
+  param: Pick<DeskPackParamDef, "kind" | "min" | "max" | "default">,
+): number {
+  const fallback =
+    typeof param.default === "number" && Number.isFinite(param.default)
+      ? param.default
+      : 0;
+  const trimmed = raw.trim();
+  if (
+    trimmed === "" ||
+    trimmed === "-" ||
+    trimmed === "+" ||
+    trimmed === "." ||
+    trimmed === "-." ||
+    trimmed === "+."
+  ) {
+    return fallback;
+  }
+  const n =
+    param.kind === "int"
+      ? Number.parseInt(trimmed, 10)
+      : Number.parseFloat(trimmed);
+  if (!Number.isFinite(n)) return fallback;
+  let out = param.kind === "int" ? Math.trunc(n) : n;
+  if (param.min != null && out < param.min) out = param.min;
+  if (param.max != null && out > param.max) out = param.max;
+  return out;
+}
+
 /** Substitute `{param}` tokens in an address template. */
 export function fillAddressTemplate(
   template: string,
