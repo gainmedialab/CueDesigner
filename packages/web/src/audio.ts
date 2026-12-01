@@ -3,6 +3,11 @@ import {
   beatsToAbsolute as coreBeatsToAbsolute,
 } from "@cuedesigner/core";
 
+/**
+ * Browser audio helpers: load media, time-accurate waveform peaks, click metronome.
+ * App owns the HTMLMediaElement; Metronome is a separate Web Audio click scheduler.
+ */
+
 /** Decode an audio File to an HTMLAudioElement-ready object URL + duration. */
 export async function loadAudioFile(file: File): Promise<{
   objectUrl: string;
@@ -52,6 +57,7 @@ function probeDuration(url: string): Promise<number> {
   });
 }
 
+// ── Waveform decode + canvas draw (peaks keyed to tAbs %) ────────────
 /** Decoded mono (or first-channel) PCM for time-accurate waveform peaks. */
 export interface WaveformData {
   channel: Float32Array;

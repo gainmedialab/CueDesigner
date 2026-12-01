@@ -85,6 +85,10 @@ export function planCueConsoleFire(
   };
 }
 
+/**
+ * Crossing pipeline used by App's RAF clock:
+ *   cuesCrossedForward → planCueConsoleFire → renderer dispatch (UDP / dry-run).
+ */
 /** Plan fire for every console-armed cue crossed in a time step. */
 export function planConsoleFiresForCrossing(
   cues: Cue[],

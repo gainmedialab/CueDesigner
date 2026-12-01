@@ -2,6 +2,11 @@ import type { FrameRateLabel, ProjectSettings } from "./types.js";
 import { formatMusicalPosition } from "./grid.js";
 import { beatsToAbsolute } from "./tempoMap.js";
 
+/**
+ * Time display + parsing for absolute / SMPTE / musical modes.
+ * Storage stays absolute seconds; TC offset + FPS live on project settings.
+ */
+
 /** Display / edit mode for clocks, ruler, cue list, and inspector. */
 export type TimeDisplayMode = "absolute" | "timecode" | "musical";
 
@@ -69,6 +74,7 @@ export function isFrameRateLabel(value: string): value is FrameRateLabel {
   return (FRAME_RATE_LABELS as readonly string[]).includes(value);
 }
 
+// ── Absolute (mm:ss.mmm) + lane % mapping ────────────────────────────
 /** Format file-relative seconds as mm:ss.mmm */
 export function formatAbsoluteTime(sec: number): string {
   const s = Math.max(0, sec);
@@ -120,6 +126,7 @@ export function lanePercentToTime(
   return clampTime((p / 100) * durationSec, durationSec);
 }
 
+// ── SMPTE timecode (NDF + drop-frame) ────────────────────────────────
 export interface TimecodeParts {
   hours: number;
   minutes: number;

@@ -1,8 +1,11 @@
 /**
- * Desktop bridge: main-process shortcut nudges (bare remappable letters on
- * macOS can be eaten by the application menu path before renderer keydown) +
- * File menu actions from the native application menu. Web ignores this.
+ * Desktop bridge (`window.cueDesktop`) — thin IPC only; no project logic.
+ * Main nudges bare remappable letters (macOS menu can eat keydown) + File/Window
+ * menu actions. Main may also dispatch CustomEvents for string File actions /
+ * bare shortcuts so a stale preload cannot silently drop menu commands. Web
+ * ignores this module.
  */
+
 import { contextBridge, ipcRenderer } from "electron";
 
 /** Modern action ids + legacy aliases the renderer still accepts. */
