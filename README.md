@@ -109,7 +109,7 @@ npm run typecheck
 
 ## Shell chrome (transport hierarchy)
 
-The default Edit / Show Mode shell keeps **Play · clock · scrub · Next countdown · Cue at playhead** on the primary transport row. Secondary controls use progressive disclosure (macOS HIG–aligned) via trailing chips — **Sync**, **Gen**, **Loop**, **Grid**, **OSC**. Sync/Gen open the floating **Timecode** panel (**Window → Timecode…**); Loop / Grid / OSC open exclusive drawers. Armed / locked / generating / listening states stay visible on the chips when closed. **?** opens Keyboard Shortcuts (also **Help → Keyboard Shortcuts…**); **Help → ShowCueDesigner Help…** opens the operator guide. **Esc** dismisses panels and drawers. Intended for desktop / Electron at ~1280px+; not a mobile layout pass.
+The default Edit / Show Mode shell keeps **Play · clock · scrub · Next countdown · Cue at playhead** on the primary transport row. Secondary controls use progressive disclosure (macOS HIG–aligned) via trailing chips — **Sync**, **Gen**, **Loop**, **Grid**, **OSC Wing**, **Companion**. Sync/Gen open the floating **Timecode** panel (**Window → Timecode…**); Loop / Grid / OSC Wing / Companion open exclusive drawers. Armed / locked / generating / listening states stay visible on the chips when closed. **?** opens Keyboard Shortcuts (also **Help → Keyboard Shortcuts…**); **Help → ShowCueDesigner Help…** opens the operator guide. **Esc** dismisses panels and drawers. Intended for desktop / Electron at ~1280px+; not a mobile layout pass.
 
 **File menu (HIG):** New / Open / Open Shared / **Import Tempo MIDI…** / Save / Share / Export live under **File** — native application menu in Electron (with ⌘/Ctrl accelerators), in-app **File** dropdown on web (and as a Win/Linux desktop backup). **Help** menu: ShowCueDesigner Help… / Keyboard Shortcuts… / Alpha Testing…. Topbar chrome keeps **Edit Mode / Show Mode** and primary **Import audio**.
 
@@ -241,9 +241,9 @@ Open the **Gen** drawer (chip shows Disarmed / Armed / Generating). **Generate**
 
 ## Live OSC (desk GO / record-from-console)
 
-Open the **OSC** drawer. ShowCueDesigner places cues at the playhead from Companion-ready OSC (same path as **N** / Cue). Show Mode still blocks record (edits locked).
+Open the **Companion** chip for Listen / Record-from-GO / Desk GO send; use **OSC Wing** for the Wing desk target (IP / port / dry-run) and OSC log. ShowCueDesigner places cues at the playhead from Companion-ready OSC (same path as **N** / Cue). Show Mode still blocks record (edits locked).
 
-**Desktop:** UDP Listen/Send bind in the Electron shell (Mac + Windows). **Web:** same prefs model (Port / Host / Record from GO editable); Listen/Send stay off with an in-drawer note — UDP needs the desktop app. Path testing without UDP: `cuedesigner-osc` CustomEvent (below).
+**Desktop:** UDP Listen/Send bind in the Electron shell (Mac + Windows). **Web:** same prefs model (Port / Host / Record from GO editable); Listen/Send stay off — UDP needs the desktop app. Path testing without UDP: `cuedesigner-osc` CustomEvent (below).
 
 | Direction | Address | Role |
 |-----------|---------|------|
@@ -260,7 +260,7 @@ Open the **OSC** drawer. ShowCueDesigner places cues at the playhead from Compan
 
 ## Show exports (export-only timings)
 
-Use the top-bar **Export** button. Downloads stay on the machine (browser download / Electron). Live desk GO uses the **OSC** drawer above; exports remain one-way cue lists.
+Use the top-bar **Export** button. Downloads stay on the machine (browser download / Electron). Live desk GO uses the **Companion** chip above; exports remain one-way cue lists.
 
 | Format | File | Status | Console / controller ingest |
 |--------|------|--------|------------------------------|

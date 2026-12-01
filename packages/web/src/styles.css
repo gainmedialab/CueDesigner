@@ -374,7 +374,8 @@ button.mode-toggle.edit {
   background: transparent;
   border: 1px solid transparent;
   border-radius: var(--control-radius);
-  max-width: 9.5rem;
+  /* Room for "OSC Wing" / "Companion" + idle meta without wrapping. */
+  max-width: 11.5rem;
   white-space: nowrap;
 }
 
@@ -688,6 +689,7 @@ button.mode-toggle.edit {
 .shell-drawer.rehearsal-bar,
 .shell-drawer.grid-bar,
 .shell-drawer.osc-block {
+  /* Shared by OSC Wing + Companion drawers (same dark show-floor strip). */
   margin: 0;
   border-bottom: none;
   padding-left: var(--chrome-pad-x);
@@ -797,6 +799,13 @@ button.mode-toggle.edit {
   padding-bottom: 0.45rem;
   margin-bottom: 0.2rem;
   border-bottom: 1px solid rgba(58, 69, 88, 0.55);
+}
+
+/* Solo Companion drawer: no trailing rule under the only group. */
+.shell-drawer.osc-block > .osc-group-companion:last-child {
+  border-bottom: none;
+  margin-bottom: 0;
+  padding-bottom: 0;
 }
 
 .osc-group-label {

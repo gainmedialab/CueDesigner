@@ -371,12 +371,12 @@ export function App() {
   const [editMode, setEditMode] = useState<AppEditMode>("edit");
   const editsLocked = editMode === "show";
   /**
-   * Shell drawers — Loop / Grid / OSC collapse by default so the transport +
-   * Next countdown stay primary. Exclusive: one open at a time.
+   * Shell drawers — Loop / Grid / OSC Wing / Companion collapse by default so
+   * the transport + Next countdown stay primary. Exclusive: one open at a time.
    * Sync / Gen live in the Timecode panel (Window → Timecode…).
    */
   const [shellDrawer, setShellDrawer] = useState<
-    null | "loop" | "grid" | "osc"
+    null | "loop" | "grid" | "osc" | "companion"
   >(null);
   /** Floating Timecode panel — Sync chase + Gen out (not a chrome drawer). */
   const [timecodePanelOpen, setTimecodePanelOpen] = useState(false);
@@ -558,7 +558,7 @@ export function App() {
     setHelpMenuOpen(false);
   }, []);
 
-  /** Window → OSC Log… — open OSC drawer with log expanded. */
+  /** Window → OSC Log… — open OSC Wing drawer with log expanded. */
   const openOscLogFromMenu = useCallback(() => {
     setShellDrawer("osc");
     setOscLogOpen(true);
@@ -2828,7 +2828,7 @@ export function App() {
   const loopArmed = loopEnabled && loopRegionValid;
 
   const toggleShellDrawer = useCallback(
-    (id: "loop" | "grid" | "osc") => {
+    (id: "loop" | "grid" | "osc" | "companion") => {
       setShellDrawer((prev) => (prev === id ? null : id));
       setHelpOpen(false);
       setDocsHelpOpen(false);
@@ -3116,10 +3116,17 @@ export function App() {
         : null;
   const consoleTarget = normalizeConsoleTarget(project.consoleTarget);
   const wingPack = deskPackForTargetKind(consoleTarget.kind);
-  /** Chip meta: Wing when desk set; full UDP n when listening (no dry-run clutter). */
-  const oscChipMeta = (() => {
+  /** OSC Wing chip: desk target only (Companion listen meta lives on Companion). */
+  const oscChipMeta =
+    consoleTarget.kind === "wing"
+      ? consoleTarget.dryRun
+        ? "Dry-run"
+        : "On"
+      : null;
+  /** Companion chip: UDP listen port when bound; Send when outbound armed. */
+  const companionChipMeta = (() => {
     if (oscListening) return `UDP ${oscPrefs.listenPort}`;
-    if (consoleTarget.kind === "wing") return "Wing";
+    if (oscPrefs.sendEnabled && oscUdpAvailable) return "Send";
     return null;
   })();
   const timingSummary = `${sigNum}/${sigDen} · ${project.settings.fps}`;
@@ -3821,17 +3828,33 @@ export function App() {
           <button
             type="button"
             className={`shell-toggle${shellDrawer === "osc" ? " open" : ""}${
-              oscListening ? " active-osc" : ""
+              consoleTarget.kind === "wing" ? " active-osc" : ""
             }`}
             aria-expanded={shellDrawer === "osc"}
             aria-controls="shell-drawer-osc"
             data-testid="osc-chip"
+            title="OSC Wing — desk target (IP / port / dry-run)"
+            onClick={() => toggleShellDrawer("osc")}
+          >
+            OSC Wing
+            {oscChipMeta ? (
+              <span className="shell-toggle-meta">{oscChipMeta}</span>
+            ) : null}
+          </button>
+          <button
+            type="button"
+            className={`shell-toggle${shellDrawer === "companion" ? " open" : ""}${
+              oscListening ? " active-osc" : ""
+            }`}
+            aria-expanded={shellDrawer === "companion"}
+            aria-controls="shell-drawer-companion"
+            data-testid="companion-chip"
             title={
               oscUdpAvailable
-                ? "Live OSC desk GO / record-from-console (Companion-ready)"
-                : "OSC prefs — UDP Listen/Send need the desktop app (Help)"
+                ? "Companion / GO — listen, record-from-GO, desk GO send"
+                : "Companion prefs — UDP Listen/Send need the desktop app (Help)"
             }
-            onClick={() => toggleShellDrawer("osc")}
+            onClick={() => toggleShellDrawer("companion")}
           >
             <span
               className={`shell-toggle-led${oscListening ? " osc-listening" : ""}`}
@@ -3839,9 +3862,9 @@ export function App() {
             >
               <span className="sync-lock-dot" />
             </span>
-            OSC
-            {oscChipMeta ? (
-              <span className="shell-toggle-meta">{oscChipMeta}</span>
+            Companion
+            {companionChipMeta ? (
+              <span className="shell-toggle-meta">{companionChipMeta}</span>
             ) : null}
           </button>
           <div className="help-wrap" ref={helpPopoverRef}>
@@ -4948,17 +4971,12 @@ export function App() {
         <div
           id="shell-drawer-osc"
           className="shell-drawer osc-block"
-          aria-label="Live OSC desk GO / record"
+          aria-label="OSC Wing desk target"
           data-testid="osc-drawer"
         >
           <div
             className="osc-group osc-group-desk"
             data-testid="osc-desk-target"
-            title={
-              !oscUdpAvailable
-                ? "UDP Listen/Send need the desktop app. Prefs + Record from GO still apply; test via cuedesigner-osc."
-                : undefined
-            }
           >
             <span className="osc-group-label">Desk</span>
             <div className="osc-group-controls">
@@ -5075,9 +5093,66 @@ export function App() {
               ) : null}
             </div>
           </div>
+          <div className="osc-log-disclosure" data-testid="osc-dry-run-log">
+            <button
+              type="button"
+              className={`osc-log-toggle${oscLogOpen ? " open" : ""}`}
+              aria-expanded={oscLogOpen}
+              data-testid="osc-log-toggle"
+              onClick={() => setOscLogOpen((prev) => !prev)}
+            >
+              OSC log {oscLogOpen ? "▴" : "▾"}
+              <span className="osc-log-summary">
+                {oscDryRunLog.length} line{oscDryRunLog.length === 1 ? "" : "s"}
+              </span>
+            </button>
+            {oscLogOpen ? (
+              <div className="osc-dry-log">
+                <div className="osc-dry-log-head">
+                  <span>Recent fire / dry-run</span>
+                  <button
+                    type="button"
+                    disabled={oscDryRunLog.length === 0}
+                    onClick={() => setOscDryRunLog([])}
+                  >
+                    Clear
+                  </button>
+                </div>
+                {oscDryRunLog.length === 0 ? (
+                  <p className="osc-dry-log-empty">
+                    Wing cues log here on playhead cross
+                    {consoleTarget.dryRun ? " (dry-run)" : ""}.
+                  </p>
+                ) : (
+                  <ul>
+                    {oscDryRunLog.slice(0, 12).map((line, i) => (
+                      <li key={`${i}-${line.slice(0, 24)}`} title={line}>
+                        {line}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            ) : null}
+          </div>
+        </div>
+      ) : null}
+
+      {shellDrawer === "companion" ? (
+        <div
+          id="shell-drawer-companion"
+          className="shell-drawer osc-block"
+          aria-label="Companion / GO live OSC"
+          data-testid="companion-drawer"
+        >
           <div
             className="osc-group osc-group-companion"
             data-testid="osc-companion-group"
+            title={
+              !oscUdpAvailable
+                ? "UDP Listen/Send need the desktop app. Prefs + Record from GO still apply; test via cuedesigner-osc."
+                : undefined
+            }
           >
             <span className="osc-group-label">Companion / GO</span>
             <div className="osc-group-controls">
@@ -5227,48 +5302,6 @@ export function App() {
                 </span>
               ) : null}
             </div>
-          </div>
-          <div className="osc-log-disclosure" data-testid="osc-dry-run-log">
-            <button
-              type="button"
-              className={`osc-log-toggle${oscLogOpen ? " open" : ""}`}
-              aria-expanded={oscLogOpen}
-              data-testid="osc-log-toggle"
-              onClick={() => setOscLogOpen((prev) => !prev)}
-            >
-              OSC log {oscLogOpen ? "▴" : "▾"}
-              <span className="osc-log-summary">
-                {oscDryRunLog.length} line{oscDryRunLog.length === 1 ? "" : "s"}
-              </span>
-            </button>
-            {oscLogOpen ? (
-              <div className="osc-dry-log">
-                <div className="osc-dry-log-head">
-                  <span>Recent fire / dry-run</span>
-                  <button
-                    type="button"
-                    disabled={oscDryRunLog.length === 0}
-                    onClick={() => setOscDryRunLog([])}
-                  >
-                    Clear
-                  </button>
-                </div>
-                {oscDryRunLog.length === 0 ? (
-                  <p className="osc-dry-log-empty">
-                    Wing cues log here on playhead cross
-                    {consoleTarget.dryRun ? " (dry-run)" : ""}.
-                  </p>
-                ) : (
-                  <ul>
-                    {oscDryRunLog.slice(0, 12).map((line, i) => (
-                      <li key={`${i}-${line.slice(0, 24)}`} title={line}>
-                        {line}
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </div>
-            ) : null}
           </div>
         </div>
       ) : null}
