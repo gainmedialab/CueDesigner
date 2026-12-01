@@ -7,6 +7,8 @@ import {
   defaultParamsForAction,
   encodeDeskPackAction,
   formatOscMessagePreview,
+  isConsoleNumericDraft,
+  parseConsoleNumericParam,
   searchDeskPackActions,
   summarizeConsoleAction,
   summarizeCueConsole,
@@ -34,6 +36,73 @@ type Props = {
   disabled?: boolean;
   onChange: (next: CueConsole | undefined) => void;
 };
+
+function formatCommittedNumeric(value: string | number | boolean): string {
+  if (typeof value === "number" && Number.isFinite(value)) return String(value);
+  const n = Number(value);
+  return Number.isFinite(n) ? String(n) : "0";
+}
+
+/**
+ * Int/float desk-pack params: text draft while editing (negatives + clear zero),
+ * commit/parse on blur or Enter — matches BPM / inspector time draft pattern.
+ */
+function NumericParamEditor({
+  param,
+  value,
+  disabled,
+  onChange,
+}: {
+  param: DeskPackParamDef;
+  value: string | number | boolean;
+  disabled?: boolean;
+  onChange: (v: number) => void;
+}) {
+  const [draft, setDraft] = useState<string | null>(null);
+  const kind = param.kind === "float" ? "float" : "int";
+  const shown = draft ?? formatCommittedNumeric(value);
+
+  const commitDraft = () => {
+    if (draft == null) return;
+    const n = parseConsoleNumericParam(draft, param);
+    setDraft(null);
+    onChange(n);
+  };
+
+  return (
+    <label className="console-param">
+      {param.label}
+      <input
+        type="text"
+        inputMode={kind === "float" ? "decimal" : "numeric"}
+        disabled={disabled}
+        spellCheck={false}
+        autoComplete="off"
+        value={shown}
+        title="Type freely (including −); Enter or leave field to apply"
+        aria-label={param.label}
+        onFocus={(e) => {
+          // Select-all so typing replaces a sticky leading 0.
+          e.currentTarget.select();
+        }}
+        onChange={(e) => {
+          if (disabled) return;
+          const v = e.target.value;
+          if (!isConsoleNumericDraft(v, kind)) return;
+          setDraft(v);
+        }}
+        onBlur={() => {
+          commitDraft();
+        }}
+        onKeyDown={(e) => {
+          if (e.key !== "Enter") return;
+          e.preventDefault();
+          (e.target as HTMLInputElement).blur();
+        }}
+      />
+    </label>
+  );
+}
 
 function ParamEditor({
   param,
@@ -73,21 +142,12 @@ function ParamEditor({
     );
   }
   return (
-    <label className="console-param">
-      {param.label}
-      <input
-        type="number"
-        disabled={disabled}
-        min={param.min}
-        max={param.max}
-        step={param.step ?? (param.kind === "float" ? 0.5 : 1)}
-        value={typeof value === "number" ? value : Number(value) || 0}
-        onChange={(e) => {
-          const n = Number(e.target.value);
-          onChange(Number.isFinite(n) ? n : param.default);
-        }}
-      />
-    </label>
+    <NumericParamEditor
+      param={param}
+      value={value}
+      disabled={disabled}
+      onChange={onChange}
+    />
   );
 }
 

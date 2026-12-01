@@ -26,6 +26,12 @@ assert.match(inspector, /console-action-picker/);
 assert.match(inspector, /Advanced OSC/);
 assert.match(inspector, /Search snap/);
 assert.match(inspector, /\+ Add action/);
+// Numeric params: text draft (not controlled type=number) — negatives + sticky zero
+assert.doesNotMatch(inspector, /type=["']number["']/);
+assert.match(inspector, /isConsoleNumericDraft/);
+assert.match(inspector, /parseConsoleNumericParam/);
+assert.match(inspector, /inputMode=\{kind === "float" \? "decimal" : "numeric"\}/);
+assert.match(inspector, /\.select\(\)/);
 
 const css = read("packages/web/src/styles.css");
 assert.match(css, /\.console-inspector/);
