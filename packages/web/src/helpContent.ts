@@ -36,9 +36,11 @@ export const HELP_SECTIONS: HelpSection[] = [
     ],
     bullets: [
       "Primary transport: Play · clock · scrub · Next countdown · Cue at playhead",
-      "Trailing chips: Timecode · Sections · Loop · Grid · OSC",
-      "File menu owns New / Open / Save / Share / Export (native on Electron)",
+      "File menu owns New / Open / Import Audio / Save / Share / Export (native on Electron)",
+      "Window menu: Timecode…, Tempo / Sections tracks, Cue Library…, OSC Log…",
       "Help menu: this panel, Keyboard Shortcuts…, Alpha testing notes",
+      "Transport chips: Loop / Grid / OSC live-ops drawers only",
+      "Right column tabs: Inspector / Cues / Library",
     ],
   },
   {
@@ -49,7 +51,7 @@ export const HELP_SECTIONS: HelpSection[] = [
     ],
     bullets: [
       "New — empty show; clears session media",
-      "Import audio — WAV / AIFF / MP3 (and browser-decodable formats); primary Import audio button",
+      "Import Audio… — File menu + primary Import audio chrome button (WAV / AIFF / MP3 and browser-decodable formats)",
       "Save — .socd; media ≤ 8 MiB embeds as mediaDataUrl; larger files stay in IndexedDB for same-profile reopen",
       "Open — restores cues + embedded or cached media (legacy .cueproj.json still opens); desktop Open also loads same-folder sibling audio when referenced by name",
       "Share… — portable .socd.zip with project.json + media + README (USB / NAS / Drive; legacy .cueproj.zip still opens)",
@@ -75,15 +77,15 @@ export const HELP_SECTIONS: HelpSection[] = [
     id: "grid",
     title: "Grid · Snap · Click · Follow",
     paragraphs: [
-      "Open the Grid drawer from the transport chip. Two compact rows: Snap / Magnetic / Click / Vol / Follow, then BPM / time signature / downbeat / FPS / TC offset. Timeline zoom sits at the bottom-right of the arrange area.",
+      "Open the Grid drawer from the transport chip. Default row: Snap / Magnetic / Click / Vol / Follow / BPM. Timing ▾ nests time signature, downbeat, FPS, and TC offset. Timeline zoom sits at the bottom-right of the arrange area.",
     ],
     bullets: [
       "Snap — Bar / Beat / 1/4 / 1/8 / 1/16 / 1/32; Magnetic snap toggles place/drag magnet (S)",
       "Click — metronome on the beat grid while playing (C); Vol sets level",
       "Follow (F) — keeps the playhead in view when zoomed in",
       "Zoom — − / slider / + at the timeline bottom-right, or G / H; Ctrl/⌘ + wheel zooms to cursor",
-      "BPM, time signature, downbeat, FPS, TC offset — always visible in the Grid drawer (Show Mode locks edits)",
-      "Sections chip (transport row) — Arrangement-style named ranges under the ruler",
+      "BPM stays on the Grid default row; Timing ▾ holds sig / downbeat / FPS / TC offset (Show Mode locks edits)",
+      "Window → Sections Track — Arrangement-style named ranges under the ruler",
       "Window → Tempo Track — Cubase-style tempo lane (Jump/Ramp)",
       "Hold Alt / Option while placing or during a normal drag to bypass snap",
     ],
@@ -106,11 +108,11 @@ export const HELP_SECTIONS: HelpSection[] = [
     id: "sections",
     title: "Sections track",
     paragraphs: [
-      "The Sections chip (transport row) toggles an Arrangement-style lane for named song ranges — same family as the Tempo track. Sections persist in the project file.",
+      "Window → Sections Track toggles an Arrangement-style lane for named song ranges — same family as the Tempo track. Sections persist in the project file.",
     ],
     bullets: [
       "Drag on the lane to draw a range, or + at playhead; edge handles resize",
-      "Rename inline in the Inspector Sections list — click/focus the name field (shortcuts like C/N are suppressed while typing)",
+      "Rename inline in the Inspector tab Sections list — click/focus the name field (shortcuts like C/N are suppressed while typing)",
       "Pick a color per section in the list — blocks and list use that color",
       "Click a section row (outside the name field) to jump the playhead to that start",
       "Copy section cues… — paste cues from one section into another for departments with Place on checked only, keeping offsets from the source start; optional “Selected cues only”; new cues get the next per-department numbers (same scheme as place / Copy to…)",
@@ -123,7 +125,7 @@ export const HELP_SECTIONS: HelpSection[] = [
     id: "timecode",
     title: "Timecode window (Sync / Gen)",
     paragraphs: [
-      "Window → Timecode… (⌘/Ctrl+T) or the Timecode chip opens the floating panel. Sync chooses the show clock; Generate is independent outgoing TC.",
+      "Window → Timecode… (⌘/Ctrl+T) opens the floating panel. Sync chooses the show clock; Generate is independent outgoing TC.",
     ],
     bullets: [
       "Sync Internal — file clock; Play / Space / scrub work",
@@ -151,11 +153,13 @@ export const HELP_SECTIONS: HelpSection[] = [
     id: "osc",
     title: "OSC (desktop)",
     paragraphs: [
-      "OSC drawer: Companion-ready UDP on the desktop Electron app, plus a project-level Behringer Wing desk target for timeline console cues. Web keeps prefs for parity but Listen/Send stay off (no UDP in the browser).",
+      "OSC drawer groups Desk (Wing) vs Companion / GO. Web keeps prefs for parity but Listen/Send stay off (no UDP in the browser — see Help).",
     ],
     bullets: [
-      "Desk → Behringer Wing: set Wing IP + UDP port (default 2223); Dry-run logs encoded OSC without sending",
-      "Cue Inspector → Console: searchable multi-action list with nested category chips (channels, buses, FX, show, …); summary like Wing · Snap 12 + 2 more; Advanced shows OSC paths",
+      "Desk → Behringer Wing: Wing IP / UDP port (default 2223) / Dry-run only when Desk = Wing",
+      "Companion / GO: Listen, Record from GO, Send, Desk GO stay visible for live ops",
+      "OSC log ▾ collapsed by default (Window → OSC Log… opens it)",
+      "Cue Inspector → Console: searchable multi-action list; Advanced OSC ▾ shows paths",
       "Cue library (Window → Cue Library…): save a selected cue’s console actions + fields to a personal device library; search and insert at playhead or apply actions onto the selection",
       "Playhead cross fires actions in order; continue + log on send failure",
       "In (Companion): /cuedesigner/record, /cue/record, /go (when Record from GO), /record/free, transport play/pause/stop/toggle",
@@ -177,9 +181,9 @@ export const HELP_SECTIONS: HelpSection[] = [
       "Alt/⌥-drag — copy selected cue(s), keeping relative spacing",
       "Copy to… — duplicate selected cue(s) onto other departments",
       "Copy track cues… (Departments panel) — copy every cue from one department track onto another at the same times; new per-dept numbers. Distinct from Copy section cues…",
-      "Save to library… / Library… — personal cue templates (console actions + label/note/fields) stored on this device, not in the .socd file",
+      "Save to library… — personal cue templates (console actions + label/note/fields) on this device; browse via Library tab / Window → Cue Library…",
       "⌘/Ctrl-click multi-select",
-      "Pyro/SFX department shows planning-only safety copy",
+      "Planning-only safety line stays in the footer (Export dialog carries the long pyro copy)",
     ],
   },
   {

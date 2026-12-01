@@ -501,9 +501,10 @@ export function ConsoleCueInspector({
         type="button"
         className="console-advanced-toggle"
         aria-expanded={advancedOpen}
+        data-testid="console-advanced-toggle"
         onClick={() => setAdvancedOpen((v) => !v)}
       >
-        {advancedOpen ? "Hide" : "Show"} Advanced OSC
+        Advanced OSC {advancedOpen ? "▴" : "▾"}
       </button>
       {advancedOpen ? (
         <pre className="console-osc-preview" data-testid="console-osc-preview">

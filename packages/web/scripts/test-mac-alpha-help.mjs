@@ -114,7 +114,8 @@ for (const id of requiredTopics) {
 }
 assert.match(helpContent, /Tempo track/);
 assert.match(helpContent, /Sections track/);
-assert.match(helpContent, /BPM, time signature, downbeat/);
+assert.match(helpContent, /BPM stays on the Grid default row/);
+assert.match(helpContent, /Timing ▾/);
 assert.match(helpContent, /Planning and export only/);
 assert.match(helpPanel, /data-testid="help-docs-panel"/);
 assert.match(helpPanel, /Open Keyboard Shortcuts/);
@@ -162,7 +163,8 @@ assert.match(preloadSrc, /"shortcuts"/);
 assert.match(preloadSrc, /"help-alpha"/);
 assert.match(appSrc, /dualPathFileActions/);
 assert.match(appSrc, /showInAppHelpMenu = true/);
-assert.match(appSrc, /data-testid="help-toggle"/);
+assert.doesNotMatch(appSrc, /data-testid="help-toggle"/);
+assert.match(appSrc, /showInAppHelpMenu/);
 assert.match(appSrc, /openDocsHelp\("overview"\)/);
 assert.match(appSrc, /data-testid="help-open-docs-from-shortcuts"/);
 assert.match(alphaMd, /0\.1\.0-alpha\.8/);

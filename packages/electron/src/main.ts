@@ -60,6 +60,7 @@ type BridgedFileAction =
   | "new"
   | "open"
   | "open-shared"
+  | "import-audio"
   | "import-tempo-midi"
   | "save"
   | "share"
@@ -68,9 +69,15 @@ type BridgedFileAction =
   | "timecode"
   /** Window → Tempo Track (show / hide tempo lane). */
   | "tempo-track"
+  /** Window → Sections Track. */
+  | "sections-track"
+  /** Window → OSC Log… */
+  | "osc-log"
+  /** Window → Cue Library… */
+  | "cue-library"
   /** Help → ShowCueDesigner Help… */
   | "help"
-  /** Help → Keyboard Shortcuts… (deep-link to ? popover). */
+  /** Help → Keyboard Shortcuts… (deep-link to shortcuts popover). */
   | "shortcuts"
   /** Help → Alpha Testing… (Help panel → alpha section). */
   | "help-alpha";
@@ -472,6 +479,12 @@ function installApplicationMenu(): Electron.Menu {
           },
         },
         {
+          label: "Import Audio…",
+          accelerator: "CmdOrControl+I",
+          click: (_item, browserWindow) =>
+            sendFileAction("import-audio", browserWindow),
+        },
+        {
           label: "Import Tempo MIDI…",
           click: (_item, browserWindow) => {
             void openWithNativeDialog("import-tempo-midi", browserWindow);
@@ -550,6 +563,21 @@ function installApplicationMenu(): Electron.Menu {
           label: "Tempo Track",
           click: (_item, browserWindow) =>
             sendFileAction("tempo-track", browserWindow),
+        },
+        {
+          label: "Sections Track",
+          click: (_item, browserWindow) =>
+            sendFileAction("sections-track", browserWindow),
+        },
+        {
+          label: "Cue Library…",
+          click: (_item, browserWindow) =>
+            sendFileAction("cue-library", browserWindow),
+        },
+        {
+          label: "OSC Log…",
+          click: (_item, browserWindow) =>
+            sendFileAction("osc-log", browserWindow),
         },
         { type: "separator" },
         { role: "minimize" },
@@ -741,6 +769,7 @@ function fileActionFromAccelerator(input: {
   if (is("KeyS", "s") && input.shift) return "share";
   if (is("KeyS", "s") && !input.shift) return "save";
   if (is("KeyE", "e") && !input.shift) return "export";
+  if (is("KeyI", "i") && !input.shift) return "import-audio";
   if (is("KeyT", "t") && !input.shift) return "timecode";
   if (
     (code === "Slash" || key === "/" || key === "?") &&

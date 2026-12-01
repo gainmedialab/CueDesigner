@@ -771,7 +771,8 @@ button.mode-toggle.edit {
   padding: 0.25rem 0.55rem;
 }
 
-.osc-desk-row {
+.osc-desk-row,
+.osc-group {
   flex: 1 1 100%;
   display: flex;
   flex-wrap: wrap;
@@ -782,9 +783,50 @@ button.mode-toggle.edit {
   border-bottom: 1px solid rgba(58, 69, 88, 0.55);
 }
 
+.osc-group-label {
+  flex: 1 1 100%;
+  font-size: 0.68rem;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--text-muted);
+}
+
+.osc-log-disclosure {
+  flex: 1 1 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  max-width: 42rem;
+}
+
+.osc-log-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  align-self: flex-start;
+  font-size: 0.78rem;
+  color: var(--text-muted);
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  padding: 0.15rem 0.4rem;
+  cursor: pointer;
+}
+
+.osc-log-toggle:hover,
+.osc-log-toggle.open {
+  color: var(--text);
+  border-color: rgba(58, 69, 88, 0.75);
+}
+
+.osc-log-summary {
+  font-variant-numeric: tabular-nums;
+  opacity: 0.85;
+}
+
 .osc-dry-log {
   flex: 1 1 100%;
-  margin-top: 0.35rem;
+  margin-top: 0.15rem;
   max-width: 42rem;
   font-size: 0.72rem;
   color: var(--text-muted);
@@ -1706,6 +1748,32 @@ button.mode-toggle.edit {
   gap: 0.4rem 0.65rem;
 }
 
+.grid-timing-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  flex-shrink: 0;
+  font-size: 0.8rem;
+  color: var(--text-muted);
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  padding: 0.2rem 0.45rem;
+  cursor: pointer;
+}
+
+.grid-timing-toggle:hover,
+.grid-timing-toggle.open {
+  color: var(--text);
+  border-color: rgba(58, 69, 88, 0.75);
+  background: rgba(14, 18, 24, 0.55);
+}
+
+.grid-timing-summary {
+  font-variant-numeric: tabular-nums;
+  opacity: 0.85;
+}
+
 .grid-bar .tc-offset-input {
   width: 6.75rem;
   padding: 0.25rem 0.4rem;
@@ -2480,11 +2548,102 @@ button kbd {
   gap: 0.4rem;
 }
 
+.dept-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.55rem 0.85rem;
+  margin-top: 0.65rem;
+}
+
+.dept-link {
+  background: transparent;
+  border: none;
+  padding: 0;
+  color: var(--accent);
+  font-size: 0.8rem;
+  cursor: pointer;
+}
+
+.dept-link:hover:not(:disabled) {
+  text-decoration: underline;
+}
+
+.dept-link:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
 .dept-form {
-  margin-top: 0.85rem;
+  margin-top: 0.65rem;
   display: flex;
   flex-direction: column;
   gap: 0.4rem;
+}
+
+.rail-tabs {
+  display: flex;
+  gap: 0.15rem;
+  margin: 0 0 0.75rem;
+  border-bottom: 1px solid var(--border);
+}
+
+.rail-tabs button {
+  flex: 1 1 0;
+  background: transparent;
+  border: none;
+  border-bottom: 2px solid transparent;
+  border-radius: 0;
+  color: var(--text-muted);
+  font-size: 0.72rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  padding: 0.35rem 0.25rem 0.45rem;
+  cursor: pointer;
+}
+
+.rail-tabs button:hover {
+  color: var(--text);
+}
+
+.rail-tabs button.active {
+  color: var(--text);
+  border-bottom-color: var(--accent);
+}
+
+.rail-panel {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.rail-sections {
+  margin-bottom: 0.75rem;
+  padding-bottom: 0.65rem;
+  border-bottom: 1px solid var(--border);
+}
+
+.inspector-delete {
+  align-self: flex-start;
+  margin-top: 0.35rem;
+  background: transparent;
+  border: none;
+  padding: 0;
+  color: #d28b8b;
+  font-size: 0.78rem;
+  cursor: pointer;
+}
+
+.inspector-delete:hover:not(:disabled) {
+  text-decoration: underline;
+}
+
+.inspector-delete:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.cue-library-panel.embedded {
+  padding: 0;
 }
 
 .timeline-wrap {
