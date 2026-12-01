@@ -51,19 +51,18 @@ assert.match(tempoTrackSrc, /tempo-track-add-btn/);
 assert.doesNotMatch(cssSrc, /\.tempo-map-curve/);
 assert.doesNotMatch(cssSrc, /\.tempo-map-seg/);
 
-// Flat Grid: Snap/Click/Follow + always-visible BPM/timing; Tempo Track via Window.
+// Grid: Snap/Click/Follow + BPM on default row; Timing ▾ nests remaining fields.
 assert.match(appSrc, /data-testid="grid-drawer"/);
 assert.match(appSrc, /grid-bar-row grid-bar-controls/);
-assert.match(appSrc, /grid-bar-row grid-bar-timing/);
-assert.doesNotMatch(appSrc, /gridTimingMenuOpen/);
-assert.doesNotMatch(appSrc, /grid-timing-menu-toggle/);
-assert.doesNotMatch(appSrc, /id="grid-timing-menu"/);
+assert.match(appSrc, /data-testid="grid-bpm"/);
+assert.match(appSrc, /data-testid="grid-timing-menu-toggle"/);
+assert.match(appSrc, /id="grid-timing-menu"/);
 assert.match(appSrc, /openTempoTrackFromMenu/);
 assert.match(appSrc, /Tempo Track/);
 assert.doesNotMatch(appSrc, /data-testid="tempo-track-toggle"/);
 assert.doesNotMatch(appSrc, /tempoMapMenuOpen/);
 assert.doesNotMatch(appSrc, /Tempo map/);
-assert.doesNotMatch(cssSrc, /\.grid-timing-menu-toggle/);
+assert.match(cssSrc, /\.grid-timing-toggle/);
 assert.doesNotMatch(cssSrc, /\.tempo-track-toggle/);
 assert.match(appSrc, /className="bpm-input"/);
 // Time sig inputs are 2-digit compact fields.
@@ -110,9 +109,9 @@ assert.match(
 assert.match(appSrc, /dualPathFileActions/);
 assert.match(appSrc, /"timecode"/);
 assert.match(appSrc, /"tempo-track"/);
-// Sync/Gen collapsed into one Timecode chip → panel, not chrome drawers.
-assert.match(appSrc, /data-testid="timecode-chip"/);
-assert.match(appSrc, /timecodeChipMeta/);
+// Timecode lives in Window panel (not a transport chip / chrome drawer).
+assert.doesNotMatch(appSrc, /data-testid="timecode-chip"/);
+assert.match(appSrc, /id="timecode-panel"/);
 assert.doesNotMatch(appSrc, />\s*Sync\s*\n/);
 assert.doesNotMatch(appSrc, />\s*Gen\s*\n/);
 assert.doesNotMatch(appSrc, /shellDrawer === "sync"/);
@@ -120,10 +119,10 @@ assert.doesNotMatch(appSrc, /shellDrawer === "generate"/);
 assert.doesNotMatch(appSrc, /toggleShellDrawer\("sync"\)/);
 assert.doesNotMatch(appSrc, /id="shell-drawer-sync"/);
 assert.match(appSrc, /null \| "loop" \| "grid" \| "osc"/);
-// Sections chip lives on the transport shell-toggles row.
-assert.match(appSrc, /data-testid="sections-track-toggle"/);
-assert.match(appSrc, /sectionsChipMeta/);
-assert.match(appSrc, /active-sections/);
+// Sections Track lives in Window (not a transport chip).
+assert.doesNotMatch(appSrc, /data-testid="sections-track-toggle"/);
+assert.match(appSrc, /data-testid="window-sections-track"/);
+assert.match(appSrc, /openSectionsTrackFromMenu/);
 // Gen enum deferred until Timecode opens.
 assert.match(appSrc, /if \(!timecodePanelOpen\) return;/);
 assert.doesNotMatch(appSrc, /shellDrawer !== "generate"/);
@@ -148,9 +147,9 @@ console.log(
     fileAccel: true,
     oscDesktopOnly: true,
     leanGrid: true,
-    timecodeChip: true,
+    timecodeViaWindow: true,
     tempoViaWindow: true,
-    sectionsOnChrome: true,
+    sectionsViaWindow: true,
     timecodePanel: true,
     windowMenu: true,
   }),

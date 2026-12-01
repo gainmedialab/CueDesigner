@@ -11,6 +11,8 @@ import { useMemo, useState } from "react";
 
 export type CueLibraryPanelProps = {
   open: boolean;
+  /** When true, render as a right-rail tab body (not a floating dialog). */
+  embedded?: boolean;
   entries: CueLibraryEntry[];
   /** True when a single cue is selected (apply target). */
   hasSelectedCue: boolean;
@@ -27,6 +29,7 @@ export type CueLibraryPanelProps = {
 
 export function CueLibraryPanel({
   open,
+  embedded = false,
   entries,
   hasSelectedCue,
   editsLocked,
@@ -63,22 +66,24 @@ export function CueLibraryPanel({
 
   return (
     <div
-      className="cue-library-panel"
-      role="dialog"
+      className={`cue-library-panel${embedded ? " embedded" : ""}`}
+      role={embedded ? "region" : "dialog"}
       aria-label="Cue library"
       data-testid="cue-library-panel"
     >
       <div className="cue-library-header">
         <div className="cue-library-title">Cue library</div>
-        <button
-          type="button"
-          className="cue-library-close"
-          title="Close"
-          aria-label="Close cue library"
-          onClick={onClose}
-        >
-          Done
-        </button>
+        {!embedded ? (
+          <button
+            type="button"
+            className="cue-library-close"
+            title="Close"
+            aria-label="Close cue library"
+            onClick={onClose}
+          >
+            Done
+          </button>
+        ) : null}
       </div>
       <p className="cue-library-blurb">
         Personal templates (this device). Save from a selected cue; insert at

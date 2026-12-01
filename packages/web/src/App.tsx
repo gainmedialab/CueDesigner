@@ -105,7 +105,6 @@ import {
   type SyncStatusSnapshot,
   type TimeDisplayMode,
   generatePhaseLabel,
-  isPyroSfxDepartmentName,
   PYRO_SAFETY_COPY,
   PYRO_SAFETY_FOOTER,
   syncLockChipLabel,
@@ -290,8 +289,21 @@ export function App() {
   const [status, setStatus] = useState("New project — import audio to begin.");
   const [newDeptName, setNewDeptName] = useState("");
   const [newDeptColor, setNewDeptColor] = useState("#5b8def");
+  /** Progressive disclosure — add/rename dept form (calm default). */
+  const [deptAdminOpen, setDeptAdminOpen] = useState(false);
   /** Session UI preference — storage stays absolute seconds. */
   const [timeMode, setTimeMode] = useState<TimeDisplayMode>("absolute");
+  /**
+   * Right column tabs — Inspector / Cues / Library share one surface
+   * (stops Sections empty + inspector + list stacking).
+   */
+  const [rightRailTab, setRightRailTab] = useState<
+    "inspector" | "cues" | "library"
+  >("cues");
+  /** Grid Timing ▾ — sig / downbeat / FPS / TC offset (BPM stays on default row). */
+  const [gridTimingOpen, setGridTimingOpen] = useState(false);
+  /** OSC log collapsed by default (progressive disclosure). */
+  const [oscLogOpen, setOscLogOpen] = useState(false);
   const [inspectorTimeDraft, setInspectorTimeDraft] = useState<string | null>(
     null,
   );
@@ -507,11 +519,52 @@ export function App() {
   /** Window → Cue Library… — personal templates (device-local). */
   const openCueLibraryFromMenu = useCallback(() => {
     setCueLibraryOpen(true);
+    setRightRailTab("library");
     setLibrarySaveDraft(null);
     setShellDrawer(null);
     setHelpOpen(false);
     setDocsHelpOpen(false);
     setShortcutSettingsOpen(false);
+    setFileMenuOpen(false);
+    setWindowMenuOpen(false);
+    setHelpMenuOpen(false);
+  }, []);
+
+  /** Window → Sections Track — same toggle pattern as Tempo Track. */
+  const openSectionsTrackFromMenu = useCallback(() => {
+    setSectionsTrackVisible((prev) => {
+      const next = !prev;
+      saveSectionsTrackVisible(next);
+      setStatus(
+        next
+          ? "Sections track shown — draw named song ranges under the ruler."
+          : "Sections track hidden.",
+      );
+      if (next) {
+        queueMicrotask(() => {
+          document
+            .querySelector<HTMLElement>('[data-testid="sections-track"]')
+            ?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+        });
+      }
+      return next;
+    });
+    setShellDrawer(null);
+    setHelpOpen(false);
+    setDocsHelpOpen(false);
+    setCueLibraryOpen(false);
+    setFileMenuOpen(false);
+    setWindowMenuOpen(false);
+    setHelpMenuOpen(false);
+  }, []);
+
+  /** Window → OSC Log… — open OSC drawer with log expanded. */
+  const openOscLogFromMenu = useCallback(() => {
+    setShellDrawer("osc");
+    setOscLogOpen(true);
+    setHelpOpen(false);
+    setDocsHelpOpen(false);
+    setCueLibraryOpen(false);
     setFileMenuOpen(false);
     setWindowMenuOpen(false);
     setHelpMenuOpen(false);
@@ -1670,6 +1723,7 @@ export function App() {
           e.stopPropagation();
           setCueLibraryOpen(false);
           setLibrarySaveDraft(null);
+          setRightRailTab((tab) => (tab === "library" ? "cues" : tab));
           return;
         }
         if (
@@ -1712,17 +1766,19 @@ export function App() {
               ? "open-shared"
               : e.code === "KeyO" && !e.shiftKey
                 ? "open"
-                : e.code === "KeyS" && e.shiftKey
-                  ? "share"
-                  : e.code === "KeyS" && !e.shiftKey
-                    ? "save"
-                    : e.code === "KeyE" && !e.shiftKey
-                      ? "export"
-                      : e.code === "KeyT" && !e.shiftKey
-                        ? "timecode"
-                        : e.code === "Slash" && !e.shiftKey
-                          ? "shortcuts"
-                          : null;
+                : e.code === "KeyI" && !e.shiftKey
+                  ? "import-audio"
+                  : e.code === "KeyS" && e.shiftKey
+                    ? "share"
+                    : e.code === "KeyS" && !e.shiftKey
+                      ? "save"
+                      : e.code === "KeyE" && !e.shiftKey
+                        ? "export"
+                        : e.code === "KeyT" && !e.shiftKey
+                          ? "timecode"
+                          : e.code === "Slash" && !e.shiftKey
+                            ? "shortcuts"
+                            : null;
         if (fileAction) {
           e.preventDefault();
           e.stopPropagation();
@@ -1816,8 +1872,12 @@ export function App() {
     // - dual-path for Timecode / Help when IPC is live (stale preloads may drop
     //   newer actions from FILE_ACTIONS while main still dual-dispatches them)
     const dualPathFileActions = new Set([
+      "import-audio",
       "timecode",
       "tempo-track",
+      "sections-track",
+      "osc-log",
+      "cue-library",
       "help",
       "shortcuts",
       "help-alpha",
@@ -2373,6 +2433,7 @@ export function App() {
       }
       return [cueId];
     });
+    setRightRailTab((tab) => (tab === "library" ? tab : "inspector"));
   };
 
   const placeAtPlayhead = (bypassSnap = false) => {
@@ -2398,6 +2459,7 @@ export function App() {
     if (createdIds.length === 0) return;
     setProject((p) => touchProject({ ...p, cues: nextCues }));
     setSelectedCueIds(createdIds);
+    setRightRailTab("inspector");
     const snapNote =
       bypassSnap || !project.settings.snapEnabled ? " — free" : " — snapped";
     const deptNote =
@@ -2546,6 +2608,7 @@ export function App() {
         touchProject({ ...p, cues: placeCue(p.cues, draft) }),
       );
       setSelectedCueIds([draft.id]);
+      setRightRailTab("inspector");
       setActiveDeptId(deptId);
       setPlaceDeptIds((prev) =>
         prev.includes(deptId) ? prev : [...prev, deptId],
@@ -2705,11 +2768,9 @@ export function App() {
   };
 
   const selectedCue = project.cues.find((c) => c.id === selectedCueId) ?? null;
-  const activeDept =
-    project.departments.find((d) => d.id === activeDeptId) ?? null;
-  const showPyroDeptSafety = Boolean(
-    activeDept && isPyroSfxDepartmentName(activeDept.name),
-  );
+  /** Sections list only when the lane is on or sections already exist. */
+  const showSectionsList =
+    sectionsTrackVisible || project.sections.length > 0;
 
   const playheadPct = timeToLanePercent(currentTime, duration);
 
@@ -3021,36 +3082,6 @@ export function App() {
     };
   }, [handleOscAction, handleOscPacketBytes]);
 
-  const toggleSectionsTrackVisible = useCallback(() => {
-    setSectionsTrackVisible((prev) => {
-      const next = !prev;
-      saveSectionsTrackVisible(next);
-      setStatus(
-        next
-          ? "Sections track shown — draw named song ranges under the ruler."
-          : "Sections track hidden.",
-      );
-      return next;
-    });
-    setHelpOpen(false);
-  }, []);
-
-  const syncChipLabel = syncLockChipLabel(syncSource, syncStatus.lock);
-  const generateChipLabel = generatePhaseLabel(
-    generateArmed,
-    generateStatus.emitting,
-  );
-  /** Idle chips stay label-only; meta appears for non-default / live state. */
-  const syncChipMeta =
-    syncSource === "internal"
-      ? null
-      : `${syncChipLabel}${!syncStatus.fpsMatch ? " · FPS≠" : ""}`;
-  const generateChipMeta =
-    generateArmed || generateStatus.emitting ? generateChipLabel : null;
-  /** Combined Timecode chip — Sync chase + Gen out status on one control. */
-  const timecodeChipMeta = [syncChipMeta, generateChipMeta]
-    .filter(Boolean)
-    .join(" · ") || null;
   const loopChipMeta = loopArmed
     ? "On"
     : loopA != null || loopB != null
@@ -3063,16 +3094,15 @@ export function App() {
       : tempoEvents.length > 1
         ? tempoChip
         : null;
-  const sectionsChipMeta =
-    project.sections.length > 0 ? String(project.sections.length) : null;
   const consoleTarget = normalizeConsoleTarget(project.consoleTarget);
   const wingPack = deskPackForTargetKind(consoleTarget.kind);
+  /** Chip meta: Wing when desk set; full UDP n when listening (no dry-run clutter). */
   const oscChipMeta = (() => {
-    if (consoleTarget.kind === "wing") {
-      return consoleTarget.dryRun ? "Wing · dry-run" : "Wing";
-    }
-    return oscListening ? `UDP ${oscPrefs.listenPort}` : null;
+    if (oscListening) return `UDP ${oscPrefs.listenPort}`;
+    if (consoleTarget.kind === "wing") return "Wing";
+    return null;
   })();
+  const timingSummary = `${sigNum}/${sigDen} · ${project.settings.fps}`;
 
   runFileActionRef.current = (payload: CueDesktopFilePayload) => {
     // Native dialog already chose a file (Electron Open / Open Shared).
@@ -3111,6 +3141,9 @@ export function App() {
       case "open-shared":
         sharePackageInputRef.current?.click();
         break;
+      case "import-audio":
+        if (!editsLocked) audioInputRef.current?.click();
+        break;
       case "import-tempo-midi":
         tempoMidiInputRef.current?.click();
         break;
@@ -3128,6 +3161,15 @@ export function App() {
         break;
       case "tempo-track":
         openTempoTrackFromMenu();
+        break;
+      case "sections-track":
+        openSectionsTrackFromMenu();
+        break;
+      case "osc-log":
+        openOscLogFromMenu();
+        break;
+      case "cue-library":
+        openCueLibraryFromMenu();
         break;
       case "help":
         openDocsHelp("overview");
@@ -3271,6 +3313,26 @@ export function App() {
                     <button
                       type="button"
                       role="menuitem"
+                      disabled={editsLocked}
+                      title={
+                        editsLocked
+                          ? SHOW_MODE_BANNER
+                          : `Import show audio (${fileAccel("I")})`
+                      }
+                      data-testid="file-import-audio"
+                      onClick={() => {
+                        setFileMenuOpen(false);
+                        audioInputRef.current?.click();
+                      }}
+                    >
+                      <span>Import Audio…</span>
+                      <kbd>{fileAccel("I")}</kbd>
+                    </button>
+                  </li>
+                  <li role="none">
+                    <button
+                      type="button"
+                      role="menuitem"
                       title="Import a Standard MIDI File tempo track (.mid)"
                       onClick={() => {
                         setFileMenuOpen(false);
@@ -3336,7 +3398,7 @@ export function App() {
                 aria-haspopup="menu"
                 aria-expanded={windowMenuOpen}
                 aria-controls="topbar-window-menu"
-                title="Window menu (Timecode…, Tempo Track)"
+                title="Window menu (Timecode…, Tempo / Sections tracks, Cue Library)"
                 onClick={() => {
                   setWindowMenuOpen((prev) => !prev);
                   setFileMenuOpen(false);
@@ -3389,6 +3451,24 @@ export function App() {
                     <button
                       type="button"
                       role="menuitem"
+                      aria-checked={sectionsTrackVisible}
+                      title="Show or hide the Sections track under the ruler"
+                      data-testid="window-sections-track"
+                      onClick={() => {
+                        openSectionsTrackFromMenu();
+                      }}
+                    >
+                      <span>
+                        {sectionsTrackVisible
+                          ? "✓ Sections Track"
+                          : "Sections Track"}
+                      </span>
+                    </button>
+                  </li>
+                  <li role="none">
+                    <button
+                      type="button"
+                      role="menuitem"
                       title="Personal cue templates on this device"
                       data-testid="window-cue-library"
                       onClick={() => {
@@ -3396,6 +3476,19 @@ export function App() {
                       }}
                     >
                       <span>Cue Library…</span>
+                    </button>
+                  </li>
+                  <li role="none">
+                    <button
+                      type="button"
+                      role="menuitem"
+                      title="Open OSC drawer with dry-run / fire log expanded"
+                      data-testid="window-osc-log"
+                      onClick={() => {
+                        openOscLogFromMenu();
+                      }}
+                    >
+                      <span>OSC Log…</span>
                     </button>
                   </li>
                 </ul>
@@ -3625,16 +3718,12 @@ export function App() {
           </span>
           <span className="countdown-meta">
             {nextCue ? (
-              <>
-                <span
-                  className="countdown-dept"
-                  style={{ color: nextCueDept?.color ?? "var(--text-muted)" }}
-                >
-                  {nextCueDept?.name ?? "?"}
-                </span>
-                {" "}
-                {nextCue.cueNoDept} {nextCue.label}
-              </>
+              <span
+                className="countdown-dept"
+                style={{ color: nextCueDept?.color ?? "var(--text-muted)" }}
+              >
+                {nextCueDept?.name ?? "?"}
+              </span>
             ) : (
               <span className="countdown-empty">—</span>
             )}
@@ -3676,56 +3765,7 @@ export function App() {
           <kbd>{shortcutLabel("placeCue")}</kbd>
         </button>
         </div>
-        <div className="shell-toggles" aria-label="Secondary panels">
-          <button
-            type="button"
-            className={`shell-toggle${timecodePanelOpen ? " open" : ""}${
-              syncSource !== "internal" ? " active-sync" : ""
-            }${generateArmed ? " active-gen" : ""}`}
-            aria-expanded={timecodePanelOpen}
-            aria-controls="timecode-panel"
-            data-testid="timecode-chip"
-            title={
-              timecodeChipMeta
-                ? `Timecode — ${timecodeChipMeta}`
-                : "Timecode panel — Sync chase + Gen out (Window → Timecode…)"
-            }
-            onClick={() => openTimecodePanel("sync")}
-          >
-            <span
-              className={`shell-toggle-led sync-lock-${syncStatus.lock}${
-                generateStatus.emitting
-                  ? " generate-emitting"
-                  : generateArmed
-                    ? " generate-armed"
-                    : ""
-              }`}
-              aria-hidden
-            >
-              <span className="sync-lock-dot" />
-            </span>
-            Timecode
-            {timecodeChipMeta ? (
-              <span className="shell-toggle-meta">{timecodeChipMeta}</span>
-            ) : null}
-          </button>
-          <button
-            type="button"
-            className={`shell-toggle${sectionsTrackVisible ? " active-sections" : ""}`}
-            aria-pressed={sectionsTrackVisible}
-            data-testid="sections-track-toggle"
-            title={
-              sectionsTrackVisible
-                ? "Hide Sections track (named song ranges under the ruler)"
-                : "Show Sections track — draw named Arrangement-style ranges"
-            }
-            onClick={toggleSectionsTrackVisible}
-          >
-            Sections
-            {sectionsChipMeta ? (
-              <span className="shell-toggle-meta">{sectionsChipMeta}</span>
-            ) : null}
-          </button>
+        <div className="shell-toggles" aria-label="Live-ops drawers">
           <button
             type="button"
             className={`shell-toggle${shellDrawer === "loop" ? " open" : ""}${
@@ -3733,6 +3773,7 @@ export function App() {
             }`}
             aria-expanded={shellDrawer === "loop"}
             aria-controls="shell-drawer-loop"
+            data-testid="loop-chip"
             title="Rehearsal loop (I / O / L)"
             onClick={() => toggleShellDrawer("loop")}
           >
@@ -3748,6 +3789,7 @@ export function App() {
             }`}
             aria-expanded={shellDrawer === "grid"}
             aria-controls="shell-drawer-grid"
+            data-testid="grid-chip"
             title="Snap, Click, Follow, BPM / timing (Window → Tempo Track)"
             onClick={() => toggleShellDrawer("grid")}
           >
@@ -3763,10 +3805,11 @@ export function App() {
             }`}
             aria-expanded={shellDrawer === "osc"}
             aria-controls="shell-drawer-osc"
+            data-testid="osc-chip"
             title={
               oscUdpAvailable
                 ? "Live OSC desk GO / record-from-console (Companion-ready)"
-                : "OSC prefs — UDP Listen/Send need the desktop app"
+                : "OSC prefs — UDP Listen/Send need the desktop app (Help)"
             }
             onClick={() => toggleShellDrawer("osc")}
           >
@@ -3782,25 +3825,6 @@ export function App() {
             ) : null}
           </button>
           <div className="help-wrap" ref={helpPopoverRef}>
-            <button
-              type="button"
-              className={`shell-toggle help-toggle${docsHelpOpen || helpOpen ? " open" : ""}`}
-              aria-expanded={docsHelpOpen || helpOpen}
-              aria-controls={
-                docsHelpOpen ? "help-docs-panel" : "shell-help-popover"
-              }
-              title={`ShowCueDesigner Help (${shortcutLabel("help")})`}
-              data-testid="help-toggle"
-              onClick={() => {
-                if (docsHelpOpen) {
-                  setDocsHelpOpen(false);
-                } else {
-                  openDocsHelp("overview");
-                }
-              }}
-            >
-              ?
-            </button>
             {helpOpen ? (
               <div
                 id="shell-help-popover"
@@ -3858,8 +3882,9 @@ export function App() {
                       </li>
                       <li>
                         File: <kbd>{fileAccel("N")}</kbd> New ·{" "}
-                        <kbd>{fileAccel("O")}</kbd> Open · Import Tempo MIDI… ·{" "}
-                        <kbd>{fileAccel("S")}</kbd> Save ·{" "}
+                        <kbd>{fileAccel("O")}</kbd> Open ·{" "}
+                        <kbd>{fileAccel("I")}</kbd> Import Audio… · Import Tempo
+                        MIDI… · <kbd>{fileAccel("S")}</kbd> Save ·{" "}
                         <kbd>{fileAccel("E")}</kbd> Export
                         {!isDesktopShell
                           ? ` (in-app File menu; ${fileAccelIsMeta ? "⌘" : "Ctrl"} accelerators)`
@@ -3867,7 +3892,7 @@ export function App() {
                       </li>
                       <li>
                         Window: <kbd>{fileAccel("T")}</kbd> Timecode… · Tempo
-                        Track
+                        Track · Sections Track · Cue Library… · OSC Log…
                       </li>
                       <li>
                         Shortcuts: web uses page keydown; desktop claims bare
@@ -3886,8 +3911,8 @@ export function App() {
                       </li>
                       <li>⌘/Ctrl-click multi-select cues</li>
                       <li>
-                        Sections chip: draw ranges; Inspector list renames
-                        inline; Copy section cues…
+                        Window → Sections Track: draw ranges; Inspector list
+                        renames inline; Copy section cues…
                       </li>
                       <li>
                         Full docs: menu bar{" "}
@@ -3936,32 +3961,6 @@ export function App() {
             onClose={() => setDocsHelpOpen(false)}
             onOpenShortcuts={() => openShortcutsHelp()}
           />
-        </Suspense>
-      ) : null}
-
-      {cueLibraryOpen ? (
-        <Suspense fallback={null}>
-          <div className="cue-library-float" data-testid="cue-library-float">
-            <CueLibraryPanel
-              open={cueLibraryOpen}
-              entries={cueLibrary.entries}
-              hasSelectedCue={selectedCueIds.length === 1}
-              editsLocked={editsLocked}
-              onClose={() => {
-                setCueLibraryOpen(false);
-                setLibrarySaveDraft(null);
-              }}
-              onInsertAtPlayhead={insertLibraryEntryAtPlayhead}
-              onApplyToSelected={applyLibraryEntryToSelected}
-              onDelete={(id) => {
-                persistCueLibrary(removeLibraryEntry(cueLibrary, id));
-                setStatus("Removed template from cue library");
-              }}
-              onRename={(id, name) => {
-                persistCueLibrary(renameLibraryEntry(cueLibrary, id, name));
-              }}
-            />
-          </div>
         </Suspense>
       ) : null}
 
@@ -4716,13 +4715,6 @@ export function App() {
               </span>
             ) : null}
           </label>
-        </div>
-
-        <div
-          className="grid-bar-row grid-bar-timing"
-          role="group"
-          aria-label="BPM, time signature, downbeat, FPS, and TC offset"
-        >
           <label className="grid-field bpm-field">
             BPM
             <input
@@ -4741,6 +4733,7 @@ export function App() {
                   : "Whole BPM only (integer). Clear and type, then Enter or blur to apply."
               }
               aria-label="BPM"
+              data-testid="grid-bpm"
               onChange={(e) => {
                 if (editsLocked) return;
                 const v = e.target.value;
@@ -4763,148 +4756,171 @@ export function App() {
               }}
             />
           </label>
-          <label className="grid-field">
-            Time sig
-            <span className="time-sig">
-              <input
-                type="text"
-                inputMode="numeric"
-                pattern="[0-9]*"
-                maxLength={2}
-                size={2}
-                value={sigNum}
-                disabled={editsLocked}
-                aria-label="Beats per bar"
-                title={
-                  editsLocked
-                    ? SHOW_MODE_BANNER
-                    : "Beats per bar (1–32)"
-                }
-                onChange={(e) => {
-                  if (editsLocked) return;
-                  const raw = e.target.value;
-                  if (raw !== "" && !/^\d{1,2}$/.test(raw)) return;
-                  if (raw === "") return;
-                  const n = Number.parseInt(raw, 10);
-                  if (!Number.isFinite(n) || n <= 0 || n > 32) return;
-                  setProject((p) =>
-                    updateSettings(p, {
-                      timeSignature: [n, p.settings.timeSignature[1]],
-                    }),
-                  );
-                }}
-              />
-              <span>/</span>
-              <input
-                type="text"
-                inputMode="numeric"
-                pattern="[0-9]*"
-                maxLength={2}
-                size={2}
-                value={sigDen}
-                disabled={editsLocked}
-                aria-label="Beat unit"
-                title={
-                  editsLocked
-                    ? SHOW_MODE_BANNER
-                    : "Beat unit (1–32)"
-                }
-                onChange={(e) => {
-                  if (editsLocked) return;
-                  const raw = e.target.value;
-                  if (raw !== "" && !/^\d{1,2}$/.test(raw)) return;
-                  if (raw === "") return;
-                  const d = Number.parseInt(raw, 10);
-                  if (!Number.isFinite(d) || d <= 0 || d > 32) return;
-                  setProject((p) =>
-                    updateSettings(p, {
-                      timeSignature: [p.settings.timeSignature[0], d],
-                    }),
-                  );
-                }}
-              />
-            </span>
-          </label>
-          <label className="grid-field">
-            Downbeat
-            <input
-              type="number"
-              min={0}
-              step={0.001}
-              value={project.settings.downbeatOffsetSec}
-              disabled={editsLocked}
-              title={
-                editsLocked
-                  ? SHOW_MODE_BANNER
-                  : "Downbeat offset from file start (seconds)"
-              }
-              onChange={(e) => {
-                if (editsLocked) return;
-                const downbeatOffsetSec = Number(e.target.value);
-                if (!Number.isFinite(downbeatOffsetSec)) return;
-                setProject((p) =>
-                  updateSettings(p, {
-                    downbeatOffsetSec: Math.max(0, downbeatOffsetSec),
-                  }),
-                );
-              }}
-            />
-            <span className="unit">s</span>
-          </label>
-          <label className="grid-field">
-            FPS
-            <select
-              value={project.settings.fps}
-              disabled={editsLocked}
-              title={
-                editsLocked
-                  ? SHOW_MODE_BANNER
-                  : "Project frame rate for show timecode"
-              }
-              onChange={(e) => {
-                if (editsLocked) return;
-                setProject((p) =>
-                  updateSettings(p, {
-                    fps: e.target.value as FrameRateLabel,
-                  }),
-                );
-              }}
-            >
-              {FRAME_RATE_LABELS.map((label) => (
-                <option key={label} value={label}>
-                  {label}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="grid-field">
-            TC offset
-            <input
-              type="text"
-              className="tc-offset-input"
-              value={tcOffsetDisplay}
-              spellCheck={false}
-              readOnly={editsLocked}
-              disabled={editsLocked}
-              title={
-                editsLocked
-                  ? SHOW_MODE_BANNER
-                  : "Show timecode at file start (HH:MM:SS:FF)"
-              }
-              placeholder="HH:MM:SS:FF"
-              onChange={(e) => {
-                if (editsLocked) return;
-                setTcOffsetDraft(e.target.value);
-              }}
-              onBlur={commitTcOffset}
-              onKeyDown={(e) => {
-                if (e.key === "Enter") {
-                  (e.target as HTMLInputElement).blur();
-                }
-              }}
-            />
-          </label>
+          <button
+            type="button"
+            className={`grid-timing-toggle${gridTimingOpen ? " open" : ""}`}
+            aria-expanded={gridTimingOpen}
+            aria-controls="grid-timing-menu"
+            data-testid="grid-timing-menu-toggle"
+            title="Time signature, downbeat, FPS, and TC offset"
+            onClick={() => setGridTimingOpen((prev) => !prev)}
+          >
+            Timing {gridTimingOpen ? "▴" : "▾"}
+            <span className="grid-timing-summary">{timingSummary}</span>
+          </button>
         </div>
+
+        {gridTimingOpen ? (
+          <div
+            id="grid-timing-menu"
+            className="grid-bar-row grid-bar-timing"
+            role="group"
+            aria-label="Time signature, downbeat, FPS, and TC offset"
+            data-testid="grid-timing-menu"
+          >
+            <label className="grid-field">
+              Time sig
+              <span className="time-sig">
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  pattern="[0-9]*"
+                  maxLength={2}
+                  size={2}
+                  value={sigNum}
+                  disabled={editsLocked}
+                  aria-label="Beats per bar"
+                  title={
+                    editsLocked
+                      ? SHOW_MODE_BANNER
+                      : "Beats per bar (1–32)"
+                  }
+                  onChange={(e) => {
+                    if (editsLocked) return;
+                    const raw = e.target.value;
+                    if (raw !== "" && !/^\d{1,2}$/.test(raw)) return;
+                    if (raw === "") return;
+                    const n = Number.parseInt(raw, 10);
+                    if (!Number.isFinite(n) || n <= 0 || n > 32) return;
+                    setProject((p) =>
+                      updateSettings(p, {
+                        timeSignature: [n, p.settings.timeSignature[1]],
+                      }),
+                    );
+                  }}
+                />
+                <span>/</span>
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  pattern="[0-9]*"
+                  maxLength={2}
+                  size={2}
+                  value={sigDen}
+                  disabled={editsLocked}
+                  aria-label="Beat unit"
+                  title={
+                    editsLocked
+                      ? SHOW_MODE_BANNER
+                      : "Beat unit (1–32)"
+                  }
+                  onChange={(e) => {
+                    if (editsLocked) return;
+                    const raw = e.target.value;
+                    if (raw !== "" && !/^\d{1,2}$/.test(raw)) return;
+                    if (raw === "") return;
+                    const d = Number.parseInt(raw, 10);
+                    if (!Number.isFinite(d) || d <= 0 || d > 32) return;
+                    setProject((p) =>
+                      updateSettings(p, {
+                        timeSignature: [p.settings.timeSignature[0], d],
+                      }),
+                    );
+                  }}
+                />
+              </span>
+            </label>
+            <label className="grid-field">
+              Downbeat
+              <input
+                type="number"
+                min={0}
+                step={0.001}
+                value={project.settings.downbeatOffsetSec}
+                disabled={editsLocked}
+                title={
+                  editsLocked
+                    ? SHOW_MODE_BANNER
+                    : "Downbeat offset from file start (seconds)"
+                }
+                onChange={(e) => {
+                  if (editsLocked) return;
+                  const downbeatOffsetSec = Number(e.target.value);
+                  if (!Number.isFinite(downbeatOffsetSec)) return;
+                  setProject((p) =>
+                    updateSettings(p, {
+                      downbeatOffsetSec: Math.max(0, downbeatOffsetSec),
+                    }),
+                  );
+                }}
+              />
+              <span className="unit">s</span>
+            </label>
+            <label className="grid-field">
+              FPS
+              <select
+                value={project.settings.fps}
+                disabled={editsLocked}
+                title={
+                  editsLocked
+                    ? SHOW_MODE_BANNER
+                    : "Project frame rate for show timecode"
+                }
+                onChange={(e) => {
+                  if (editsLocked) return;
+                  setProject((p) =>
+                    updateSettings(p, {
+                      fps: e.target.value as FrameRateLabel,
+                    }),
+                  );
+                }}
+              >
+                {FRAME_RATE_LABELS.map((label) => (
+                  <option key={label} value={label}>
+                    {label}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="grid-field">
+              TC offset
+              <input
+                type="text"
+                className="tc-offset-input"
+                value={tcOffsetDisplay}
+                spellCheck={false}
+                readOnly={editsLocked}
+                disabled={editsLocked}
+                title={
+                  editsLocked
+                    ? SHOW_MODE_BANNER
+                    : "Show timecode at file start (HH:MM:SS:FF)"
+                }
+                placeholder="HH:MM:SS:FF"
+                onChange={(e) => {
+                  if (editsLocked) return;
+                  setTcOffsetDraft(e.target.value);
+                }}
+                onBlur={commitTcOffset}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") {
+                    (e.target as HTMLInputElement).blur();
+                  }
+                }}
+              />
+            </label>
+          </div>
+        ) : null}
       </div>
       ) : null}
 
@@ -4913,20 +4929,20 @@ export function App() {
           id="shell-drawer-osc"
           className="shell-drawer osc-block"
           aria-label="Live OSC desk GO / record"
+          data-testid="osc-drawer"
         >
-          {!oscUdpAvailable ? (
-            <span
-              className="osc-web-note"
-              title="UDP sockets need Node dgram in the Electron shell. Prefs still save here; CustomEvent cuedesigner-osc tests the same record/transport path."
-            >
-              UDP Listen/Send need the desktop app. Prefs + Record from GO still
-              apply; test paths via{" "}
-              <code className="osc-web-note-code">cuedesigner-osc</code>.
-            </span>
-          ) : null}
-          <div className="osc-desk-row" data-testid="osc-desk-target">
+          <div
+            className="osc-group osc-group-desk"
+            data-testid="osc-desk-target"
+            title={
+              !oscUdpAvailable
+                ? "UDP Listen/Send need the desktop app. Prefs + Record from GO still apply; test via cuedesigner-osc."
+                : undefined
+            }
+          >
+            <span className="osc-group-label">Desk</span>
             <label className="grid-field">
-              Desk
+              Target
               <select
                 value={consoleTarget.kind}
                 title="Project-level audio console target (saved with the show)"
@@ -4946,239 +4962,255 @@ export function App() {
                 <option value="wing">Behringer Wing</option>
               </select>
             </label>
-            <label className="grid-field">
-              Wing IP
+            {consoleTarget.kind === "wing" ? (
+              <>
+                <label className="grid-field">
+                  Wing IP
+                  <input
+                    className="osc-host-input"
+                    type="text"
+                    value={consoleTarget.host}
+                    spellCheck={false}
+                    title="Wing console IP (UDP OSC). Allow outbound UDP in macOS firewall when sending."
+                    onChange={(e) =>
+                      patchConsoleTarget({ host: e.target.value })
+                    }
+                  />
+                </label>
+                <label className="grid-field">
+                  Port
+                  <input
+                    className="osc-port-input"
+                    type="number"
+                    min={1}
+                    max={65535}
+                    value={consoleTarget.port}
+                    title={`Wing OSC UDP port (default ${WING_OSC_DEFAULT_PORT})`}
+                    onChange={(e) =>
+                      patchConsoleTarget({
+                        port:
+                          Number(e.target.value) ||
+                          WING_OSC_DEFAULT_PORT,
+                      })
+                    }
+                  />
+                </label>
+                <label
+                  className="grid-field osc-arm"
+                  title="Log encoded OSC without UDP send — use with a local sniffer or before a real Wing is on the network"
+                >
+                  <input
+                    type="checkbox"
+                    checked={consoleTarget.dryRun}
+                    onChange={(e) =>
+                      patchConsoleTarget({ dryRun: e.target.checked })
+                    }
+                  />
+                  Dry-run
+                </label>
+              </>
+            ) : null}
+          </div>
+          <div
+            className="osc-group osc-group-companion"
+            data-testid="osc-companion-group"
+          >
+            <span className="osc-group-label">Companion / GO</span>
+            <label
+              className="grid-field osc-arm"
+              title={
+                oscUdpAvailable
+                  ? "Bind UDP listen for Companion / desk GO → record at playhead"
+                  : "UDP listen needs the desktop app — prefs still save for when you open Electron"
+              }
+            >
               <input
-                className="osc-host-input"
-                type="text"
-                value={consoleTarget.host}
-                disabled={consoleTarget.kind !== "wing"}
-                spellCheck={false}
-                title="Wing console IP (UDP OSC). Allow outbound UDP in macOS firewall when sending."
+                type="checkbox"
+                checked={oscUdpAvailable ? oscPrefs.listenEnabled : false}
+                disabled={!oscUdpAvailable}
                 onChange={(e) =>
-                  patchConsoleTarget({ host: e.target.value })
+                  patchOscPrefs({ listenEnabled: e.target.checked })
                 }
               />
+              Listen
             </label>
             <label className="grid-field">
-              Wing port
+              Port
               <input
                 className="osc-port-input"
                 type="number"
                 min={1}
                 max={65535}
-                value={consoleTarget.port}
-                disabled={consoleTarget.kind !== "wing"}
-                title={`Wing OSC UDP port (default ${WING_OSC_DEFAULT_PORT})`}
+                value={oscPrefs.listenPort}
+                title={
+                  oscUdpAvailable
+                    ? "UDP listen port"
+                    : "Saved for desktop — UDP bind is Electron-only"
+                }
                 onChange={(e) =>
-                  patchConsoleTarget({
-                    port:
-                      Number(e.target.value) ||
-                      WING_OSC_DEFAULT_PORT,
+                  patchOscPrefs({
+                    listenPort: Number(e.target.value) || oscPrefs.listenPort,
                   })
                 }
               />
             </label>
             <label
-              className="grid-field osc-arm"
-              title="Log encoded OSC without UDP send — use with a local sniffer or before a real Wing is on the network"
+              className="grid-field"
+              title={`Map desk GO / Companion button to ${OSC_PATHS.go}`}
             >
               <input
                 type="checkbox"
-                checked={consoleTarget.dryRun}
-                disabled={consoleTarget.kind !== "wing"}
+                checked={oscPrefs.recordFromGo}
                 onChange={(e) =>
-                  patchConsoleTarget({ dryRun: e.target.checked })
+                  patchOscPrefs({ recordFromGo: e.target.checked })
                 }
               />
-              Dry-run
+              Record from GO
             </label>
-          </div>
-          <label
-            className="grid-field osc-arm"
-            title={
-              oscUdpAvailable
-                ? "Bind UDP listen for Companion / desk GO → record at playhead"
-                : "UDP listen needs the desktop app — prefs still save for when you open Electron"
-            }
-          >
-            <input
-              type="checkbox"
-              checked={oscUdpAvailable ? oscPrefs.listenEnabled : false}
-              disabled={!oscUdpAvailable}
-              onChange={(e) =>
-                patchOscPrefs({ listenEnabled: e.target.checked })
-              }
-            />
-            Listen
-          </label>
-          <label className="grid-field">
-            Port
-            <input
-              className="osc-port-input"
-              type="number"
-              min={1}
-              max={65535}
-              value={oscPrefs.listenPort}
+            <span
+              className={`sync-status osc-status${oscListening ? " osc-listening" : ""}`}
               title={
-                oscUdpAvailable
-                  ? "UDP listen port"
-                  : "Saved for desktop — UDP bind is Electron-only"
+                oscListenError ??
+                (oscListening
+                  ? "Listening"
+                  : oscUdpAvailable
+                    ? "Off"
+                    : "UDP unavailable in the browser — see Help")
               }
-              onChange={(e) =>
-                patchOscPrefs({
-                  listenPort: Number(e.target.value) || oscPrefs.listenPort,
-                })
-              }
-            />
-          </label>
-          <label
-            className="grid-field"
-            title={`Map desk GO / Companion button to ${OSC_PATHS.go}`}
-          >
-            <input
-              type="checkbox"
-              checked={oscPrefs.recordFromGo}
-              onChange={(e) =>
-                patchOscPrefs({ recordFromGo: e.target.checked })
-              }
-            />
-            Record from GO
-          </label>
-          <span
-            className={`sync-status osc-status${oscListening ? " osc-listening" : ""}`}
-            title={
-              oscListenError ??
-              (oscListening
-                ? "Listening"
+            >
+              <span className="sync-lock-dot" aria-hidden />
+              {oscListening
+                ? `UDP ${oscPrefs.listenPort}`
                 : oscUdpAvailable
-                  ? "Off"
-                  : "UDP unavailable in the browser")
-            }
-          >
-            <span className="sync-lock-dot" aria-hidden />
-            {oscListening
-              ? `UDP ${oscPrefs.listenPort}`
-              : oscUdpAvailable
-                ? oscListenError
-                  ? "Error"
-                  : "Off"
-                : "Desktop only"}
-          </span>
-          <span className="osc-path-hint" title={oscCompanionHelpText()}>
-            {OSC_PATHS.record}
-          </span>
-          <label
-            className="grid-field osc-arm"
-            title={
-              oscUdpAvailable
-                ? "Send optional desk GO to Companion / console"
-                : "UDP send needs the desktop app — prefs still save"
-            }
-          >
-            <input
-              type="checkbox"
-              checked={oscUdpAvailable ? oscPrefs.sendEnabled : false}
-              disabled={!oscUdpAvailable}
-              onChange={(e) =>
-                patchOscPrefs({ sendEnabled: e.target.checked })
-              }
-            />
-            Send
-          </label>
-          <label className="grid-field">
-            Host
-            <input
-              className="osc-host-input"
-              type="text"
-              value={oscPrefs.sendHost}
-              title={
-                oscUdpAvailable
-                  ? "UDP send host (Companion desk GO)"
-                  : "Saved for desktop — UDP send is Electron-only"
-              }
-              spellCheck={false}
-              onChange={(e) => patchOscPrefs({ sendHost: e.target.value })}
-            />
-          </label>
-          <label className="grid-field">
-            Out
-            <input
-              className="osc-port-input"
-              type="number"
-              min={1}
-              max={65535}
-              value={oscPrefs.sendPort}
-              title={
-                oscUdpAvailable
-                  ? "UDP send port (Companion desk GO)"
-                  : "Saved for desktop — UDP send is Electron-only"
-              }
-              onChange={(e) =>
-                patchOscPrefs({
-                  sendPort: Number(e.target.value) || oscPrefs.sendPort,
-                })
-              }
-            />
-          </label>
-          <button
-            type="button"
-            className="osc-send-go"
-            disabled={!oscPrefs.sendEnabled || !oscUdpAvailable}
-            title={
-              oscUdpAvailable
-                ? `Send ${OSC_PATHS.deskGo} (Companion maps to console GO)`
-                : "Desk GO UDP send needs the desktop app"
-            }
-            onClick={() => void sendDeskGo()}
-          >
-            Desk GO
-          </button>
-          {oscLastEvent ? (
-            <span className="osc-last-event" title={oscLastEvent}>
-              {oscLastEvent}
+                  ? oscListenError
+                    ? "Error"
+                    : "Off"
+                  : "Desktop only"}
             </span>
-          ) : null}
-          {consoleTarget.kind === "wing" ? (
-            <div className="osc-dry-log" data-testid="osc-dry-run-log">
-              <div className="osc-dry-log-head">
-                <span>OSC log</span>
-                <button
-                  type="button"
-                  disabled={oscDryRunLog.length === 0}
-                  onClick={() => setOscDryRunLog([])}
-                >
-                  Clear
-                </button>
+            <span className="osc-path-hint" title={oscCompanionHelpText()}>
+              {OSC_PATHS.record}
+            </span>
+            <label
+              className="grid-field osc-arm"
+              title={
+                oscUdpAvailable
+                  ? "Send optional desk GO to Companion / console"
+                  : "UDP send needs the desktop app — prefs still save"
+              }
+            >
+              <input
+                type="checkbox"
+                checked={oscUdpAvailable ? oscPrefs.sendEnabled : false}
+                disabled={!oscUdpAvailable}
+                onChange={(e) =>
+                  patchOscPrefs({ sendEnabled: e.target.checked })
+                }
+              />
+              Send
+            </label>
+            <label className="grid-field">
+              Host
+              <input
+                className="osc-host-input"
+                type="text"
+                value={oscPrefs.sendHost}
+                title={
+                  oscUdpAvailable
+                    ? "UDP send host (Companion desk GO)"
+                    : "Saved for desktop — UDP send is Electron-only"
+                }
+                spellCheck={false}
+                onChange={(e) => patchOscPrefs({ sendHost: e.target.value })}
+              />
+            </label>
+            <label className="grid-field">
+              Out
+              <input
+                className="osc-port-input"
+                type="number"
+                min={1}
+                max={65535}
+                value={oscPrefs.sendPort}
+                title={
+                  oscUdpAvailable
+                    ? "UDP send port (Companion desk GO)"
+                    : "Saved for desktop — UDP send is Electron-only"
+                }
+                onChange={(e) =>
+                  patchOscPrefs({
+                    sendPort: Number(e.target.value) || oscPrefs.sendPort,
+                  })
+                }
+              />
+            </label>
+            <button
+              type="button"
+              className="osc-send-go"
+              disabled={!oscPrefs.sendEnabled || !oscUdpAvailable}
+              title={
+                oscUdpAvailable
+                  ? `Send ${OSC_PATHS.deskGo} (Companion maps to console GO)`
+                  : "Desk GO UDP send needs the desktop app"
+              }
+              onClick={() => void sendDeskGo()}
+            >
+              Desk GO
+            </button>
+            {oscLastEvent ? (
+              <span className="osc-last-event" title={oscLastEvent}>
+                {oscLastEvent}
+              </span>
+            ) : null}
+          </div>
+          <div className="osc-log-disclosure" data-testid="osc-dry-run-log">
+            <button
+              type="button"
+              className={`osc-log-toggle${oscLogOpen ? " open" : ""}`}
+              aria-expanded={oscLogOpen}
+              data-testid="osc-log-toggle"
+              onClick={() => setOscLogOpen((prev) => !prev)}
+            >
+              OSC log {oscLogOpen ? "▴" : "▾"}
+              <span className="osc-log-summary">
+                {oscDryRunLog.length} line{oscDryRunLog.length === 1 ? "" : "s"}
+              </span>
+            </button>
+            {oscLogOpen ? (
+              <div className="osc-dry-log">
+                <div className="osc-dry-log-head">
+                  <span>Recent fire / dry-run</span>
+                  <button
+                    type="button"
+                    disabled={oscDryRunLog.length === 0}
+                    onClick={() => setOscDryRunLog([])}
+                  >
+                    Clear
+                  </button>
+                </div>
+                {oscDryRunLog.length === 0 ? (
+                  <p className="osc-dry-log-empty">
+                    Wing cues log here on playhead cross
+                    {consoleTarget.dryRun ? " (dry-run)" : ""}.
+                  </p>
+                ) : (
+                  <ul>
+                    {oscDryRunLog.slice(0, 12).map((line, i) => (
+                      <li key={`${i}-${line.slice(0, 24)}`} title={line}>
+                        {line}
+                      </li>
+                    ))}
+                  </ul>
+                )}
               </div>
-              {oscDryRunLog.length === 0 ? (
-                <p className="osc-dry-log-empty">
-                  Wing cues log here on playhead cross
-                  {consoleTarget.dryRun ? " (dry-run)" : ""}.
-                </p>
-              ) : (
-                <ul>
-                  {oscDryRunLog.slice(0, 12).map((line, i) => (
-                    <li key={`${i}-${line.slice(0, 24)}`} title={line}>
-                      {line}
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </div>
-          ) : null}
+            ) : null}
+          </div>
         </div>
       ) : null}
       </div>
 
       <div className="workspace">
-        <aside className="panel">
+        <aside className="panel dept-panel">
           <h2>Departments</h2>
-          {showPyroDeptSafety ? (
-            <p className="safety dept-pyro-safety" role="note">
-              {PYRO_SAFETY_COPY}
-            </p>
-          ) : null}
           <p
             className="dept-place-legend"
             title={`Checked departments receive Cue at playhead / ${shortcutLabel("placeCue")}. Double-click a track to place on that track only. Hold Alt for free placement. Select a cue → Copy to… for other departments.`}
@@ -5260,125 +5292,155 @@ export function App() {
               );
             })}
           </ul>
-          <div className="dept-form">
-            <input
-              type="text"
-              placeholder="New department"
-              value={newDeptName}
-              disabled={editsLocked}
-              onChange={(e) => setNewDeptName(e.target.value)}
-            />
-            <input
-              type="color"
-              value={newDeptColor}
-              disabled={editsLocked}
-              onChange={(e) => setNewDeptColor(e.target.value)}
-              aria-label="Department color"
-            />
+          <div className="dept-links">
             <button
               type="button"
+              className="dept-link"
+              data-testid="dept-admin-toggle"
               disabled={editsLocked}
-              title={editsLocked ? SHOW_MODE_BANNER : undefined}
+              title={
+                editsLocked
+                  ? SHOW_MODE_BANNER
+                  : deptAdminOpen
+                    ? "Hide department add / rename"
+                    : "Add or rename departments"
+              }
               onClick={() => {
-                if (!allowShowEdit("addDepartment", "add department")) return;
-                if (!newDeptName.trim()) return;
-                setProject((p) => {
-                  const next = addDepartment(
-                    p.departments,
-                    { name: newDeptName, color: newDeptColor },
-                    createId,
-                  );
-                  setActiveDeptId(next[next.length - 1]!.id);
-                  return touchProject({ ...p, departments: next });
-                });
-                setNewDeptName("");
+                if (editsLocked) return;
+                setDeptAdminOpen((prev) => !prev);
               }}
             >
-              Add department
+              {deptAdminOpen ? "Done" : "+ Department"}
             </button>
-            {activeDeptId && (
-              <>
-                <input
-                  type="text"
-                  value={
-                    project.departments.find((d) => d.id === activeDeptId)?.name ??
-                    ""
-                  }
-                  disabled={editsLocked}
-                  readOnly={editsLocked}
-                  onChange={(e) => {
-                    if (!allowShowEdit("renameDepartment", "rename department"))
-                      return;
-                    setProject((p) =>
-                      touchProject({
-                        ...p,
-                        departments: renameDepartment(
-                          p.departments,
-                          activeDeptId,
-                          e.target.value,
-                        ),
-                      }),
-                    );
-                  }}
-                  aria-label="Rename active department"
-                />
-                <input
-                  type="color"
-                  value={
-                    project.departments.find((d) => d.id === activeDeptId)
-                      ?.color ?? "#888"
-                  }
-                  disabled={editsLocked}
-                  onChange={(e) => {
-                    if (
-                      !allowShowEdit("recolorDepartment", "recolor department")
-                    )
-                      return;
-                    setProject((p) =>
-                      touchProject({
-                        ...p,
-                        departments: recolorDepartment(
-                          p.departments,
-                          activeDeptId,
-                          e.target.value,
-                        ),
-                      }),
-                    );
-                  }}
-                  aria-label="Recolor active department"
-                />
-              </>
-            )}
+            {project.departments.length >= 2 && !trackCopyPanelOpen ? (
+              <button
+                type="button"
+                className="dept-link"
+                data-testid="track-copy-open"
+                disabled={editsLocked}
+                title={
+                  editsLocked
+                    ? SHOW_MODE_BANNER
+                    : "Copy every cue from one department track onto another (same times, new cue numbers) — not section copy"
+                }
+                onClick={() => {
+                  if (!allowShowEdit("copyCue", "copy cue")) return;
+                  const source =
+                    (activeDeptId &&
+                      project.departments.find((d) => d.id === activeDeptId)) ||
+                    project.departments[0]!;
+                  const target =
+                    project.departments.find((d) => d.id !== source.id) ??
+                    project.departments[1]!;
+                  setTrackCopySourceId(source.id);
+                  setTrackCopyTargetId(target.id);
+                  setTrackCopyPanelOpen(true);
+                }}
+              >
+                Copy cues…
+              </button>
+            ) : null}
           </div>
+          {deptAdminOpen ? (
+            <div className="dept-form" data-testid="dept-admin-form">
+              <input
+                type="text"
+                placeholder="New department"
+                value={newDeptName}
+                disabled={editsLocked}
+                onChange={(e) => setNewDeptName(e.target.value)}
+              />
+              <input
+                type="color"
+                value={newDeptColor}
+                disabled={editsLocked}
+                onChange={(e) => setNewDeptColor(e.target.value)}
+                aria-label="Department color"
+              />
+              <button
+                type="button"
+                disabled={editsLocked}
+                title={editsLocked ? SHOW_MODE_BANNER : undefined}
+                onClick={() => {
+                  if (!allowShowEdit("addDepartment", "add department")) return;
+                  if (!newDeptName.trim()) return;
+                  setProject((p) => {
+                    const next = addDepartment(
+                      p.departments,
+                      { name: newDeptName, color: newDeptColor },
+                      createId,
+                    );
+                    setActiveDeptId(next[next.length - 1]!.id);
+                    return touchProject({ ...p, departments: next });
+                  });
+                  setNewDeptName("");
+                }}
+              >
+                Add department
+              </button>
+              {activeDeptId ? (
+                <>
+                  <input
+                    type="text"
+                    value={
+                      project.departments.find((d) => d.id === activeDeptId)
+                        ?.name ?? ""
+                    }
+                    disabled={editsLocked}
+                    readOnly={editsLocked}
+                    onChange={(e) => {
+                      if (
+                        !allowShowEdit("renameDepartment", "rename department")
+                      )
+                        return;
+                      setProject((p) =>
+                        touchProject({
+                          ...p,
+                          departments: renameDepartment(
+                            p.departments,
+                            activeDeptId,
+                            e.target.value,
+                          ),
+                        }),
+                      );
+                    }}
+                    aria-label="Rename active department"
+                  />
+                  <input
+                    type="color"
+                    value={
+                      project.departments.find((d) => d.id === activeDeptId)
+                        ?.color ?? "#888"
+                    }
+                    disabled={editsLocked}
+                    onChange={(e) => {
+                      if (
+                        !allowShowEdit(
+                          "recolorDepartment",
+                          "recolor department",
+                        )
+                      )
+                        return;
+                      setProject((p) =>
+                        touchProject({
+                          ...p,
+                          departments: recolorDepartment(
+                            p.departments,
+                            activeDeptId,
+                            e.target.value,
+                          ),
+                        }),
+                      );
+                    }}
+                    aria-label="Recolor active department"
+                  />
+                </>
+              ) : null}
+            </div>
+          ) : null}
           {project.departments.length >= 2 ? (
             <div className="copy-to-panel track-copy-panel">
-              {!trackCopyPanelOpen ? (
-                <button
-                  type="button"
-                  data-testid="track-copy-open"
-                  disabled={editsLocked}
-                  title={
-                    editsLocked
-                      ? SHOW_MODE_BANNER
-                      : "Copy every cue from one department track onto another (same times, new cue numbers) — not section copy"
-                  }
-                  onClick={() => {
-                    if (!allowShowEdit("copyCue", "copy cue")) return;
-                    const source =
-                      (activeDeptId &&
-                        project.departments.find((d) => d.id === activeDeptId)) ||
-                      project.departments[0]!;
-                    const target =
-                      project.departments.find((d) => d.id !== source.id) ??
-                      project.departments[1]!;
-                    setTrackCopySourceId(source.id);
-                    setTrackCopyTargetId(target.id);
-                    setTrackCopyPanelOpen(true);
-                  }}
-                >
-                  Copy track cues…
-                </button>
-              ) : (
+              {trackCopyPanelOpen ? (
                 <>
                   <p className="copy-to-label">Copy all cues between tracks</p>
                   <p className="hint">
@@ -5493,7 +5555,7 @@ export function App() {
                     </button>
                   </div>
                 </>
-              )}
+              ) : null}
             </div>
           ) : null}
         </aside>
@@ -5695,13 +5757,55 @@ export function App() {
           </div>
         </main>
 
-        <aside className="panel">
+        <aside className="panel right-rail" data-testid="right-rail">
+          <div className="rail-tabs" role="tablist" aria-label="Right column">
+            <button
+              type="button"
+              role="tab"
+              className={rightRailTab === "inspector" ? "active" : ""}
+              aria-selected={rightRailTab === "inspector"}
+              data-testid="rail-tab-inspector"
+              onClick={() => {
+                setRightRailTab("inspector");
+                setCueLibraryOpen(false);
+              }}
+            >
+              Inspector
+            </button>
+            <button
+              type="button"
+              role="tab"
+              className={rightRailTab === "cues" ? "active" : ""}
+              aria-selected={rightRailTab === "cues"}
+              data-testid="rail-tab-cues"
+              onClick={() => {
+                setRightRailTab("cues");
+                setCueLibraryOpen(false);
+              }}
+            >
+              Cues
+            </button>
+            <button
+              type="button"
+              role="tab"
+              className={rightRailTab === "library" ? "active" : ""}
+              aria-selected={rightRailTab === "library"}
+              data-testid="rail-tab-library"
+              onClick={() => {
+                setRightRailTab("library");
+                setCueLibraryOpen(true);
+                setLibrarySaveDraft(null);
+              }}
+            >
+              Library
+            </button>
+          </div>
+          {rightRailTab === "inspector" ? (
+            <div className="rail-panel" role="tabpanel" data-testid="rail-panel-inspector">
+              {showSectionsList ? (
+                <div className="rail-sections">
           <h2>Sections</h2>
-          {project.sections.length === 0 ? (
-            <p className="cue-list-empty">
-              No sections — enable Sections and drag on the lane
-            </p>
-          ) : (
+          {project.sections.length > 0 ? (
             <ul className="cue-list section-list" data-testid="section-list">
               {[...project.sections]
                 .sort((a, b) => a.tStart - b.tStart)
@@ -5845,7 +5949,7 @@ export function App() {
                   );
                 })}
             </ul>
-          )}
+          ) : null}
           {project.sections.length >= 2 ? (
             <div className="copy-to-panel section-copy-panel">
               {!sectionCopyPanelOpen ? (
@@ -6035,6 +6139,11 @@ export function App() {
                 </>
               )}
             </div>
+          ) : null}
+                </div>
+              ) : null}
+          {selectedCueIds.length === 0 ? (
+            <p className="cue-list-empty">Select a cue to inspect</p>
           ) : null}
           {selectedCueIds.length > 0 && (
             <div className="inspector">
@@ -6240,21 +6349,9 @@ export function App() {
                         if (!allowShowEdit("updateCue", "save cue template"))
                           return;
                         setLibrarySaveDraft(selectedCue.label || "Cue");
-                        setCueLibraryOpen(false);
                       }}
                     >
                       Save to library…
-                    </button>
-                    <button
-                      type="button"
-                      title="Browse personal cue templates"
-                      data-testid="cue-library-open"
-                      onClick={() => {
-                        setLibrarySaveDraft(null);
-                        setCueLibraryOpen(true);
-                      }}
-                    >
-                      Library…
                     </button>
                   </div>
                 )}
@@ -6424,9 +6521,10 @@ export function App() {
               </div>
               <button
                 type="button"
-                className="danger"
+                className="inspector-delete"
                 disabled={editsLocked}
-                title={editsLocked ? SHOW_MODE_BANNER : undefined}
+                title={editsLocked ? SHOW_MODE_BANNER : "Delete selected cue(s)"}
+                data-testid="inspector-delete-cue"
                 onClick={() => {
                   if (!allowShowEdit("deleteCue", "delete cue")) return;
                   setProject((p) => {
@@ -6443,6 +6541,10 @@ export function App() {
               </button>
             </div>
           )}
+            </div>
+          ) : null}
+          {rightRailTab === "cues" ? (
+            <div className="rail-panel" role="tabpanel" data-testid="rail-panel-cues">
           <h2>Cues</h2>
           {project.cues.length === 0 ? (
             <p className="cue-list-empty">
@@ -6506,6 +6608,37 @@ export function App() {
               })}
           </ul>
           )}
+            </div>
+          ) : null}
+          {rightRailTab === "library" ? (
+            <div className="rail-panel" role="tabpanel" data-testid="rail-panel-library">
+              <Suspense fallback={null}>
+                <CueLibraryPanel
+                  open
+                  embedded
+                  entries={cueLibrary.entries}
+                  hasSelectedCue={selectedCueIds.length === 1}
+                  editsLocked={editsLocked}
+                  onClose={() => {
+                    setCueLibraryOpen(false);
+                    setLibrarySaveDraft(null);
+                    setRightRailTab(
+                      selectedCueIds.length > 0 ? "inspector" : "cues",
+                    );
+                  }}
+                  onInsertAtPlayhead={insertLibraryEntryAtPlayhead}
+                  onApplyToSelected={applyLibraryEntryToSelected}
+                  onDelete={(id) => {
+                    persistCueLibrary(removeLibraryEntry(cueLibrary, id));
+                    setStatus("Removed template from cue library");
+                  }}
+                  onRename={(id, name) => {
+                    persistCueLibrary(renameLibraryEntry(cueLibrary, id, name));
+                  }}
+                />
+              </Suspense>
+            </div>
+          ) : null}
         </aside>
       </div>
 

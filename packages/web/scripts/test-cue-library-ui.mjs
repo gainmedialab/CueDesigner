@@ -36,8 +36,9 @@ assert.match(prefs, /cuedesigner\.cueLibrary\.v1/);
 
 const css = read("packages/web/src/styles.css");
 assert.match(css, /\.cue-library-panel/);
-assert.match(css, /\.cue-library-float/);
 assert.match(css, /\.cue-library-inspector/);
+assert.match(app, /rail-tab-library/);
+assert.match(app, /embedded/);
 
 const help = read("packages/web/src/helpContent.ts");
 assert.match(help, /Cue library/);

@@ -28,6 +28,7 @@ export type CueDesktopFileAction =
   | "new"
   | "open"
   | "open-shared"
+  | "import-audio"
   | "import-tempo-midi"
   | "save"
   | "share"
@@ -36,6 +37,12 @@ export type CueDesktopFileAction =
   | "timecode"
   /** Window → Tempo Track (show / hide tempo lane). */
   | "tempo-track"
+  /** Window → Sections Track. */
+  | "sections-track"
+  /** Window → OSC Log… */
+  | "osc-log"
+  /** Window → Cue Library… */
+  | "cue-library"
   /** Help → ShowCueDesigner Help… */
   | "help"
   /** Help → Keyboard Shortcuts… */
@@ -89,12 +96,16 @@ const FILE_ACTIONS = new Set<CueDesktopFileAction>([
   "new",
   "open",
   "open-shared",
+  "import-audio",
   "import-tempo-midi",
   "save",
   "share",
   "export",
   "timecode",
   "tempo-track",
+  "sections-track",
+  "osc-log",
+  "cue-library",
   "help",
   "shortcuts",
   "help-alpha",
