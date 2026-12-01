@@ -17,4 +17,5 @@ export * from "./osc.js";
 export * from "./deskPack.js";
 export * from "./deskPacks/wing.js";
 export * from "./consoleFire.js";
+export * from "./cueLibrary.js";
 export * from "./export/index.js";

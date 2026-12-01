@@ -92,11 +92,12 @@ Timeline cues can fire a broad Wing OSC pack (channels / DCA / buses / mains / m
 2. Set **Wing IP** + **Wing port** (UDP **2223** is the documented OSC port)
 3. Leave **Dry-run** on until you verify messages in the OSC log (or an OSC sniffer such as Protokol / `oscdump`)
 4. Select a cue → Inspector **Console** → **+ Add action** (search “snap…” / “mute…”); order matters; **Advanced OSC** shows encoded paths
-5. Play through the cue — dry-run logs each message; turn Dry-run off to send to the Wing
-6. macOS **Firewall**: allow ShowCueDesigner outbound UDP when sending to a real console
-7. Show-item recall (`/$ctl/lib/$actionidx` + `GO`) needs an **open Show** on the Wing — Wing Edit alone is not a guaranteed OSC target
+5. **Save to library…** stores the cue’s console actions (+ label/note/fields) in a personal device library (Window → **Cue Library…**); **Insert at playhead** / **Apply actions** recalls without rebuilding OSC
+6. Play through the cue — dry-run logs each message; turn Dry-run off to send to the Wing
+7. macOS **Firewall**: allow ShowCueDesigner outbound UDP when sending to a real console
+8. Show-item recall (`/$ctl/lib/$actionidx` + `GO`) needs an **open Show** on the Wing — Wing Edit alone is not a guaranteed OSC target
 
-Planning/export pyro safety copy is unchanged. No pyro arm/fire OSC paths.
+Planning/export pyro safety copy is unchanged. No pyro arm/fire OSC paths. Wing pack catalog is unchanged by the cue library.
 
 ## Icons
 

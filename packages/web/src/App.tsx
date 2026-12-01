@@ -1,5 +1,7 @@
 import {
   addDepartment,
+  applyLibraryEntryToCue,
+  captureCueToLibrary,
   clampBpm,
   clampTimelineZoom,
   copyAllCuesBetweenDepartments,
@@ -11,6 +13,7 @@ import {
   createCue,
   createId,
   createProject,
+  draftCueFromLibraryEntry,
   cuesInSection,
   COUNTDOWN_DEPT_SCOPES,
   deleteCue,
@@ -70,10 +73,13 @@ import {
   normalizeConsoleTarget,
   oscCompanionHelpText,
   planConsoleFiresForCrossing,
+  removeLibraryEntry,
+  renameLibraryEntry,
   resolveOscAddress,
   summarizeCueConsole,
   tempoMapFromSettings,
   updateConsoleTarget,
+  upsertLibraryEntry,
   TIME_DISPLAY_MODES,
   timeDisplayModeLabel,
   timeFieldLabel,
@@ -83,9 +89,12 @@ import {
   updateCue,
   updateSettings,
   type AppEditMode,
+  type ApplyLibraryMode,
   type ConsoleTarget,
   type CountdownDeptScope,
   type Cue,
+  type CueLibraryEntry,
+  type CueLibraryStore,
   type FrameRateLabel,
   type GridResolution,
   type OscMessage,
@@ -148,10 +157,17 @@ import {
   loadSectionsTrackVisible,
   saveSectionsTrackVisible,
 } from "./sectionsTrackPrefs";
+import {
+  loadCueLibrary,
+  saveCueLibrary,
+} from "./cueLibraryPrefs";
 
 /** Deferred UI — keeps the cold-start JS chunk lean until panels open. */
 const ShortcutSettings = lazy(() =>
   import("./ShortcutSettings").then((m) => ({ default: m.ShortcutSettings })),
+);
+const CueLibraryPanel = lazy(() =>
+  import("./CueLibraryPanel").then((m) => ({ default: m.CueLibraryPanel })),
 );
 const HelpPanel = lazy(() =>
   import("./HelpPanel").then((m) => ({ default: m.HelpPanel })),
@@ -375,6 +391,13 @@ export function App() {
   const [helpOpen, setHelpOpen] = useState(false);
   /** Customize shortcuts panel (progressive disclosure from shortcuts popover). */
   const [shortcutSettingsOpen, setShortcutSettingsOpen] = useState(false);
+  /** Personal cue template library (project-agnostic localStorage). */
+  const [cueLibrary, setCueLibrary] = useState<CueLibraryStore>(() =>
+    loadCueLibrary(),
+  );
+  const [cueLibraryOpen, setCueLibraryOpen] = useState(false);
+  /** Inline save-name draft when capturing the selected cue. */
+  const [librarySaveDraft, setLibrarySaveDraft] = useState<string | null>(null);
   /** Full operator Help panel (Help → ShowCueDesigner Help…). */
   const [docsHelpOpen, setDocsHelpOpen] = useState(false);
   const [helpSectionId, setHelpSectionId] =
@@ -424,6 +447,8 @@ export function App() {
   docsHelpOpenRef.current = docsHelpOpen;
   const shortcutSettingsOpenRef = useRef(shortcutSettingsOpen);
   shortcutSettingsOpenRef.current = shortcutSettingsOpen;
+  const cueLibraryOpenRef = useRef(cueLibraryOpen);
+  cueLibraryOpenRef.current = cueLibraryOpen;
   const fileMenuOpenRef = useRef(fileMenuOpen);
   fileMenuOpenRef.current = fileMenuOpen;
   const windowMenuOpenRef = useRef(windowMenuOpen);
@@ -473,6 +498,20 @@ export function App() {
     setShellDrawer(null);
     setHelpOpen(false);
     setDocsHelpOpen(false);
+    setCueLibraryOpen(false);
+    setFileMenuOpen(false);
+    setWindowMenuOpen(false);
+    setHelpMenuOpen(false);
+  }, []);
+
+  /** Window → Cue Library… — personal templates (device-local). */
+  const openCueLibraryFromMenu = useCallback(() => {
+    setCueLibraryOpen(true);
+    setLibrarySaveDraft(null);
+    setShellDrawer(null);
+    setHelpOpen(false);
+    setDocsHelpOpen(false);
+    setShortcutSettingsOpen(false);
     setFileMenuOpen(false);
     setWindowMenuOpen(false);
     setHelpMenuOpen(false);
@@ -1626,6 +1665,13 @@ export function App() {
           setTimecodePanelOpen(false);
           return;
         }
+        if (cueLibraryOpenRef.current) {
+          e.preventDefault();
+          e.stopPropagation();
+          setCueLibraryOpen(false);
+          setLibrarySaveDraft(null);
+          return;
+        }
         if (
           fileMenuOpenRef.current ||
           windowMenuOpenRef.current ||
@@ -1648,6 +1694,8 @@ export function App() {
 
       // Customize panel owns rebind capture — don't fire transport actions.
       if (shortcutSettingsOpenRef.current) return;
+      // Cue library search/rename owns typing — skip transport shortcuts.
+      if (cueLibraryOpenRef.current) return;
 
       // Web File accelerators (Electron uses the native File menu instead).
       // Always ⌘/Ctrl+letter — independent of remapped bare transport keys.
@@ -2361,6 +2409,123 @@ export function App() {
     );
   };
   placeAtPlayheadRef.current = placeAtPlayhead;
+
+  const persistCueLibrary = useCallback((next: CueLibraryStore) => {
+    setCueLibrary(next);
+    saveCueLibrary(next);
+  }, []);
+
+  const saveSelectedCueToLibrary = useCallback(() => {
+    const cue =
+      selectedCueIds.length === 1
+        ? project.cues.find((c) => c.id === selectedCueIds[0])
+        : undefined;
+    if (!cue) return;
+    if (!allowShowEdit("updateCue", "save cue template")) return;
+    const name = (librarySaveDraft ?? cue.label).trim() || cue.label;
+    const entry = captureCueToLibrary(cue, name, createId);
+    persistCueLibrary(upsertLibraryEntry(cueLibrary, entry));
+    setLibrarySaveDraft(null);
+    setCueLibraryOpen(true);
+    const n = entry.console?.actions.length ?? 0;
+    setStatus(
+      n > 0
+        ? `Saved “${entry.name}” to cue library (${n} console action${n === 1 ? "" : "s"})`
+        : `Saved “${entry.name}” to cue library`,
+    );
+  }, [
+    selectedCueIds,
+    project.cues,
+    librarySaveDraft,
+    cueLibrary,
+    persistCueLibrary,
+    allowShowEdit,
+  ]);
+
+  const insertLibraryEntryAtPlayhead = useCallback(
+    (entry: CueLibraryEntry) => {
+      if (!allowShowEdit("createCue", "create cue")) return;
+      const targets =
+        placeDeptIds.length > 0
+          ? placeDeptIds
+          : activeDeptId
+            ? [activeDeptId]
+            : [];
+      if (targets.length === 0) {
+        setStatus("Select a Place-on department before inserting from library.");
+        return;
+      }
+      const tAbs = applySnap(currentTime, project.settings, false);
+      let nextCues = project.cues;
+      const createdIds: string[] = [];
+      for (const departmentId of targets) {
+        const id = createId();
+        const draft = draftCueFromLibraryEntry({
+          entry,
+          id,
+          tAbs,
+          departmentId,
+          cueNoDept: nextDeptCueNumber(nextCues, departmentId),
+          idFactory: createId,
+        });
+        nextCues = placeCue(nextCues, draft);
+        createdIds.push(id);
+      }
+      if (createdIds.length === 0) return;
+      setProject((p) => touchProject({ ...p, cues: nextCues }));
+      setSelectedCueIds(createdIds);
+      setStatus(
+        `Inserted “${entry.name}” at ${formatTime(tAbs, timeMode, project.settings)}${
+          createdIds.length > 1 ? ` on ${createdIds.length} departments` : ""
+        }`,
+      );
+    },
+    [
+      allowShowEdit,
+      placeDeptIds,
+      activeDeptId,
+      currentTime,
+      project.settings,
+      project.cues,
+      timeMode,
+    ],
+  );
+
+  const applyLibraryEntryToSelected = useCallback(
+    (entry: CueLibraryEntry, mode: ApplyLibraryMode) => {
+      if (selectedCueIds.length !== 1) {
+        setStatus("Select one cue to apply a library template.");
+        return;
+      }
+      const cueId = selectedCueIds[0]!;
+      const cue = project.cues.find((c) => c.id === cueId);
+      if (!cue) {
+        setStatus("Select one cue to apply a library template.");
+        return;
+      }
+      if (!allowShowEdit("updateCue", "edit cue")) return;
+      const patched = applyLibraryEntryToCue(cue, entry, mode, createId);
+      setProject((p) =>
+        touchProject({
+          ...p,
+          cues: updateCue(p.cues, cue.id, {
+            label: patched.label,
+            note: patched.note,
+            fadeSec: patched.fadeSec,
+            fields: patched.fields,
+            console: patched.console,
+          }),
+        }),
+      );
+      const n = patched.console?.actions.length ?? 0;
+      setStatus(
+        mode === "actions"
+          ? `Applied console actions from “${entry.name}” (${n})`
+          : `Applied template “${entry.name}” to selected cue`,
+      );
+    },
+    [selectedCueIds, project.cues, allowShowEdit],
+  );
 
   const onLanePointer = (e: ReactPointerEvent<HTMLDivElement>, deptId: string) => {
     const lane = e.currentTarget;
@@ -3220,6 +3385,19 @@ export function App() {
                       </span>
                     </button>
                   </li>
+                  <li role="none">
+                    <button
+                      type="button"
+                      role="menuitem"
+                      title="Personal cue templates on this device"
+                      data-testid="window-cue-library"
+                      onClick={() => {
+                        openCueLibraryFromMenu();
+                      }}
+                    >
+                      <span>Cue Library…</span>
+                    </button>
+                  </li>
                 </ul>
               ) : null}
             </div>
@@ -3758,6 +3936,32 @@ export function App() {
             onClose={() => setDocsHelpOpen(false)}
             onOpenShortcuts={() => openShortcutsHelp()}
           />
+        </Suspense>
+      ) : null}
+
+      {cueLibraryOpen ? (
+        <Suspense fallback={null}>
+          <div className="cue-library-float" data-testid="cue-library-float">
+            <CueLibraryPanel
+              open={cueLibraryOpen}
+              entries={cueLibrary.entries}
+              hasSelectedCue={selectedCueIds.length === 1}
+              editsLocked={editsLocked}
+              onClose={() => {
+                setCueLibraryOpen(false);
+                setLibrarySaveDraft(null);
+              }}
+              onInsertAtPlayhead={insertLibraryEntryAtPlayhead}
+              onApplyToSelected={applyLibraryEntryToSelected}
+              onDelete={(id) => {
+                persistCueLibrary(removeLibraryEntry(cueLibrary, id));
+                setStatus("Removed template from cue library");
+              }}
+              onRename={(id, name) => {
+                persistCueLibrary(renameLibraryEntry(cueLibrary, id, name));
+              }}
+            />
+          </div>
         </Suspense>
       ) : null}
 
@@ -5981,6 +6185,80 @@ export function App() {
               >
                 Snap to grid
               </button>
+              <div
+                className="cue-library-inspector"
+                data-testid="cue-library-inspector"
+              >
+                {librarySaveDraft != null ? (
+                  <form
+                    className="cue-library-save-form"
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      saveSelectedCueToLibrary();
+                    }}
+                  >
+                    <label>
+                      Library name
+                      <input
+                        type="text"
+                        value={librarySaveDraft}
+                        autoFocus
+                        disabled={editsLocked}
+                        data-testid="cue-library-save-name"
+                        onChange={(e) => setLibrarySaveDraft(e.target.value)}
+                      />
+                    </label>
+                    <div className="cue-library-save-actions">
+                      <button
+                        type="submit"
+                        disabled={editsLocked || !librarySaveDraft.trim()}
+                        data-testid="cue-library-save-confirm"
+                      >
+                        Save
+                      </button>
+                      <button
+                        type="button"
+                        className="cue-library-secondary"
+                        onClick={() => setLibrarySaveDraft(null)}
+                      >
+                        Cancel
+                      </button>
+                    </div>
+                  </form>
+                ) : (
+                  <div className="cue-library-inspector-row">
+                    <button
+                      type="button"
+                      disabled={editsLocked}
+                      title={
+                        editsLocked
+                          ? SHOW_MODE_BANNER
+                          : "Save this cue’s console actions and fields to your personal library"
+                      }
+                      data-testid="cue-library-save"
+                      onClick={() => {
+                        if (!allowShowEdit("updateCue", "save cue template"))
+                          return;
+                        setLibrarySaveDraft(selectedCue.label || "Cue");
+                        setCueLibraryOpen(false);
+                      }}
+                    >
+                      Save to library…
+                    </button>
+                    <button
+                      type="button"
+                      title="Browse personal cue templates"
+                      data-testid="cue-library-open"
+                      onClick={() => {
+                        setLibrarySaveDraft(null);
+                        setCueLibraryOpen(true);
+                      }}
+                    >
+                      Library…
+                    </button>
+                  </div>
+                )}
+              </div>
               {wingPack ? (
                 <ConsoleCueInspector
                   pack={wingPack}
