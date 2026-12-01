@@ -86,7 +86,7 @@ Alpha builds are **unsigned** and **not notarized**. Right-click → Open, or `x
 
 ## Behringer Wing OSC (console cues)
 
-Timeline cues can fire a curated Wing OSC pack (snapshots / mutes / DCA) — complementary to Companion, not a full remote mixer.
+Timeline cues can fire a broad Wing OSC pack (channels / DCA / buses / mains / matrices / aux / mute groups / sends / EQ / FX / USB / show) — complementary to Companion, not a full remote mixer. Prefer completeness for layout; soak critical paths on hardware.
 
 1. Open the **OSC** drawer → **Desk = Behringer Wing**
 2. Set **Wing IP** + **Wing port** (UDP **2223** is the documented OSC port)

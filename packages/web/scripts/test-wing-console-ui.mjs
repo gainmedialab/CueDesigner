@@ -32,11 +32,17 @@ assert.match(inspector, /isConsoleNumericDraft/);
 assert.match(inspector, /parseConsoleNumericParam/);
 assert.match(inspector, /inputMode=\{kind === "float" \? "decimal" : "numeric"\}/);
 assert.match(inspector, /\.select\(\)/);
+// Nested category chips for large pack browse
+assert.match(inspector, /deriveCategoryChips/);
+assert.match(inspector, /Action subcategory/);
+assert.match(inspector, /console-cat-row-sub/);
 
 const css = read("packages/web/src/styles.css");
 assert.match(css, /\.console-inspector/);
 assert.match(css, /\.osc-dry-log/);
 assert.match(css, /\.console-cue-chip/);
+assert.match(css, /\.console-cat-row-sub/);
+assert.match(css, /\.console-picker-meta/);
 
 const help = read("packages/web/src/helpContent.ts");
 assert.match(help, /Behringer Wing/);
