@@ -175,13 +175,26 @@ assert.match(alphaMd, /hdiutil detach/);
 assert.match(alphaMd, /git checkout main/);
 assert.match(alphaMd, /Local Network/);
 assert.match(alphaMd, /EHOSTUNREACH/);
+assert.match(alphaMd, /mDNS|NSBonjourServices/);
 assert.match(builderYml, /NSLocalNetworkUsageDescription/);
+assert.match(builderYml, /NSBonjourServices/);
+assert.match(builderYml, /_osc\._udp/);
+assert.match(builderYml, /_showcuedesigner\._udp/);
 const oscUdpSrc = fs.readFileSync(
   path.join(__dirname, "../../electron/src/oscUdp.ts"),
   "utf8",
 );
 assert.match(oscUdpSrc, /preferredLocalIpv4/);
 assert.match(oscUdpSrc, /Privacy & Security → Local Network/);
+assert.match(oscUdpSrc, /com\.gainmedialab\.showcuedesigner/);
+const localNetworkProbeSrc = fs.readFileSync(
+  path.join(__dirname, "../../electron/src/localNetworkProbe.ts"),
+  "utf8",
+);
+assert.match(localNetworkProbeSrc, /224\.0\.0\.251/);
+assert.match(localNetworkProbeSrc, /probeLocalNetworkAccessOnce/);
+assert.match(mainSrc, /probeLocalNetworkAccessOnce/);
+assert.match(mainSrc, /localNetworkProbe/);
 
 console.log(
   JSON.stringify({
@@ -192,5 +205,6 @@ console.log(
     helpMenu: true,
     unsignedMac: true,
     localNetworkPrivacy: true,
+    localNetworkProbe: true,
   }),
 );

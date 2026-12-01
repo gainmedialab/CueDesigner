@@ -164,7 +164,7 @@ export const HELP_SECTIONS: HelpSection[] = [
       "Playhead cross fires actions in order; continue + log on send failure",
       "In (Companion): /cuedesigner/record, /cue/record, /go (when Record from GO), /record/free, transport play/pause/stop/toggle",
       "Out Companion Desk GO: /cuedesigner/desk/go when Send is enabled (separate from Wing target)",
-      "macOS: allow ShowCueDesigner outbound UDP in Firewall; on Sequoia+ also enable Local Network (EHOSTUNREACH while Terminal ping works = privacy deny)",
+      "macOS: allow ShowCueDesigner outbound UDP in Firewall; on Sequoia+ Allow Local Network when prompted at launch (EHOSTUNREACH while Terminal ping works = privacy deny — enable ShowCueDesigner, not CueDesigner)",
       "Show Mode still blocks record/edits; console fire still runs",
       "No pyro arm/fire OSC paths — planning/export safety copy unchanged",
     ],

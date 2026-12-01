@@ -2890,7 +2890,14 @@ export function App() {
           });
           if (!result.ok) {
             appendOscLog(`[fail] ${context}: ${preview} — ${result.error}`);
-            setStatus(`Wing OSC send failed: ${result.error}`);
+            const lnaDenied = /EHOSTUNREACH|Local Network/i.test(
+              result.error ?? "",
+            );
+            setStatus(
+              lnaDenied
+                ? `Wing OSC blocked (Local Network?): ${result.error}`
+                : `Wing OSC send failed: ${result.error}`,
+            );
             continue;
           }
           appendOscLog(
@@ -3016,7 +3023,12 @@ export function App() {
       packetBase64: uint8ArrayToBase64(packet),
     });
     if (!result.ok) {
-      setStatus(`OSC Send failed: ${result.error}`);
+      const lnaDenied = /EHOSTUNREACH|Local Network/i.test(result.error ?? "");
+      setStatus(
+        lnaDenied
+          ? `OSC Send blocked (Local Network?): ${result.error}`
+          : `OSC Send failed: ${result.error}`,
+      );
       setOscLastEvent(`Send failed: ${result.error}`);
       return;
     }
@@ -4973,7 +4985,7 @@ export function App() {
                       type="text"
                       value={consoleTarget.host}
                       spellCheck={false}
-                      title="Wing console IP (UDP OSC). Allow outbound UDP in macOS firewall when sending."
+                      title="Wing console IP (UDP OSC). On macOS Sequoia+, Allow Local Network for ShowCueDesigner when prompted; Firewall must allow outbound UDP."
                       onChange={(e) =>
                         patchConsoleTarget({ host: e.target.value })
                       }

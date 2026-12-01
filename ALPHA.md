@@ -88,7 +88,7 @@ Alpha builds are **unsigned** and **not notarized**. Right-click → Open, or `x
 
 OSC drawer → Desk = Wing → IP + UDP **2223**; Dry-run logs without send. Cue Inspector **Console** adds ordered pack actions from a broad Wing catalog (nested category chips). **Save to library…** / Window → **Cue Library…** stores personal console-action templates on this device for recall. Playhead cross fires them (continue + log on failure).
 
-**macOS Sequoia Local Network:** Terminal `ping` to the Wing can succeed while ShowCueDesigner UDP fails with **`EHOSTUNREACH`** — CLI tools are exempt from Local Network privacy. After installing a build that includes `NSLocalNetworkUsageDescription`, allow **ShowCueDesigner** under **System Settings → Privacy & Security → Local Network**, quit/relaunch the app, and retry. If the app never appears in that list, the DMG is too old — rebuild from current `main`. Full notes: `docs/alpha-testing.md`.
+**macOS Sequoia Local Network:** On first launch after install, macOS should prompt **Allow** local network for **ShowCueDesigner** (mDNS probe at ready). Terminal `ping` to the Wing can succeed while app UDP fails with **`EHOSTUNREACH`** — CLI tools are exempt. Enable **ShowCueDesigner** (not the old **CueDesigner** row) under **System Settings → Privacy & Security → Local Network**, quit/relaunch, and retry. Builds need `NSLocalNetworkUsageDescription` + `NSBonjourServices` in Info.plist. Full notes: `docs/alpha-testing.md`.
 
 ## Icons
 
