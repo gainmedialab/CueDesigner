@@ -3671,3 +3671,513 @@ button kbd {
   flex: 1 1 auto;
   min-width: 0;
 }
+
+/* ── Setlist panel (Window → Setlist…) ─────────────────────────────── */
+
+.workspace.with-setlist {
+  grid-template-columns: 330px 1fr 300px;
+}
+
+.workspace.with-setlist .dept-panel {
+  display: none;
+}
+
+.setlist-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+  padding: 0.75rem;
+  min-width: 0;
+}
+
+.setlist-head {
+  position: relative;
+  flex: 0 0 auto;
+}
+
+.setlist-head-row {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-width: 0;
+}
+
+.panel .setlist-title {
+  margin: 0 0.1rem 0 0;
+  font-size: 1rem;
+  font-weight: 650;
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--text);
+}
+
+.setlist-name-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  min-width: 0;
+  max-width: 10.5rem;
+  padding: 0.3rem 0.5rem;
+  font-size: 0.8rem;
+}
+
+.setlist-name-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.setlist-add-btn {
+  margin-left: auto;
+  padding: 0.3rem 0.55rem;
+  font-size: 0.8rem;
+  white-space: nowrap;
+}
+
+.setlist-close {
+  padding: 0.15rem 0.5rem;
+  font-size: 1.05rem;
+  line-height: 1;
+  color: var(--text-muted);
+  background: transparent;
+  border-color: transparent;
+}
+
+.setlist-close:hover {
+  color: var(--text);
+}
+
+.setlist-popover {
+  position: absolute;
+  top: calc(100% + 0.4rem);
+  left: 0;
+  right: 0;
+  z-index: 40;
+  padding: 0.4rem;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: #161c26;
+  box-shadow:
+    0 12px 28px rgba(0, 0, 0, 0.55),
+    0 0 0 1px rgba(255, 255, 255, 0.04);
+  max-height: min(70vh, 30rem);
+  overflow: auto;
+}
+
+.setlist-manager-list,
+.setlist-add-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.setlist-manager-row {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  padding: 0.3rem 0.2rem;
+  border-bottom: 1px solid var(--border);
+}
+
+.setlist-manager-recall {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  width: 100%;
+  padding: 0.3rem 0.35rem;
+  border-color: transparent;
+  background: transparent;
+  text-align: left;
+}
+
+.setlist-manager-recall:hover {
+  background: var(--accent-soft);
+}
+
+.setlist-manager-row.active .setlist-manager-recall {
+  background: var(--accent-soft);
+}
+
+.setlist-manager-check {
+  width: 0.8rem;
+  color: var(--accent);
+  font-size: 0.65rem;
+}
+
+.setlist-manager-text {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.setlist-manager-name {
+  font-size: 0.85rem;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.setlist-manager-meta,
+.setlist-row-meta,
+.setlist-row-file,
+.setlist-add-hint {
+  font-size: 0.7rem;
+  color: var(--text-muted);
+}
+
+.setlist-badge {
+  padding: 0.05rem 0.4rem;
+  border-radius: 999px;
+  font-size: 0.65rem;
+  color: var(--accent);
+  background: var(--accent-soft);
+  border: 1px solid var(--accent);
+}
+
+.setlist-manager-actions {
+  display: flex;
+  gap: 0.6rem;
+  padding-left: 1.3rem;
+}
+
+.setlist-manager-actions button,
+.setlist-pool-actions button {
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: var(--accent);
+  font-size: 0.75rem;
+  cursor: pointer;
+}
+
+.setlist-manager-actions button:disabled,
+.setlist-pool-actions button:disabled {
+  color: var(--text-muted);
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+.setlist-manager-actions button.danger,
+.setlist-pool-actions button.danger {
+  color: var(--danger);
+}
+
+.setlist-manager-footer {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  padding: 0.35rem 0.1rem 0;
+}
+
+.setlist-manager-footer button,
+.setlist-add-new {
+  width: 100%;
+  border-color: transparent;
+  background: transparent;
+  color: var(--accent);
+  text-align: left;
+  font-size: 0.82rem;
+}
+
+.setlist-manager-footer button:hover,
+.setlist-add-new:hover {
+  background: var(--accent-soft);
+}
+
+.setlist-manager-note {
+  margin: 0.4rem 0.2rem 0.1rem;
+  font-size: 0.7rem;
+  color: var(--text-muted);
+  line-height: 1.35;
+}
+
+.setlist-inline-form {
+  display: flex;
+  gap: 0.35rem;
+  align-items: center;
+  padding: 0.3rem 0.1rem;
+}
+
+.setlist-inline-form input {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.setlist-add-label {
+  margin: 0.4rem 0.4rem 0.2rem;
+  font-size: 0.68rem;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--text-muted);
+}
+
+.setlist-add-list button {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.6rem;
+  width: 100%;
+  border-color: transparent;
+  background: transparent;
+  text-align: left;
+  font-size: 0.82rem;
+}
+
+.setlist-add-list button:hover {
+  background: var(--accent-soft);
+}
+
+.setlist-add-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.setlist-tabs {
+  display: flex;
+  flex: 0 0 auto;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  overflow: hidden;
+}
+
+.setlist-tabs button {
+  flex: 1 1 0;
+  min-width: 0;
+  padding: 0.35rem 0.4rem;
+  border: none;
+  border-radius: 0;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 0.76rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.setlist-tabs button + button {
+  border-left: 1px solid var(--border);
+}
+
+.setlist-tabs button.active {
+  background: var(--accent-soft);
+  color: var(--text);
+  font-weight: 600;
+}
+
+.setlist-list,
+.setlist-pool {
+  flex: 1 1 auto;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.setlist-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.5rem 0.5rem 0.5rem 0.35rem;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg-elevated);
+  cursor: pointer;
+  user-select: none;
+}
+
+.setlist-row:hover {
+  border-color: #3a4558;
+}
+
+.setlist-row:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.setlist-row.active {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.setlist-row.dragging {
+  opacity: 0.45;
+}
+
+.setlist-row.drop-before::before,
+.setlist-row.drop-after::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--accent);
+  box-shadow: 0 0 6px var(--accent);
+}
+
+.setlist-row.drop-before::before {
+  top: -0.22rem;
+}
+
+.setlist-row.drop-after::after {
+  bottom: -0.22rem;
+}
+
+.setlist-grip {
+  color: var(--text-muted);
+  font-size: 0.95rem;
+  cursor: grab;
+  flex-shrink: 0;
+}
+
+.setlist-slot {
+  font-family: var(--mono);
+  font-size: 0.78rem;
+  color: var(--text-muted);
+  flex-shrink: 0;
+}
+
+.setlist-row-main,
+.setlist-pool-main {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-width: 0;
+  gap: 0.1rem;
+}
+
+.setlist-row-title {
+  font-size: 0.88rem;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.setlist-row-meta {
+  font-family: var(--mono);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.setlist-row-remove {
+  padding: 0.05rem 0.4rem;
+  border-color: transparent;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 1rem;
+  line-height: 1;
+  opacity: 0;
+}
+
+.setlist-row:hover .setlist-row-remove,
+.setlist-row:focus-within .setlist-row-remove {
+  opacity: 1;
+}
+
+.setlist-row-remove:hover {
+  color: var(--danger);
+}
+
+.setlist-empty {
+  margin: 0.4rem 0.2rem;
+  font-size: 0.8rem;
+  color: var(--text-muted);
+  line-height: 1.4;
+}
+
+.setlist-foot {
+  flex: 0 0 auto;
+  padding-top: 0.5rem;
+  border-top: 1px solid var(--border);
+  font-size: 0.74rem;
+  color: var(--text-muted);
+}
+
+.setlist-pool-tools {
+  display: flex;
+  gap: 0.4rem;
+  flex: 0 0 auto;
+}
+
+.setlist-filter {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.setlist-pool-tools button {
+  white-space: nowrap;
+}
+
+.setlist-pool-row {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  padding: 0.5rem 0.55rem;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg-elevated);
+}
+
+.setlist-pool-row.active {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.setlist-pool-main {
+  padding: 0;
+  border: none;
+  background: transparent;
+  text-align: left;
+  color: var(--text);
+}
+
+.setlist-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+}
+
+.setlist-tag {
+  padding: 0.05rem 0.4rem;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  font-size: 0.66rem;
+  color: var(--text-muted);
+}
+
+.setlist-tag.active {
+  color: var(--accent);
+  border-color: var(--accent);
+}
+
+.setlist-tag.muted {
+  font-style: italic;
+}
+
+.setlist-pool-actions {
+  display: flex;
+  gap: 0.75rem;
+  justify-content: flex-end;
+}
+
+.export-scope-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.export-scope-note {
+  margin: 0.5rem 0 0;
+}

@@ -36,6 +36,7 @@ type CueDesktopFileAction =
   | "sections-track"
   | "osc-log"
   | "cue-library"
+  | "setlist"
   | "help"
   | "shortcuts"
   | "help-alpha";

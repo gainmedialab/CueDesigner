@@ -315,6 +315,15 @@ function normalizeProjectV2(raw: Record<string, unknown>): Project {
       ? raw.activeSongId
       : (setlists.find((l) => l.id === activeSetlistId)?.items[0]?.songId ??
         songs[0]!.id);
+  const activeItemId =
+    typeof raw.activeItemId === "string" &&
+    setlists
+      .find((l) => l.id === activeSetlistId)
+      ?.items.some(
+        (it) => it.itemId === raw.activeItemId && it.songId === activeSongId,
+      )
+      ? raw.activeItemId
+      : undefined;
   return {
     schemaVersion: PROJECT_SCHEMA_VERSION,
     id: raw.id as string,
@@ -328,6 +337,7 @@ function normalizeProjectV2(raw: Record<string, unknown>): Project {
     setlists,
     activeSetlistId,
     activeSongId,
+    ...(activeItemId ? { activeItemId } : {}),
   };
 }
 

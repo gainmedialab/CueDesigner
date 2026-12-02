@@ -81,9 +81,16 @@ export function setlistSlots(
  * song is not part of it (e.g. a pool song opened directly).
  */
 export function activeSlotIndex(project: Project): number {
-  return setlistSlots(project).findIndex(
-    (slot) => slot.song.id === project.activeSongId,
-  );
+  const slots = setlistSlots(project);
+  if (project.activeItemId) {
+    const exact = slots.findIndex(
+      (slot) =>
+        slot.item.itemId === project.activeItemId &&
+        slot.song.id === project.activeSongId,
+    );
+    if (exact >= 0) return exact;
+  }
+  return slots.findIndex((slot) => slot.song.id === project.activeSongId);
 }
 
 /** Display title: `02/12 · Name` style pieces for the Song Switcher. */
@@ -103,12 +110,29 @@ export function songSwitcherLabel(project: Project): {
 
 // ── Edit (all return a new Project) ──────────────────────────────────
 
-/** Switch the active song (no-op when the id is unknown). */
-export function setActiveSong(project: Project, songId: string): Project {
-  if (!getSong(project, songId) || project.activeSongId === songId) {
+/**
+ * Switch the active song (no-op when the id is unknown). Pass `itemId` to pick
+ * a specific setlist slot when the song appears more than once (reprise);
+ * otherwise the first slot of that song is active.
+ */
+export function setActiveSong(
+  project: Project,
+  songId: string,
+  itemId?: string,
+): Project {
+  if (!getSong(project, songId)) return project;
+  const slotItem = itemId
+    ? setlistSlots(project).find(
+        (slot) => slot.item.itemId === itemId && slot.song.id === songId,
+      )?.item.itemId
+    : undefined;
+  if (project.activeSongId === songId && project.activeItemId === slotItem) {
     return project;
   }
-  return { ...project, activeSongId: songId };
+  const { activeItemId: _drop, ...rest } = project;
+  return slotItem
+    ? { ...rest, activeSongId: songId, activeItemId: slotItem }
+    : { ...rest, activeSongId: songId };
 }
 
 /**
@@ -121,7 +145,7 @@ export function stepActiveSong(project: Project, delta: number): Project {
   const idx = activeSlotIndex(project);
   const from = idx >= 0 ? idx : delta >= 0 ? -1 : slots.length;
   const to = Math.max(0, Math.min(slots.length - 1, from + delta));
-  return setActiveSong(project, slots[to]!.song.id);
+  return setActiveSong(project, slots[to]!.song.id, slots[to]!.item.itemId);
 }
 
 export interface AddSongOptions {
@@ -146,8 +170,10 @@ export function addSong(
   if (opts.addToActiveSetlist !== false) {
     setlists = project.setlists.map((list) => {
       if (list.id !== project.activeSetlistId) return list;
-      const at = list.items.findIndex(
-        (it) => it.songId === project.activeSongId,
+      const at = list.items.findIndex((it) =>
+        project.activeItemId
+          ? it.itemId === project.activeItemId
+          : it.songId === project.activeSongId,
       );
       const items = [...list.items];
       const item: SetlistItem = { itemId: createId(), songId: song.id };
@@ -207,8 +233,9 @@ export function deleteSong(project: Project, songId: string): Project {
     activeSongId = neighbour;
   }
   const now = new Date().toISOString();
+  const { activeItemId: _dropItem, ...withoutItem } = project;
   return touchProject({
-    ...project,
+    ...(activeSongId === project.activeSongId ? project : withoutItem),
     songs: project.songs.filter((s) => s.id !== songId),
     setlists: project.setlists.map((list) =>
       list.items.some((it) => it.songId === songId)
@@ -227,12 +254,22 @@ export function deleteSong(project: Project, songId: string): Project {
 export function setActiveSetlist(project: Project, setlistId: string): Project {
   const list = getSetlist(project, setlistId);
   if (!list) return project;
-  const next = { ...project, activeSetlistId: setlistId };
+  const next: Project = { ...project, activeSetlistId: setlistId };
   const slots = setlistSlots(next);
-  if (slots.length > 0 && !slots.some((s) => s.song.id === next.activeSongId)) {
-    next.activeSongId = slots[0]!.song.id;
-  }
-  return next;
+  if (slots.length === 0) return next;
+  const keepItem = slots.find(
+    (s) =>
+      s.song.id === next.activeSongId &&
+      (!next.activeItemId || s.item.itemId === next.activeItemId),
+  );
+  if (keepItem) return next;
+  const sameSong = slots.find((s) => s.song.id === next.activeSongId);
+  const target = sameSong ?? slots[0]!;
+  return setActiveSong(
+    { ...next, activeSongId: "" },
+    target.song.id,
+    target.item.itemId,
+  );
 }
 
 /** Ensure at least one setlist holding every song (used by migration). */

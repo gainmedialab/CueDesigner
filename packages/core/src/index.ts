@@ -3,6 +3,7 @@ export * from "./departments.js";
 export * from "./cues.js";
 export * from "./project.js";
 export * from "./song.js";
+export * from "./setlist.js";
 export * from "./persist.js";
 export * from "./projectFiles.js";
 export * from "./sharePackage.js";

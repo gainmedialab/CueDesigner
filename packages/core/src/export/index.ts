@@ -15,6 +15,7 @@ import type {
 
 export * from "./types.js";
 export * from "./helpers.js";
+export * from "./multiSong.js";
 export { exportMagicQ } from "./magicq.js";
 export { exportGrandMA2, exportGrandMA3 } from "./grandma.js";
 export { exportEosAscii } from "./eos.js";
