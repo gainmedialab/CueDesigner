@@ -5212,6 +5212,7 @@ export function App() {
               <button
                 type="button"
                 data-testid="tc-auto-space"
+                className="tc-map-auto-space"
                 title="Slot 1 at 01:00:00:00, slot 2 at 02:00:00:00, … for the active setlist"
                 onClick={() =>
                   commitTcMapEdit("auto-space Start TC", (d) => autoSpaceSongStarts(d))

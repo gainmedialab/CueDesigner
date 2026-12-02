@@ -4310,6 +4310,23 @@ button kbd {
   margin-bottom: 0.6rem;
 }
 
+.tc-map-prefs .tc-map-auto-space {
+  margin-left: auto;
+  padding: 0.15rem 0.5rem;
+  font-size: 0.74rem;
+  font-weight: 500;
+  line-height: 1.3;
+  background: transparent;
+  color: var(--accent);
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  cursor: pointer;
+}
+
+.tc-map-prefs .tc-map-auto-space:hover {
+  background: rgba(255, 255, 255, 0.06);
+}
+
 .tc-map-check,
 .tc-map-scope {
   display: inline-flex;
