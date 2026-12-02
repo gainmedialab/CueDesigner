@@ -113,6 +113,13 @@ assert.match(appSrc.slice(companionDrawerStart), /Desk GO/);
 // Departments calm + right-rail tabs.
 assert.match(appSrc, /data-testid="dept-admin-toggle"/);
 assert.match(appSrc, /\+ Department/);
+assert.match(appSrc, /data-testid="dept-edit"/);
+assert.match(appSrc, /data-testid="dept-name-input"/);
+assert.match(appSrc, /data-testid="dept-color-input"/);
+assert.doesNotMatch(appSrc, /Rename active department/);
+assert.doesNotMatch(appSrc, /Recolor active department/);
+assert.match(cssSrc, /\.dept-item button\.icon\.dept-edit/);
+assert.match(helpSrc, /pencil on each row/);
 assert.match(appSrc, /data-testid="right-rail"/);
 assert.match(appSrc, /data-testid="rail-tab-inspector"/);
 assert.match(appSrc, /data-testid="rail-tab-cues"/);

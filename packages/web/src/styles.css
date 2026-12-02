@@ -2573,7 +2573,7 @@ button kbd {
 
 .dept-item {
   display: grid;
-  grid-template-columns: auto 12px 1fr auto;
+  grid-template-columns: auto auto minmax(0, 1fr) auto;
   gap: 0.5rem;
   align-items: center;
   padding: 0.45rem 0.5rem;
@@ -2608,9 +2608,80 @@ button kbd {
   border-radius: 3px;
 }
 
+.dept-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dept-item.editing {
+  border-color: rgba(61, 139, 253, 0.55);
+}
+
+.dept-item input.dept-name-input {
+  width: 100%;
+  min-width: 0;
+  padding: 0.2rem 0.4rem;
+  font-size: 0.85rem;
+  border-radius: 4px;
+}
+
+.dept-item input.dept-color-input {
+  width: 1.35rem;
+  height: 1.35rem;
+  padding: 0;
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.dept-item input.dept-color-input::-webkit-color-swatch-wrapper {
+  padding: 2px;
+}
+
+.dept-item input.dept-color-input::-webkit-color-swatch {
+  border: none;
+  border-radius: 2px;
+}
+
+.dept-item input.dept-color-input::-moz-color-swatch {
+  border: none;
+  border-radius: 2px;
+}
+
+.dept-item-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.2rem;
+}
+
 .dept-item button.icon {
   padding: 0.15rem 0.35rem;
   font-size: 0.75rem;
+}
+
+.dept-item button.icon.dept-edit {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.35rem;
+  height: 1.35rem;
+  padding: 0;
+  color: var(--text-muted);
+}
+
+.dept-edit-icon {
+  display: block;
+}
+
+.dept-item button.icon.dept-edit:hover:not(:disabled) {
+  color: var(--text);
+}
+
+.dept-item button.icon.dept-edit[aria-pressed="true"] {
+  color: var(--accent);
+  border-color: rgba(61, 139, 253, 0.45);
+  background: var(--accent-soft);
 }
 
 .copy-to-panel {

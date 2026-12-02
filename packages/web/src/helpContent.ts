@@ -179,7 +179,7 @@ export const HELP_SECTIONS: HelpSection[] = [
     id: "cues",
     title: "Departments & cues",
     paragraphs: [
-      "Seeded departments (Pyro/SFX, Lighting, Audio, Cameras) plus add / rename / recolour / delete. Per-department cue numbers are primary; global ordinal is show-order index.",
+      "Seeded departments (Pyro/SFX, Lighting, Audio, Cameras) plus add / rename / recolour / delete. The pencil on each row renames and recolours that department inline; + Department adds a new one. Per-department cue numbers are primary; global ordinal is show-order index.",
     ],
     bullets: [
       "N / Cue at playhead — one cue per checked Place on department",
