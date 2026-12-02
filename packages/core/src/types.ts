@@ -157,6 +157,8 @@ export interface SongTimecodeRange {
   tcStartSec: number;
   /** Lead-in seconds before `tcStartSec` that still selects this song (Phase C). */
   tcPreRollSec?: number;
+  /** Explicit End TC (show seconds). Absent = derived from audio length / last cue. */
+  tcEndSec?: number;
   /** When false, incoming TC ignores this song (Phase C). */
   tcTriggerEnabled?: boolean;
 }

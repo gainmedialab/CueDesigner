@@ -21,6 +21,8 @@ export interface SetlistPanelProps {
   fps: FrameRateLabel;
   /** Show Mode: structure is locked; recalling a setlist / switching still works. */
   locked: boolean;
+  /** Live TC following state: auto = song follows timecode, held = paused. */
+  tcFollow?: "auto" | "held" | null;
   onClose: () => void;
   onSwitchSong: (songId: string, itemId?: string) => void;
   onMoveItem: (itemId: string, toIndex: number) => void;
@@ -88,6 +90,8 @@ export default function SetlistPanel(props: SetlistPanelProps) {
     }
     return slots.find((s) => s.song.id === doc.activeSongId)?.item.itemId ?? null;
   }, [doc.activeItemId, doc.activeSongId, slots]);
+
+  const activeIndex = slots.findIndex((s) => s.item.itemId === activeItemKey);
 
   useEffect(() => {
     if (!managerOpen && !addMenuOpen) return;
@@ -463,13 +467,14 @@ export default function SetlistPanel(props: SetlistPanelProps) {
             >
               {slots.map((slot, index) => {
                 const isActive = slot.item.itemId === activeItemKey;
+                const isPlayed = locked && activeIndex >= 0 && index < activeIndex;
                 const showLineBefore = dragId != null && dropIndex === index;
                 const showLineAfter =
                   dragId != null && dropIndex === slots.length && index === slots.length - 1;
                 return (
                   <li
                     key={slot.item.itemId}
-                    className={`setlist-row${isActive ? " active" : ""}${
+                    className={`setlist-row${isActive ? " active" : ""}${isPlayed ? " played" : ""}${
                       dragId === slot.item.itemId ? " dragging" : ""
                     }${showLineBefore ? " drop-before" : ""}${showLineAfter ? " drop-after" : ""}`}
                     data-testid="setlist-row"
@@ -498,6 +503,19 @@ export default function SetlistPanel(props: SetlistPanelProps) {
                       ⠿
                     </span>
                     <span className="setlist-slot">{String(index + 1).padStart(2, "0")}</span>
+                    {isActive && props.tcFollow ? (
+                      <span
+                        className={`setlist-tc-live${props.tcFollow === "held" ? " held" : ""}`}
+                        data-testid="setlist-tc-live"
+                        title={
+                          props.tcFollow === "held"
+                            ? "TC auto-select held on this song"
+                            : "Following incoming timecode"
+                        }
+                      >
+                        {props.tcFollow === "held" ? "HOLD" : "TC"}
+                      </span>
+                    ) : null}
                     <span className="setlist-row-main">
                       <span className="setlist-row-title">{slot.song.name}</span>
                       <span className="setlist-row-meta">

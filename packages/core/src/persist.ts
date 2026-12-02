@@ -253,6 +253,9 @@ function normalizeSong(raw: unknown, index: number): Song {
   if (typeof timecode.tcPreRollSec === "number" && timecode.tcPreRollSec > 0) {
     song.timecode.tcPreRollSec = timecode.tcPreRollSec;
   }
+  if (typeof timecode.tcEndSec === "number" && Number.isFinite(timecode.tcEndSec) && timecode.tcEndSec > 0) {
+    song.timecode.tcEndSec = timecode.tcEndSec;
+  }
   if (typeof timecode.tcTriggerEnabled === "boolean") {
     song.timecode.tcTriggerEnabled = timecode.tcTriggerEnabled;
   }

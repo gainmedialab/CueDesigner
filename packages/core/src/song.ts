@@ -357,6 +357,7 @@ export function projectViewForSong(
   songId: string = project.activeSongId,
 ): ProjectView {
   const song = getSong(project, songId) ?? getActiveSong(project);
+  const tcStartSec = effectiveTcStartSec(project, song);
   return {
     schemaVersion: project.schemaVersion,
     id: project.id,
@@ -366,7 +367,7 @@ export function projectViewForSong(
     settings: viewSettingsFor(
       project.settings,
       song.timing,
-      song.timecode.tcStartSec,
+      tcStartSec,
     ),
     departments: project.departments,
     cues: song.cues,
@@ -376,6 +377,29 @@ export function projectViewForSong(
     songId: song.id,
     songName: song.name,
   };
+}
+
+/** The active setlist item when it is the active song's slot and has a Start TC override. */
+function activeOverrideItem(
+  project: Project,
+  songId: string,
+): SetlistItem | null {
+  if (songId !== project.activeSongId) return null;
+  const slot = setlistSlots(project)[activeSlotIndex(project)];
+  return slot && slot.song.id === songId && slot.item.tcStartSecOverride != null
+    ? slot.item
+    : null;
+}
+
+/**
+ * Start TC used for the active song: its slot's override when set, else the
+ * song's own Start TC. Other songs always use their own.
+ */
+export function effectiveTcStartSec(project: Project, song: Song): number {
+  return (
+    activeOverrideItem(project, song.id)?.tcStartSecOverride ??
+    song.timecode.tcStartSec
+  );
 }
 
 function sameTiming(a: SongTiming, b: SongTiming): boolean {
@@ -413,8 +437,14 @@ export function applyProjectView(
     timelineZoom: vs.timelineZoom,
   };
   const timing = sameTiming(song.timing, nextTiming) ? song.timing : nextTiming;
+  // Editing the view's Start TC edits the slot override when the active slot
+  // has one; otherwise the song's own Start TC.
+  const activeItem = activeOverrideItem(project, song.id);
+  const effectiveStart = effectiveTcStartSec(project, song);
+  const startChanged = effectiveStart !== vs.showTcOffsetSec;
+  const editOverride = startChanged && activeItem != null;
   const timecode =
-    song.timecode.tcStartSec === vs.showTcOffsetSec
+    !startChanged || editOverride
       ? song.timecode
       : { ...song.timecode, tcStartSec: vs.showTcOffsetSec };
 
@@ -438,8 +468,20 @@ export function applyProjectView(
       }
     : song;
 
+  const setlists = editOverride
+    ? project.setlists.map((l) => ({
+        ...l,
+        items: l.items.map((it) =>
+          it.itemId === activeItem!.itemId
+            ? { ...it, tcStartSecOverride: Math.max(0, vs.showTcOffsetSec) }
+            : it,
+        ),
+      }))
+    : project.setlists;
+
   const unchanged =
     nextSong === song &&
+    setlists === project.setlists &&
     settings === project.settings &&
     project.name === view.name &&
     project.departments === view.departments &&
@@ -454,6 +496,7 @@ export function applyProjectView(
     settings,
     departments: view.departments,
     consoleTarget: view.consoleTarget,
+    setlists,
     songs:
       nextSong === song
         ? project.songs

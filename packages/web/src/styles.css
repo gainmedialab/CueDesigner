@@ -3076,7 +3076,7 @@ button kbd {
   right: var(--chrome-pad-x);
   z-index: 45;
   width: min(36rem, calc(100vw - 2rem));
-  max-height: min(70vh, 28rem);
+  max-height: min(80vh, 36rem);
   overflow: auto;
   display: flex;
   flex-direction: column;
@@ -4180,4 +4180,189 @@ button kbd {
 
 .export-scope-note {
   margin: 0.5rem 0 0;
+}
+
+/* ── Phase C: TC auto-select strip, Song Timecode Map, Show Mode setlist polish ── */
+.tc-auto-strip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-width: 0;
+  max-width: 28rem;
+  padding: 0.2rem 0.5rem;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg-elevated);
+  font-size: 0.78rem;
+}
+
+.tc-auto-strip .tc-auto-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-muted);
+}
+
+.tc-auto-strip button {
+  flex-shrink: 0;
+  padding: 0.15rem 0.5rem;
+  font-size: 0.74rem;
+}
+
+.tc-auto-badge {
+  flex-shrink: 0;
+  padding: 0.05rem 0.4rem;
+  border-radius: 4px;
+  background: #1d3a2a;
+  color: #7be0a4;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  font-size: 0.7rem;
+}
+
+.tc-auto-strip.held {
+  border-color: #8a6a1f;
+}
+
+.tc-auto-strip.held .tc-auto-badge {
+  background: #3d3112;
+  color: #f1c453;
+}
+
+.tc-auto-strip.live-gap .tc-auto-badge,
+.tc-auto-strip.off .tc-auto-badge {
+  background: #2a3140;
+  color: var(--text-muted);
+}
+
+.tc-auto-strip.live-pending .tc-auto-badge,
+.tc-auto-strip.live-preroll .tc-auto-badge {
+  background: #1f3150;
+  color: #8db8ff;
+}
+
+.song-pill-tc,
+.setlist-tc-live {
+  flex-shrink: 0;
+  padding: 0 0.3rem;
+  border-radius: 4px;
+  background: #1d3a2a;
+  color: #7be0a4;
+  font-size: 0.62rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+}
+
+.song-pill-tc.held,
+.setlist-tc-live.held {
+  background: #3d3112;
+  color: #f1c453;
+}
+
+.setlist-row.played:not(.active) {
+  opacity: 0.45;
+}
+
+.tc-map-hint {
+  margin: 0 0 0.5rem;
+  font-size: 0.78rem;
+  color: var(--text-muted);
+}
+
+.tc-map-prefs {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.9rem;
+  margin-bottom: 0.6rem;
+}
+
+.tc-map-check,
+.tc-map-scope {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-size: 0.82rem;
+}
+
+.tc-map-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.8rem;
+}
+
+.tc-map-table th {
+  text-align: left;
+  padding: 0.2rem 0.35rem;
+  color: var(--text-muted);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.tc-map-table td {
+  padding: 0.2rem 0.35rem;
+  border-top: 1px solid var(--border);
+  vertical-align: middle;
+  white-space: nowrap;
+}
+
+.tc-map-table tr.active td {
+  background: var(--accent-soft);
+}
+
+.tc-map-table tr.conflict td.tc-map-status,
+.tc-map-status.warn {
+  color: #ff9d7a;
+  white-space: normal;
+}
+
+.timecode-panel > * {
+  flex-shrink: 0;
+}
+
+.timecode-section.tc-map {
+  display: block;
+}
+
+.tc-map-table-wrap {
+  overflow-x: auto;
+}
+
+.tc-map .timecode-section-title {
+  margin-bottom: 0.4rem;
+}
+
+.tc-map-song {
+  max-width: 6.5rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.tc-map-input {
+  width: 6.2rem;
+  font-variant-numeric: tabular-nums;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+.tc-map-input.tc-map-pre {
+  width: 3.2rem;
+}
+
+.tc-map-input.derived {
+  color: var(--text-muted);
+}
+
+.tc-map-tag {
+  margin-left: 0.3rem;
+  padding: 0 0.3rem;
+  border-radius: 4px;
+  background: #242c3a;
+  color: var(--text-muted);
+  font-size: 0.65rem;
+}
+
+.tc-map-reset {
+  margin-left: 0.25rem;
+  padding: 0 0.3rem;
 }

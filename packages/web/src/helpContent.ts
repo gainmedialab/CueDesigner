@@ -53,7 +53,7 @@ export const HELP_SECTIONS: HelpSection[] = [
       "New — empty show; clears session media",
       "Import Audio… — File menu + primary Import audio chrome button (WAV / AIFF / MP3 and browser-decodable formats)",
       "Songs — a .socd holds many songs; the Song Switcher (‹ 02/N · Title ▾ ›, left of Play) steps through the setlist and offers New song / Rename / Open Setlist Panel…",
-      "Setlist — Window → Setlist… docks the setlist editor on the left: drag to reorder, × removes a song from the setlist only, All Songs tab is the project pool (delete a song only there), header dropdown = named setlists (recall / duplicate / rename / delete / New / Save Current Order As…)",
+      "Setlist — Window → Setlist… (⌘/Ctrl+Shift+L on desktop) docks the setlist editor on the left: drag to reorder, × removes a song from the setlist only, All Songs tab is the project pool (delete a song only there), header dropdown = named setlists (recall / duplicate / rename / delete / New / Save Current Order As…)",
       "Export — Songs scope: Active Song, Active Setlist or All Project Songs (one zip, a folder per song + SETLIST_INDEX.txt)",
       "Save — .socd; desktop keeps each song’s audio in the sibling <ShowName>_Media folder; web embeds tracks ≤ 8 MiB (others stay in IndexedDB for same-profile reopen)",
       "Open — restores songs + cues; desktop reads audio from the Media folder as you switch songs (older single-song .socd / .cueproj.json files still open)",
@@ -136,6 +136,9 @@ export const HELP_SECTIONS: HelpSection[] = [
       "Gen LTC out / MTC out — Arm / Disarm; emits only while Internal plays and Armed",
       "Prefer a dedicated TC path — never route LTC into FOH",
       "Mic / MIDI permissions required for device pickers",
+      "Song Timecode Map — per song Start TC (e.g. 02:00:00:00), derived or explicit End, optional pre-roll; overlaps are flagged. Auto-space 1 h lays slots out at 01:00:00:00, 02:00:00:00…",
+      "TC auto-select — with LTC/MTC locked, the song follows incoming timecode after 3 stable frames (default scope: active setlist). Joining mid-song never burst-fires earlier cues",
+      "Hold Current Song stops following TC; Resume TC Auto re-enables it. A manual song switch while chasing also holds",
     ],
   },
   {
@@ -223,7 +226,7 @@ export const HELP_SECTIONS: HelpSection[] = [
     ],
     bullets: [
       "Space Play/pause · F Follow · G/H Zoom · S Snap · J Home · C Click · N Cue · I/O/L Loop · ? Help",
-      "File: ⌘/Ctrl+N/O/S/E · Shift variants for Open Shared / Share · ⌘/Ctrl+T Timecode",
+      "File: ⌘/Ctrl+N/O/S/E · Shift variants for Open Shared / Share · ⌘/Ctrl+T Timecode · ⌘/Ctrl+Shift+L Setlist (desktop)",
       "Desktop claims bare letters in the shell (no double-toggle)",
       "Ignored while typing in inputs",
     ],
