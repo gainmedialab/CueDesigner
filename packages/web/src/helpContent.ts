@@ -53,7 +53,7 @@ export const HELP_SECTIONS: HelpSection[] = [
       "New — empty show; clears session media",
       "Import Audio… — File menu + primary Import audio chrome button (WAV / AIFF / MP3 and browser-decodable formats)",
       "Songs — a .socd holds many songs; the Song Switcher (‹ 02/N · Title ▾ ›, left of Play) steps through the setlist and offers New song / Rename / Open Setlist Panel…",
-      "Setlist — Window → Setlist… (⌘/Ctrl+Shift+L on desktop) docks the setlist editor on the left: drag to reorder, × removes a song from the setlist only, All Songs tab is the project pool (“Delete from project…” with confirm, only there), header dropdown = named setlists (recall / duplicate / rename / delete / New / Save Current Order As…)",
+      "Setlist — Window → Setlist… (⌘/Ctrl+Shift+L on desktop) selects the Setlist tab in the left column (next to Departments, like Inspector / Cues / Library on the right): drag to reorder, × removes a song from the setlist only, All Songs tab is the project pool (“Delete from project…” with confirm, only there), header dropdown = named setlists (recall / duplicate / rename / delete / New / Save Current Order As…)",
       "Export — Songs scope: Active Song, Active Setlist or All Project Songs (one zip, a folder per song + SETLIST_INDEX.txt)",
       "Save — .socd; desktop keeps each song’s audio in the sibling <ShowName>_Media folder; web embeds tracks ≤ 8 MiB (others stay in IndexedDB for same-profile reopen)",
       "Open — restores songs + cues; desktop reads audio from the Media folder as you switch songs (older single-song .socd / .cueproj.json files still open)",

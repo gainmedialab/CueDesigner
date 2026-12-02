@@ -23,7 +23,6 @@ export interface SetlistPanelProps {
   locked: boolean;
   /** Live TC following state: auto = song follows timecode, held = paused. */
   tcFollow?: "auto" | "held" | null;
-  onClose: () => void;
   onSwitchSong: (songId: string, itemId?: string) => void;
   onMoveItem: (itemId: string, toIndex: number) => void;
   onRemoveItem: (itemId: string) => void;
@@ -183,14 +182,14 @@ export default function SetlistPanel(props: SetlistPanelProps) {
     active.items.some((it) => it.songId === songId);
 
   return (
-    <aside
-      className="panel setlist-panel"
+    <div
+      className="setlist-panel"
+      role="tabpanel"
       data-testid="setlist-panel"
       aria-label="Setlist"
     >
       <div className="setlist-head" ref={headerRef}>
         <div className="setlist-head-row">
-          <h2 className="setlist-title">Setlist</h2>
           <button
             type="button"
             className="setlist-name-btn"
@@ -224,16 +223,6 @@ export default function SetlistPanel(props: SetlistPanelProps) {
             }}
           >
             + Add Song
-          </button>
-          <button
-            type="button"
-            className="setlist-close"
-            aria-label="Close setlist panel"
-            title="Close"
-            data-testid="setlist-close"
-            onClick={props.onClose}
-          >
-            ×
           </button>
         </div>
 
@@ -434,7 +423,7 @@ export default function SetlistPanel(props: SetlistPanelProps) {
           data-testid="setlist-tab-setlist"
           onClick={() => setTab("setlist")}
         >
-          Setlist ({active.name})
+          Running Order ({slots.length})
         </button>
         <button
           type="button"
@@ -695,6 +684,6 @@ export default function SetlistPanel(props: SetlistPanelProps) {
           </p>
         </>
       )}
-    </aside>
+    </div>
   );
 }
