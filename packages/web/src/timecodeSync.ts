@@ -15,6 +15,7 @@ import {
   fpsMatchForFrame,
   fpsMismatchDetail,
   syncFrameToAbsolute,
+  syncFrameToShowSeconds,
   syncFreewheelMs,
   syncUnlockMs,
   type FrameRateLabel,
@@ -61,8 +62,17 @@ export interface TimecodeSyncOptions {
   getLtcChannelIndex?: () => number;
 }
 
+export interface TimecodeFrameEvent {
+  showSec: number;
+  lock: SyncLockState;
+  source: SyncClockSource;
+}
+export type TimecodeFrameListener = (ev: TimecodeFrameEvent) => void;
+
 export interface TimecodeChaseSample {
   tAbs: number;
+  /** Absolute show-TC seconds (independent of the active song's Start TC). */
+  showSec: number;
   status: SyncStatusSnapshot;
 }
 
@@ -74,6 +84,7 @@ export interface TimecodeChaseSample {
 export class TimecodeSync {
   private source: SyncClockSource = "internal";
   private listener: TimecodeSyncListener | null = null;
+  private frameListener: TimecodeFrameListener | null = null;
   private status: SyncStatusSnapshot = emptySyncStatus("internal");
   private opts: TimecodeSyncOptions;
 
@@ -119,6 +130,11 @@ export class TimecodeSync {
     this.listener = fn;
   }
 
+  /** Called once per accepted timecode frame, after status is updated. */
+  onFrame(fn: TimecodeFrameListener | null): void {
+    this.frameListener = fn;
+  }
+
   /**
    * Latest chased file-relative time when external source is locked/freewheel.
    * Returns null for Internal or fully unlocked (caller uses file clock).
@@ -135,9 +151,9 @@ export class TimecodeSync {
         0,
         showSec - (this.opts.getShowTcOffsetSec() || 0),
       );
-      return { tAbs, status: this.status };
+      return { tAbs, showSec, status: this.status };
     }
-    return { tAbs: this.lastTAbs, status: this.status };
+    return { tAbs: this.lastTAbs, showSec: this.lastShowSec, status: this.status };
   }
 
   async setSource(source: SyncClockSource): Promise<void> {
@@ -295,7 +311,7 @@ export class TimecodeSync {
     const fps = this.opts.getProjectFps();
     const offset = this.opts.getShowTcOffsetSec();
     const tAbs = syncFrameToAbsolute(tc, fps, offset);
-    const showSec = tAbs + (offset || 0);
+    const showSec = syncFrameToShowSeconds(tc, fps);
     const wasFreewheel = this.status.lock === "freewheel";
 
     if (this.lastFrameAtMs != null && nowMs > this.lastFrameAtMs) {
@@ -340,6 +356,7 @@ export class TimecodeSync {
       detail,
       lastFrameAtMs: nowMs,
     });
+    this.frameListener?.({ showSec, lock, source: this.source });
   }
 
   private startWatchdog(): void {

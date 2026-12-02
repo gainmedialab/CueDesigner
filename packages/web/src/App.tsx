@@ -1,4 +1,18 @@
 import {
+  SongTcSelector,
+  autoSpaceSongStarts,
+  clearSlotStartOverride,
+  setSlotStartTc,
+  setSongTcEnd,
+  setSongTcPreRoll,
+  setSongTcStart,
+  setSongTcTrigger,
+  setTcPrefs,
+  songTcIssues,
+  songTcWindows,
+  type SongTcWindow,
+  type TcMatchScope,
+  type TcMatch,
   activeSlotIndex,
   getActiveSetlist,
   addDepartment,
@@ -232,6 +246,7 @@ import {
 import {
   TC_SEEK_DRIFT_SEC,
   TimecodeSync,
+  type TimecodeFrameEvent,
   type LtcAudioDeviceInfo,
   type MidiInputInfo,
 } from "./timecodeSync";
@@ -299,6 +314,35 @@ function sameTempoMap(
  */
 /** Session audio cache budget for pre-warmed (not yet opened) songs. */
 const MEDIA_WARM_BUDGET_BYTES = 256 * 1024 * 1024;
+
+type TcLiveState =
+  | { kind: "idle" }
+  | { kind: "in"; slot: number; name: string }
+  | { kind: "preroll"; slot: number; name: string; secs: number }
+  | { kind: "pending"; slot: number; name: string }
+  | { kind: "gap" };
+
+function tcStripText(
+  live: TcLiveState,
+  held: boolean,
+  heldLabel: string,
+  lock: string,
+): string {
+  if (held) return `Holding ${heldLabel} — incoming TC will not switch songs`;
+  if (lock !== "locked" && lock !== "freewheel") return "Waiting for timecode lock";
+  switch (live.kind) {
+    case "in":
+      return `Following TC → ${String(live.slot).padStart(2, "0")} ${live.name}`;
+    case "preroll":
+      return `Pre-roll ${live.secs.toFixed(1)}s → ${String(live.slot).padStart(2, "0")} ${live.name}`;
+    case "pending":
+      return `Switching to ${String(live.slot).padStart(2, "0")} ${live.name}…`;
+    case "gap":
+      return "No song at this TC — staying on current song";
+    default:
+      return "Following TC";
+  }
+}
 
 export function App() {
   // ── State ──────────────────────────────────────────────────────────
@@ -382,6 +426,19 @@ export function App() {
     null,
   );
   const [tcOffsetDraft, setTcOffsetDraft] = useState<string | null>(null);
+  const [tcHold, setTcHold] = useState(false);
+  const tcHoldRef = useRef(false);
+  tcHoldRef.current = tcHold;
+  const [tcLive, setTcLive] = useState<TcLiveState>({ kind: "idle" });
+  const tcLiveKeyRef = useRef("");
+  const tcSelectorRef = useRef(new SongTcSelector());
+  const tcEntryRef = useRef<{ showSec: number } | null>(null);
+  const tcWindowsCacheRef = useRef<{
+    doc: Project;
+    windows: SongTcWindow[];
+  } | null>(null);
+  const tcFrameHandlerRef = useRef<(ev: TimecodeFrameEvent) => void>(() => {});
+  const [tcMapDraft, setTcMapDraft] = useState<{ key: string; value: string } | null>(null);
   /** Local BPM field text while editing — null means show committed project BPM. */
   const [bpmDraft, setBpmDraft] = useState<string | null>(null);
   /** Scrollport scrollLeft — drives viewport waveform redraw. */
@@ -935,6 +992,7 @@ export function App() {
     });
     syncRef.current = sync;
     sync.onStatus((s) => setSyncStatus(s));
+    sync.onFrame((ev) => tcFrameHandlerRef.current(ev));
 
     const generate = new GenerateController({
       ltc: {
@@ -1118,6 +1176,34 @@ export function App() {
     };
   }, [syncSource, refreshLtcDevices, refreshMidiInputs]);
 
+  // After a TC-driven song change has rendered (new cues + Start TC are live),
+  // anchor the console crossing baseline at the entry point so joining
+  // mid-song never burst-fires the cues before it.
+  const settleTcEntry = useCallback(() => {
+    const entry = tcEntryRef.current;
+    if (!entry) return;
+    const sample = syncRef.current?.sampleChase();
+    const showSec = sample?.showSec ?? entry.showSec;
+    consoleFirePrevTRef.current = Math.max(
+      0,
+      showSec - projectClockRef.current.showTcOffsetSec,
+    );
+    tcEntryRef.current = null;
+  }, []);
+  useEffect(() => {
+    settleTcEntry();
+  }, [doc.activeSongId, doc.activeItemId, settleTcEntry]);
+
+  useEffect(() => {
+    tcSelectorRef.current.reset();
+    tcEntryRef.current = null;
+    if (syncSource === "internal") {
+      setTcHold(false);
+      tcLiveKeyRef.current = "";
+      setTcLive({ kind: "idle" });
+    }
+  }, [syncSource]);
+
   // Keep FPS-match badge in sync when project FPS / offset changes.
   useEffect(() => {
     syncRef.current?.refreshProjectClock();
@@ -1212,6 +1298,7 @@ export function App() {
       suppressScrollFollowPauseRef.current = false;
     };
     const noteConsoleCrossing = (t: number) => {
+      if (tcEntryRef.current) return;
       const prev = consoleFirePrevTRef.current;
       consoleFirePrevTRef.current = t;
       if (prev != null && t > prev) {
@@ -2601,9 +2688,120 @@ export function App() {
     if (!getSong(d, songId)) return;
     const next = setActiveSong(d, songId, itemId);
     if (next === d) return;
+    const followingTc = chaseOnly && d.settings.tcAutoSelect;
+    if (followingTc) {
+      tcSelectorRef.current.reset();
+      setTcHold(true);
+    }
     const state = await activateSongDoc(next);
     const label = songSwitcherLabel(next);
-    setStatus(`Song ${label.slot}/${label.total}: ${label.title}.${songMediaStatus(next, state)}`);
+    setStatus(
+      `Song ${label.slot}/${label.total}: ${label.title}.${songMediaStatus(next, state)}${
+        followingTc ? " TC auto-select held — use Resume TC Auto to follow timecode again." : ""
+      }`,
+    );
+  };
+
+  const holdCurrentSong = () => {
+    tcSelectorRef.current.reset();
+    setTcHold(true);
+    const label = songSwitcherLabel(docRef.current);
+    setStatus(`Holding “${label.title}” — incoming timecode will not switch songs.`);
+  };
+
+  const resumeTcAuto = () => {
+    tcSelectorRef.current.reset();
+    setTcHold(false);
+    setStatus("TC auto-select resumed — the song follows incoming timecode.");
+  };
+
+  /** Switch songs because incoming TC entered another song's range. */
+  const autoSelectSongFromTc = (match: TcMatch, showSec: number) => {
+    const d = docRef.current;
+    const w = match.window;
+    const next = setActiveSong(
+      d,
+      w.songId,
+      w.itemId.startsWith("song:") ? undefined : w.itemId,
+    );
+    if (next === d) return;
+    tcEntryRef.current = { showSec };
+    // Safety net: never leave the entry guard armed if no re-render settles it.
+    window.setTimeout(settleTcEntry, 500);
+    void activateSongDoc(next).then((state) => {
+      const label = songSwitcherLabel(next);
+      setStatus(
+        `TC → Song ${label.slot}/${label.total}: ${label.title}${
+          match.phase === "preroll"
+            ? ` (pre-roll ${match.preRollRemainingSec.toFixed(1)}s)`
+            : ""
+        }.${songMediaStatus(next, state)}`,
+      );
+    });
+  };
+
+  tcFrameHandlerRef.current = (ev) => {
+    const setLive = (live: TcLiveState) => {
+      const key = JSON.stringify(live);
+      if (key === tcLiveKeyRef.current) return;
+      tcLiveKeyRef.current = key;
+      setTcLive(live);
+    };
+    const d = docRef.current;
+    if (ev.source === "internal" || !d.settings.tcAutoSelect || tcHoldRef.current) {
+      tcSelectorRef.current.reset();
+      return;
+    }
+    if (ev.lock !== "locked") {
+      tcSelectorRef.current.reset();
+      return;
+    }
+    let cache = tcWindowsCacheRef.current;
+    if (!cache || cache.doc !== d) {
+      cache = { doc: d, windows: songTcWindows(d) };
+      tcWindowsCacheRef.current = cache;
+    }
+    const slots = setlistSlots(d);
+    const at = activeSlotIndex(d);
+    const currentKey = at >= 0 ? slots[at]!.item.itemId : `song:${d.activeSongId}`;
+    const decision = tcSelectorRef.current.update(cache.windows, ev.showSec, currentKey);
+    if (decision.kind === "none") {
+      setLive({ kind: "gap" });
+    } else if (decision.kind === "stay") {
+      const m = decision.match;
+      setLive(
+        m.phase === "preroll"
+          ? {
+              kind: "preroll",
+              slot: m.window.slot,
+              name: m.window.name,
+              secs: Math.round(m.preRollRemainingSec * 10) / 10,
+            }
+          : { kind: "in", slot: m.window.slot, name: m.window.name },
+      );
+    } else if (decision.kind === "pending") {
+      setLive({
+        kind: "pending",
+        slot: decision.match.window.slot,
+        name: decision.match.window.name,
+      });
+    } else {
+      setLive({
+        kind: "in",
+        slot: decision.match.window.slot,
+        name: decision.match.window.name,
+      });
+      autoSelectSongFromTc(decision.match, ev.showSec);
+    }
+  };
+
+  const commitTcMapEdit = (label: string, fn: (d: Project) => Project) => {
+    if (!allowShowEdit("projectSettings", label)) return;
+    const d = docRef.current;
+    const next = fn(d);
+    if (next === d) return;
+    docRef.current = next;
+    setDoc(next);
   };
 
   const stepSong = (delta: number) => {
@@ -4224,6 +4422,15 @@ export function App() {
               {String(songLabel.slot).padStart(2, "0")}/{songLabel.total}
             </span>
             <span className="song-pill-title">{songLabel.title}</span>
+            {chaseOnly && doc.settings.tcAutoSelect ? (
+              <span
+                className={`song-pill-tc${tcHold ? " held" : ""}`}
+                data-testid="song-pill-tc"
+                title={tcHold ? "TC auto-select held" : "Song follows incoming timecode"}
+              >
+                {tcHold ? "HOLD" : "TC"}
+              </span>
+            ) : null}
             <span className="file-menu-caret" aria-hidden>
               ▾
             </span>
@@ -4319,6 +4526,56 @@ export function App() {
             </div>
           ) : null}
         </div>
+        {chaseOnly ? (
+          <div
+            className={`tc-auto-strip${
+              !doc.settings.tcAutoSelect ? " off" : tcHold ? " held" : ` live-${tcLive.kind}`
+            }`}
+            role="status"
+            aria-live="polite"
+            data-testid="tc-auto-strip"
+          >
+            <span className="tc-auto-badge">
+              {!doc.settings.tcAutoSelect ? "TC AUTO OFF" : tcHold ? "TC HELD" : "TC AUTO"}
+            </span>
+            {doc.settings.tcAutoSelect ? (
+              <>
+                <span className="tc-auto-text" data-testid="tc-auto-text">
+                  {tcStripText(
+                    tcLive,
+                    tcHold,
+                    `${String(songLabel.slot).padStart(2, "0")} ${songLabel.title}`,
+                    syncStatus.lock,
+                  )}
+                </span>
+                {tcHold ? (
+                  <button
+                    type="button"
+                    className="primary"
+                    data-testid="tc-resume-auto"
+                    title="Follow incoming timecode again"
+                    onClick={resumeTcAuto}
+                  >
+                    Resume TC Auto
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    data-testid="tc-hold-song"
+                    title="Stay on this song even if timecode enters another song’s range"
+                    onClick={holdCurrentSong}
+                  >
+                    Hold Current Song
+                  </button>
+                )}
+              </>
+            ) : (
+              <span className="tc-auto-text">
+                Song stays on manual selection — enable in Window → Timecode… → Song Timecode Map
+              </span>
+            )}
+          </div>
+        ) : null}
         <button
           type="button"
           className="primary"
@@ -4875,6 +5132,250 @@ export function App() {
               {midiInputsIssue}
             </span>
           ) : null}
+          </div>
+
+          <div
+            id="timecode-songs"
+            className="timecode-section tc-map"
+            aria-label="Song Timecode Map"
+            data-testid="tc-map"
+          >
+            <h3 className="timecode-section-title">Song Timecode Map</h3>
+            <p className="tc-map-hint">
+              Each song starts at its own timecode (e.g. 02:00:00:00). End is
+              derived from audio / last cue unless you set one. Incoming LTC/MTC
+              picks the song after 3 stable frames.
+            </p>
+            <div className="tc-map-prefs">
+              <label className="tc-map-check">
+                <input
+                  type="checkbox"
+                  data-testid="tc-auto-select-toggle"
+                  checked={doc.settings.tcAutoSelect}
+                  onChange={(e) =>
+                    commitTcMapEdit("TC auto-select", (d) =>
+                      setTcPrefs(d, { tcAutoSelect: e.target.checked }),
+                    )
+                  }
+                />
+                Auto-select song from incoming timecode
+              </label>
+              <label className="tc-map-scope">
+                Match
+                <select
+                  value={doc.settings.tcMatchScope}
+                  data-testid="tc-match-scope"
+                  aria-label="Timecode match scope"
+                  onChange={(e) =>
+                    commitTcMapEdit("TC match scope", (d) =>
+                      setTcPrefs(d, { tcMatchScope: e.target.value as TcMatchScope }),
+                    )
+                  }
+                >
+                  <option value="activeSetlist">Active setlist</option>
+                  <option value="allSongs">All project songs</option>
+                </select>
+              </label>
+              <button
+                type="button"
+                data-testid="tc-auto-space"
+                title="Slot 1 at 01:00:00:00, slot 2 at 02:00:00:00, … for the active setlist"
+                onClick={() =>
+                  commitTcMapEdit("auto-space Start TC", (d) => autoSpaceSongStarts(d))
+                }
+              >
+                Auto-space 1 h
+              </button>
+            </div>
+            {(() => {
+              const fps = project.settings.fps;
+              const windows = songTcWindows(doc, doc.settings.tcMatchScope);
+              const issues = songTcIssues(windows);
+              const draftFor = (key: string, fallback: string) =>
+                tcMapDraft?.key === key ? tcMapDraft.value : fallback;
+              const startDraft = (key: string, value: string) =>
+                setTcMapDraft({ key, value });
+              const commitDraft = (key: string, apply: (text: string) => void) => {
+                if (tcMapDraft?.key !== key) return;
+                const text = tcMapDraft.value;
+                setTcMapDraft(null);
+                apply(text);
+              };
+              return (
+                <div className="tc-map-table-wrap">
+                <table className="tc-map-table">
+                  <thead>
+                    <tr>
+                      <th>#</th>
+                      <th>Song</th>
+                      <th>Start TC</th>
+                      <th>End TC</th>
+                      <th title="Seconds before Start TC that already select the song">
+                        Pre-roll s
+                      </th>
+                      <th title="Include in incoming-TC matching">Trigger</th>
+                      <th>Status</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {windows.map((w) => {
+                      const mine = issues.filter((i) => i.itemId === w.itemId);
+                      const isActive =
+                        w.itemId === `song:${doc.activeSongId}` ||
+                        setlistSlots(doc)[activeSlotIndex(doc)]?.item.itemId === w.itemId;
+                      const kStart = `${w.itemId}:start`;
+                      const kEnd = `${w.itemId}:end`;
+                      const kPre = `${w.itemId}:pre`;
+                      const inSet = !w.itemId.startsWith("song:");
+                      return (
+                        <tr
+                          key={w.itemId}
+                          className={`${isActive ? "active" : ""}${mine.length ? " conflict" : ""}`}
+                          data-testid="tc-map-row"
+                          data-item-id={w.itemId}
+                        >
+                          <td>{w.slot}</td>
+                          <td className="tc-map-song" title={w.name}>
+                            {w.name}
+                            {w.reprise ? <span className="tc-map-tag">reprise</span> : null}
+                            {!inSet ? <span className="tc-map-tag">pool</span> : null}
+                          </td>
+                          <td>
+                            <input
+                              className="tc-map-input"
+                              data-testid="tc-map-start"
+                              aria-label={`Start TC for ${w.name}`}
+                              spellCheck={false}
+                              value={draftFor(kStart, formatTimecode(w.startSec, fps))}
+                              onChange={(e) => startDraft(kStart, e.target.value)}
+                              onBlur={() =>
+                                commitDraft(kStart, (text) => {
+                                  const sec = parseTimecode(text, fps);
+                                  if (sec == null) return;
+                                  commitTcMapEdit("Start TC", (d) =>
+                                    inSet
+                                      ? setSlotStartTc(d, w.itemId, sec)
+                                      : setSongTcStart(d, w.songId, sec),
+                                  );
+                                })
+                              }
+                              onKeyDown={(e) => {
+                                if (e.key === "Enter") (e.target as HTMLInputElement).blur();
+                                if (e.key === "Escape") setTcMapDraft(null);
+                              }}
+                            />
+                            {w.overridden ? (
+                              <button
+                                type="button"
+                                className="tc-map-reset"
+                                title="Remove this slot’s Start TC override (use the song’s own Start TC)"
+                                data-testid="tc-map-clear-override"
+                                onClick={() =>
+                                  commitTcMapEdit("Start TC", (d) =>
+                                    clearSlotStartOverride(d, w.itemId),
+                                  )
+                                }
+                              >
+                                ↺
+                              </button>
+                            ) : null}
+                          </td>
+                          <td>
+                            <input
+                              className={`tc-map-input${w.endDerived ? " derived" : ""}`}
+                              data-testid="tc-map-end"
+                              aria-label={`End TC for ${w.name}`}
+                              spellCheck={false}
+                              title={
+                                w.endDerived
+                                  ? "Derived from audio length / last cue. Type a timecode to set it explicitly; clear to go back to derived."
+                                  : "Explicit End TC. Clear the field to go back to derived."
+                              }
+                              value={draftFor(kEnd, formatTimecode(w.endSec, fps))}
+                              onChange={(e) => startDraft(kEnd, e.target.value)}
+                              onBlur={() =>
+                                commitDraft(kEnd, (text) => {
+                                  if (text.trim() === "") {
+                                    commitTcMapEdit("End TC", (d) =>
+                                      setSongTcEnd(d, w.songId, null),
+                                    );
+                                    return;
+                                  }
+                                  const sec = parseTimecode(text, fps);
+                                  if (sec == null) return;
+                                  commitTcMapEdit("End TC", (d) =>
+                                    setSongTcEnd(d, w.songId, sec),
+                                  );
+                                })
+                              }
+                              onKeyDown={(e) => {
+                                if (e.key === "Enter") (e.target as HTMLInputElement).blur();
+                                if (e.key === "Escape") setTcMapDraft(null);
+                              }}
+                            />
+                          </td>
+                          <td>
+                            <input
+                              className="tc-map-input tc-map-pre"
+                              data-testid="tc-map-preroll"
+                              aria-label={`Pre-roll seconds for ${w.name}`}
+                              inputMode="decimal"
+                              value={draftFor(kPre, String(w.preRollSec))}
+                              onChange={(e) => startDraft(kPre, e.target.value)}
+                              onBlur={() =>
+                                commitDraft(kPre, (text) => {
+                                  const sec = Number(text);
+                                  if (!Number.isFinite(sec) || sec < 0) return;
+                                  commitTcMapEdit("pre-roll", (d) =>
+                                    setSongTcPreRoll(d, w.songId, sec),
+                                  );
+                                })
+                              }
+                              onKeyDown={(e) => {
+                                if (e.key === "Enter") (e.target as HTMLInputElement).blur();
+                                if (e.key === "Escape") setTcMapDraft(null);
+                              }}
+                            />
+                          </td>
+                          <td>
+                            <input
+                              type="checkbox"
+                              data-testid="tc-map-trigger"
+                              aria-label={`Match incoming timecode to ${w.name}`}
+                              checked={w.triggerEnabled}
+                              onChange={(e) =>
+                                commitTcMapEdit("TC trigger", (d) =>
+                                  setSongTcTrigger(d, w.songId, e.target.checked),
+                                )
+                              }
+                            />
+                          </td>
+                          <td
+                            className={`tc-map-status${mine.length ? " warn" : ""}`}
+                            data-testid="tc-map-status"
+                          >
+                            {!w.triggerEnabled
+                              ? "ignored"
+                              : mine.length
+                                ? mine
+                                    .map((i) =>
+                                      i.kind === "overlap"
+                                        ? `overlaps ${i.withSlot} ${i.withName}`
+                                        : `pre-roll hits ${i.withSlot} ${i.withName}`,
+                                    )
+                                    .join("; ")
+                                : w.overridden
+                                  ? "slot override"
+                                  : "ok"}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+                </div>
+              );
+            })()}
           </div>
 
           <div
@@ -5968,6 +6469,7 @@ export function App() {
             doc={doc}
             fps={project.settings.fps}
             locked={editMode === "show"}
+            tcFollow={chaseOnly && doc.settings.tcAutoSelect ? (tcHold ? "held" : "auto") : null}
             onClose={() => setSetlistPanelOpen(false)}
             onSwitchSong={(songId, itemId) => void switchSong(songId, itemId)}
             onMoveItem={onSetlistMoveItem}

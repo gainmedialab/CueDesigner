@@ -760,6 +760,7 @@ function installApplicationMenu(): Electron.Menu {
         },
         {
           label: "Setlist…",
+          accelerator: "CmdOrControl+Shift+L",
           click: (_item, browserWindow) =>
             sendFileAction("setlist", browserWindow),
         },
@@ -967,6 +968,7 @@ function fileActionFromAccelerator(input: {
   if (is("KeyE", "e") && !input.shift) return "export";
   if (is("KeyI", "i") && !input.shift) return "import-audio";
   if (is("KeyT", "t") && !input.shift) return "timecode";
+  if (is("KeyL", "l") && input.shift) return "setlist";
   if (
     (code === "Slash" || key === "/" || key === "?") &&
     !input.shift
