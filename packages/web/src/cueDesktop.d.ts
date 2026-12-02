@@ -29,6 +29,7 @@ type CueDesktopFileAction =
   | "import-audio"
   | "import-tempo-midi"
   | "save"
+  | "save-as"
   | "share"
   | "export"
   | "timecode"
@@ -115,6 +116,7 @@ interface CueDesktopBridge {
     mediaFiles?: { file: string; data: ArrayBuffer }[];
     mediaManifest?: { file: string; name?: string }[];
     trackProjectPath?: boolean;
+    saveAs?: boolean;
   }): Promise<CueDesktopSaveResult>;
   /** Read a song's audio from the project's sibling Media folder. */
   readProjectMedia?(opts: {

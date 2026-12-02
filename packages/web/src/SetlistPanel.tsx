@@ -77,6 +77,7 @@ export default function SetlistPanel(props: SetlistPanelProps) {
   const [addMenuOpen, setAddMenuOpen] = useState(false);
   const [form, setForm] = useState<ManagerForm>(null);
   const [filter, setFilter] = useState("");
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [dragId, setDragId] = useState<string | null>(null);
   const [dropIndex, setDropIndex] = useState<number | null>(null);
   const headerRef = useRef<HTMLDivElement | null>(null);
@@ -526,7 +527,7 @@ export default function SetlistPanel(props: SetlistPanelProps) {
                       type="button"
                       className="setlist-row-remove"
                       aria-label={`Remove ${slot.song.name} from setlist`}
-                      title={lockHint ?? "Remove from this setlist (the song stays in the project)"}
+                      title={lockHint ?? "Remove from this setlist only — to delete the song from the project use the All Songs tab"}
                       disabled={locked}
                       data-testid="setlist-remove"
                       onClick={(e) => {
@@ -545,6 +546,19 @@ export default function SetlistPanel(props: SetlistPanelProps) {
             {plural(stats.songCount, "song")} · {formatTotal(stats.durationSec)} ·{" "}
             {plural(stats.cueCount, "cue")}
           </div>
+          <p className="setlist-hint" data-testid="setlist-delete-hint">
+            × removes a song from this setlist only. To delete a song from the
+            project,{" "}
+            <button
+              type="button"
+              className="setlist-link"
+              data-testid="setlist-goto-all-songs"
+              onClick={() => setTab("songs")}
+            >
+              open All Songs
+            </button>
+            .
+          </p>
         </>
       ) : (
         <>
@@ -618,20 +632,55 @@ export default function SetlistPanel(props: SetlistPanelProps) {
                         + Add to {active.name}
                       </button>
                     ) : null}
-                    <button
-                      type="button"
-                      className="danger"
-                      disabled={locked || doc.songs.length <= 1}
-                      title={
-                        doc.songs.length <= 1
-                          ? "A project needs at least one song"
-                          : (lockHint ?? "Delete this song and its cues from the project")
-                      }
-                      data-testid="setlist-pool-delete"
-                      onClick={() => props.onDeleteSong(song.id)}
-                    >
-                      Delete
-                    </button>
+                    {confirmDeleteId === song.id ? (
+                      <span
+                        className="setlist-delete-confirm"
+                        role="alertdialog"
+                        aria-label={`Delete ${song.name} from project`}
+                        data-testid="setlist-pool-delete-confirm"
+                      >
+                        <span className="setlist-delete-confirm-text">
+                          Delete “{song.name}”
+                          {song.cues.length > 0
+                            ? ` and its ${plural(song.cues.length, "cue")}`
+                            : ""}{" "}
+                          from the project? Audio stays in the Media folder.
+                        </span>
+                        <button
+                          type="button"
+                          className="danger"
+                          data-testid="setlist-pool-delete-yes"
+                          onClick={() => {
+                            setConfirmDeleteId(null);
+                            props.onDeleteSong(song.id);
+                          }}
+                        >
+                          Delete from project
+                        </button>
+                        <button
+                          type="button"
+                          data-testid="setlist-pool-delete-cancel"
+                          onClick={() => setConfirmDeleteId(null)}
+                        >
+                          Cancel
+                        </button>
+                      </span>
+                    ) : (
+                      <button
+                        type="button"
+                        className="danger"
+                        disabled={locked || doc.songs.length <= 1}
+                        title={
+                          doc.songs.length <= 1
+                            ? "A project needs at least one song"
+                            : (lockHint ?? "Delete this song and its cues from the project")
+                        }
+                        data-testid="setlist-pool-delete"
+                        onClick={() => setConfirmDeleteId(song.id)}
+                      >
+                        Delete from project…
+                      </button>
+                    )}
                   </span>
                 </li>
               );
@@ -641,6 +690,9 @@ export default function SetlistPanel(props: SetlistPanelProps) {
             {plural(doc.songs.length, "song")} in this project ·{" "}
             {plural(doc.setlists.length, "setlist")}
           </div>
+          <p className="setlist-hint">
+            Delete removes a song from the whole project, including every setlist.
+          </p>
         </>
       )}
     </aside>

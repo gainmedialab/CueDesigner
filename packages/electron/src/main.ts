@@ -77,6 +77,8 @@ type BridgedFileAction =
   | "import-audio"
   | "import-tempo-midi"
   | "save"
+  /** File → Save As… (native dialog; Media folder follows the new path). */
+  | "save-as"
   | "share"
   | "export"
   /** Window → Timecode… (same IPC channel as File actions). */
@@ -340,12 +342,20 @@ function wireFileIpc(): void {
         mediaManifest?: { file?: unknown; name?: unknown }[];
         /** Plain share/export saves must not move the project path. */
         trackProjectPath?: boolean;
+        /** File → Save As…: open the dialog in the current project's folder. */
+        saveAs?: boolean;
       },
     ) => {
       const win = BrowserWindow.fromWebContents(event.sender);
       if (!opts?.data) return { ok: false as const, reason: "no-data" };
+      const currentPath = win ? projectPathByWindow.get(win.id) : undefined;
+      const baseName = opts.defaultPath || "show.socd";
       const saveOpts: Electron.SaveDialogOptions = {
-        defaultPath: opts.defaultPath || "show.socd",
+        title: opts.saveAs ? "Save Project As" : undefined,
+        defaultPath:
+          opts.saveAs && currentPath && !path.isAbsolute(baseName)
+            ? path.join(path.dirname(currentPath), baseName)
+            : baseName,
         filters: [
           { name: "ShowCueDesigner Project", extensions: ["socd"] },
           { name: "All Files", extensions: ["*"] },
@@ -685,6 +695,11 @@ function installApplicationMenu(): Electron.Menu {
           accelerator: "CmdOrControl+S",
           click: (_item, browserWindow) =>
             sendFileAction("save", browserWindow),
+        },
+        {
+          label: "Save As…",
+          click: (_item, browserWindow) =>
+            sendFileAction("save-as", browserWindow),
         },
         {
           label: "Share…",
