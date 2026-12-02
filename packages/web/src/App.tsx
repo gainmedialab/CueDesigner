@@ -2066,6 +2066,7 @@ export function App() {
     //   newer actions from FILE_ACTIONS while main still dual-dispatches them)
     const dualPathFileActions = new Set([
       "import-audio",
+      "save-as",
       "timecode",
       "tempo-track",
       "sections-track",
@@ -2076,9 +2077,23 @@ export function App() {
       "shortcuts",
       "help-alpha",
     ]);
-    const unsubFile = window.cueDesktop?.onFileAction?.((payload) => {
+    // Main sends each string action over IPC *and* as a CustomEvent; toggle
+    // actions (Setlist, Tempo/Sections Track) must run once per menu click.
+    const recentFile: { current: { action: string; at: number } | null } = {
+      current: null,
+    };
+    const dispatchFileAction = (payload: CueDesktopFilePayload) => {
+      if (typeof payload === "string") {
+        const recent = recentFile.current;
+        const now = performance.now();
+        if (recent && recent.action === payload && now - recent.at < 350) {
+          return;
+        }
+        recentFile.current = { action: payload, at: now };
+      }
       runFileActionRef.current(payload);
-    });
+    };
+    const unsubFile = window.cueDesktop?.onFileAction?.(dispatchFileAction);
     const hasFileIpc = Boolean(window.cueDesktop?.onFileAction);
     const onDesktopFile = (ev: Event) => {
       const detail = (ev as CustomEvent<CueDesktopFilePayload>).detail;
@@ -2089,7 +2104,7 @@ export function App() {
       ) {
         return;
       }
-      runFileActionRef.current(detail);
+      dispatchFileAction(detail);
     };
     window.addEventListener("cuedesigner-file", onDesktopFile);
 
@@ -2481,6 +2496,7 @@ export function App() {
       mediaFiles?: { file: string; data: ArrayBuffer }[];
       mediaManifest?: { file: string; name?: string }[];
       trackProjectPath?: boolean;
+      saveAs?: boolean;
     },
   ): Promise<{ media?: { dir: string | null; written: number; copied: number; missing: string[] } } | null> => {
     const saveFile = window.cueDesktop?.saveFile;
@@ -2501,7 +2517,7 @@ export function App() {
     return {};
   };
 
-  const onSaveProject = async () => {
+  const onSaveProject = async (opts?: { saveAs?: boolean }) => {
     const desktop = isDesktopMediaFolder();
     let touched = touchProject(docRef.current);
     if (desktop) touched = ensureMediaFileNames(touched);
@@ -2565,7 +2581,14 @@ export function App() {
     const saved = await deliverDownload(
       filename,
       fileBlob,
-      desktop ? { mediaFiles, mediaManifest, trackProjectPath: true } : undefined,
+      desktop
+        ? {
+            mediaFiles,
+            mediaManifest,
+            trackProjectPath: true,
+            saveAs: opts?.saveAs,
+          }
+        : undefined,
     );
     if (!saved) return;
 
@@ -2839,14 +2862,7 @@ export function App() {
       setStatus("A project needs at least one song — add another before deleting this one.");
       return;
     }
-    const cueCount = song.cues.length;
-    if (
-      !window.confirm(
-        `Delete “${song.name}”${cueCount > 0 ? ` and its ${cueCount} cue${cueCount === 1 ? "" : "s"}` : ""}? Its audio file stays in the Media folder.`,
-      )
-    ) {
-      return;
-    }
+    // Confirmation is inline in SetlistPanel (All Songs tab).
     const next = deleteSong(d, songId);
     if (song.media) {
       mediaCacheRef.current.delete(song.media.id);
@@ -3872,6 +3888,9 @@ export function App() {
       case "save":
         void onSaveProject();
         break;
+      case "save-as":
+        void onSaveProject({ saveAs: true });
+        break;
       case "share":
         void onShareProject();
         break;
@@ -4082,6 +4101,19 @@ export function App() {
                     >
                       <span>Save</span>
                       <kbd>{fileAccel("S")}</kbd>
+                    </button>
+                  </li>
+                  <li role="none">
+                    <button
+                      type="button"
+                      role="menuitem"
+                      title="Save a copy under a new name; audio is copied to the new Media folder"
+                      onClick={() => {
+                        setFileMenuOpen(false);
+                        void onSaveProject({ saveAs: true });
+                      }}
+                    >
+                      <span>Save As…</span>
                     </button>
                   </li>
                   <li role="none">
@@ -4514,6 +4546,7 @@ export function App() {
                   <button
                     type="button"
                     data-testid="song-menu-open-setlist"
+                    title="Reorder songs and switch setlists. To delete a song from the project, use the All Songs tab."
                     onClick={() => {
                       setSongMenuOpen(false);
                       setSetlistPanelOpen(true);

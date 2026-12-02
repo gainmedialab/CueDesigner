@@ -34,6 +34,7 @@ export type CueDesktopFileAction =
   | "import-audio"
   | "import-tempo-midi"
   | "save"
+  | "save-as"
   | "share"
   | "export"
   /** Window → Timecode… (same cue:file channel as File actions). */
@@ -96,6 +97,7 @@ const FILE_ACTIONS = new Set<CueDesktopFileAction>([
   "import-audio",
   "import-tempo-midi",
   "save",
+  "save-as",
   "share",
   "export",
   "timecode",
@@ -181,6 +183,7 @@ contextBridge.exposeInMainWorld("cueDesktop", {
     mediaFiles?: { file: string; data: ArrayBuffer }[];
     mediaManifest?: { file: string; name?: string }[];
     trackProjectPath?: boolean;
+    saveAs?: boolean;
   }): Promise<unknown> {
     return ipcRenderer.invoke("cue:save-file", opts);
   },
