@@ -61,7 +61,17 @@ assert.match(panel, /\+ New Setlist…/);
 assert.match(panel, /Not in active set/);
 assert.match(css, /\.setlist-panel/);
 assert.match(css, /\.setlist-row\.drop-before/);
-assert.match(css, /\.workspace\.with-setlist \.dept-panel/);
+assert.match(css, /\.panel\.left-rail/);
+assert.doesNotMatch(css, /with-setlist/);
+assert.doesNotMatch(app, /setlistPanelOpen/);
+assert.doesNotMatch(panel, /setlist-close/);
+for (const id of ["left-rail", "left-tab-departments", "left-tab-setlist", "left-panel-departments"]) {
+  assert.match(app, new RegExp(`data-testid="${id}"`), id);
+}
+assert.match(app, /setLeftRailTab\("setlist"\)/);
+const openSetlist = app.slice(app.indexOf("const openSetlistFromMenu"));
+assert.match(openSetlist.slice(0, 200), /setLeftRailTab\("setlist"\)/);
+assert.doesNotMatch(openSetlist.slice(0, 200), /prev\) => !prev/);
 
 assert.match(exportDialog, /export-scope-/);
 assert.match(exportDialog, /buildScopedExportPack/);

@@ -2513,7 +2513,7 @@ button kbd {
 
 .workspace {
   display: grid;
-  grid-template-columns: 220px 1fr 300px;
+  grid-template-columns: 300px 1fr 300px;
   min-height: 0;
   overflow: hidden;
 }
@@ -2532,6 +2532,12 @@ button kbd {
   padding: 0.85rem;
   overflow: auto;
   min-height: 0;
+}
+
+.panel.left-rail {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
 }
 
 .panel:last-child {
@@ -3674,19 +3680,11 @@ button kbd {
 
 /* ── Setlist panel (Window → Setlist…) ─────────────────────────────── */
 
-.workspace.with-setlist {
-  grid-template-columns: 330px 1fr 300px;
-}
-
-.workspace.with-setlist .dept-panel {
-  display: none;
-}
-
 .setlist-panel {
   display: flex;
   flex-direction: column;
   gap: 0.6rem;
-  padding: 0.75rem;
+  padding: 0;
   min-width: 0;
 }
 
@@ -3700,15 +3698,6 @@ button kbd {
   align-items: center;
   gap: 0.4rem;
   min-width: 0;
-}
-
-.panel .setlist-title {
-  margin: 0 0.1rem 0 0;
-  font-size: 1rem;
-  font-weight: 650;
-  letter-spacing: 0;
-  text-transform: none;
-  color: var(--text);
 }
 
 .setlist-name-btn {
@@ -3732,19 +3721,6 @@ button kbd {
   padding: 0.3rem 0.55rem;
   font-size: 0.8rem;
   white-space: nowrap;
-}
-
-.setlist-close {
-  padding: 0.15rem 0.5rem;
-  font-size: 1.05rem;
-  line-height: 1;
-  color: var(--text-muted);
-  background: transparent;
-  border-color: transparent;
-}
-
-.setlist-close:hover {
-  color: var(--text);
 }
 
 .setlist-popover {

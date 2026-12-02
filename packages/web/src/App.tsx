@@ -561,7 +561,10 @@ export function App() {
   const windowMenuRef = useRef<HTMLDivElement | null>(null);
   const songMenuRef = useRef<HTMLDivElement | null>(null);
   const [songMenuOpen, setSongMenuOpen] = useState(false);
-  const [setlistPanelOpen, setSetlistPanelOpen] = useState(false);
+  /** Left column tabs — Departments / Setlist (mirrors the right rail pattern). */
+  const [leftRailTab, setLeftRailTab] = useState<"departments" | "setlist">(
+    "departments",
+  );
   const [songRenameDraft, setSongRenameDraft] = useState<string | null>(null);
   /** In-app Help menu — web / Win-Linux backup; native Help on macOS Electron. */
   const [helpMenuOpen, setHelpMenuOpen] = useState(false);
@@ -666,9 +669,9 @@ export function App() {
     setHelpMenuOpen(false);
   }, []);
 
-  /** Window → Setlist… — left-docked setlist editor (toggles). */
+  /** Window → Setlist… — selects the Setlist tab in the left column. */
   const openSetlistFromMenu = useCallback(() => {
-    setSetlistPanelOpen((prev) => !prev);
+    setLeftRailTab("setlist");
     setFileMenuOpen(false);
     setWindowMenuOpen(false);
     setHelpMenuOpen(false);
@@ -4228,14 +4231,14 @@ export function App() {
                     <button
                       type="button"
                       role="menuitem"
-                      title="Dock the setlist editor on the left — reorder songs, named setlists, project song pool"
+                      title="Show the Setlist tab in the left column — reorder songs, named setlists, project song pool"
                       data-testid="window-setlist"
                       onClick={() => {
                         openSetlistFromMenu();
                       }}
                     >
                       <span>
-                        {setlistPanelOpen ? "✓ Setlist…" : "Setlist…"}
+                        {leftRailTab === "setlist" ? "✓ Setlist…" : "Setlist…"}
                       </span>
                     </button>
                   </li>
@@ -4549,7 +4552,7 @@ export function App() {
                     title="Reorder songs and switch setlists. To delete a song from the project, use the All Songs tab."
                     onClick={() => {
                       setSongMenuOpen(false);
-                      setSetlistPanelOpen(true);
+                      setLeftRailTab("setlist");
                     }}
                   >
                     Open Setlist Panel…
@@ -6497,14 +6500,37 @@ export function App() {
       </div>
 
       {/* ── Workspace: departments | timeline | right rail ── */}
-      <div className={`workspace${setlistPanelOpen ? " with-setlist" : ""}`}>
-        {setlistPanelOpen ? (
+      <div className="workspace">
+        {/* ── Left rail: Departments / Setlist ── */}
+        <aside className="panel left-rail" data-testid="left-rail">
+          <div className="rail-tabs" role="tablist" aria-label="Left column">
+            <button
+              type="button"
+              role="tab"
+              className={leftRailTab === "departments" ? "active" : ""}
+              aria-selected={leftRailTab === "departments"}
+              data-testid="left-tab-departments"
+              onClick={() => setLeftRailTab("departments")}
+            >
+              Departments
+            </button>
+            <button
+              type="button"
+              role="tab"
+              className={leftRailTab === "setlist" ? "active" : ""}
+              aria-selected={leftRailTab === "setlist"}
+              data-testid="left-tab-setlist"
+              onClick={() => setLeftRailTab("setlist")}
+            >
+              Setlist
+            </button>
+          </div>
+        {leftRailTab === "setlist" ? (
           <SetlistPanel
             doc={doc}
             fps={project.settings.fps}
             locked={editMode === "show"}
             tcFollow={chaseOnly && doc.settings.tcAutoSelect ? (tcHold ? "held" : "auto") : null}
-            onClose={() => setSetlistPanelOpen(false)}
             onSwitchSong={(songId, itemId) => void switchSong(songId, itemId)}
             onMoveItem={onSetlistMoveItem}
             onRemoveItem={onSetlistRemoveItem}
@@ -6518,9 +6544,8 @@ export function App() {
             onRenameSetlist={onSetlistRename}
             onDeleteSetlist={onSetlistDelete}
           />
-        ) : null}
-        <aside className="panel dept-panel">
-          <h2>Departments</h2>
+        ) : (
+        <div className="dept-panel" role="tabpanel" data-testid="left-panel-departments">
           <p
             className="dept-place-legend"
             title={`Checked departments receive Cue at playhead / ${shortcutLabel("placeCue")}. Double-click a track to place on that track only. Hold Alt for free placement. Select a cue → Copy to… for other departments.`}
@@ -6868,6 +6893,8 @@ export function App() {
               ) : null}
             </div>
           ) : null}
+        </div>
+        )}
         </aside>
 
         {/* ── Timeline: ruler, tracks, cues, sections/tempo lanes ── */}
