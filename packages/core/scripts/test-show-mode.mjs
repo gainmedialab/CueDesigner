@@ -9,6 +9,7 @@ import {
   buildSharePackage,
   canMutateShow,
   createProject,
+  projectViewForSong,
   deserializeProject,
   editModeLabel,
   isShowModeLockedAction,
@@ -31,6 +32,7 @@ assert.equal(isShowModeLockedAction("deleteCue"), true);
 assert.equal(isShowModeLockedAction("addDepartment"), true);
 assert.equal(isShowModeLockedAction("projectSettings"), true);
 assert.equal(isShowModeLockedAction("importAudio"), true);
+assert.equal(isShowModeLockedAction("editSongs"), true);
 assert.equal(isShowModeLockedAction("newProject"), true);
 
 assert.equal(canMutateShow("edit", "createCue"), true);

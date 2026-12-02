@@ -6,6 +6,7 @@ import assert from "node:assert/strict";
 import {
   createCue,
   createProject,
+  projectViewForSong,
   cueExportName,
   deskCueNumber,
   exportGrandMA3,
@@ -24,7 +25,7 @@ import {
 let idSeq = 0;
 const idFactory = () => `id-${++idSeq}`;
 
-const project = createProject("Numbering test");
+const project = projectViewForSong(createProject("Numbering test"));
 const [pyro, lighting, audio] = project.departments;
 assert.ok(pyro && lighting && audio);
 

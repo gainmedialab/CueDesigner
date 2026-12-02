@@ -9,6 +9,8 @@ import {
   beatsToAbsolute,
   bpmAt,
   createProject,
+  projectViewForSong,
+  applyProjectView,
   deserializeProject,
   formatMusicalPosition,
   gridLineTimes,
@@ -172,16 +174,19 @@ function approx(a, b, eps = 1e-6) {
       media: null,
     },
   };
-  const file = deserializeProject(JSON.stringify(legacy));
-  assert.equal(file.project.settings.bpm, 128);
-  assert.equal(file.project.settings.tempoMap.length, 1);
-  assert.equal(file.project.settings.tempoMap[0].bpm, 128);
-  approx(file.project.settings.tempoMap[0].tAbs, 0.5);
+  const file = projectViewForSong(
+    deserializeProject(JSON.stringify(legacy)).project,
+  );
+  assert.equal(file.settings.bpm, 128);
+  assert.equal(file.settings.tempoMap.length, 1);
+  assert.equal(file.settings.tempoMap[0].bpm, 128);
+  approx(file.settings.tempoMap[0].tAbs, 0.5);
 }
 
 // --- Persist: map round-trips; updateSettings syncs primary bpm -------------
 {
-  let p = createProject("Tempo Map Persist");
+  const doc = createProject("Tempo Map Persist");
+  let p = projectViewForSong(doc);
   p = updateSettings(p, {
     tempoMap: [
       { tAbs: 0, bpm: 110 },
@@ -191,11 +196,11 @@ function approx(a, b, eps = 1e-6) {
   assert.equal(p.settings.bpm, 110);
   assert.equal(p.settings.tempoMap.length, 2);
 
-  const json = serializeProject(p);
-  const back = deserializeProject(json);
-  assert.equal(back.project.settings.tempoMap.length, 2);
-  assert.equal(back.project.settings.tempoMap[1].bpm, 132);
-  assert.equal(back.project.settings.bpm, 110);
+  const json = serializeProject(applyProjectView(doc, p));
+  const back = projectViewForSong(deserializeProject(json).project);
+  assert.equal(back.settings.tempoMap.length, 2);
+  assert.equal(back.settings.tempoMap[1].bpm, 132);
+  assert.equal(back.settings.bpm, 110);
 
   // Primary BPM edit updates first segment
   p = updateSettings(p, { bpm: 115 });

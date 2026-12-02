@@ -9,6 +9,7 @@ import {
   copyCuesToDepartments,
   createCue,
   createProject,
+  projectViewForSong,
   nextDeptCueNumber,
   placeCue,
   placeCuesOnDepartments,
@@ -17,7 +18,7 @@ import {
 let idSeq = 0;
 const idFactory = () => `id-${++idSeq}`;
 
-const project = createProject("Multi-dept test");
+const project = projectViewForSong(createProject("Multi-dept test"));
 const [pyro, lighting, audio] = project.departments;
 assert.ok(pyro && lighting && audio);
 

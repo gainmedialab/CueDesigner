@@ -8,6 +8,8 @@ import {
   copyCuesBetweenSections,
   createCue,
   createProject,
+  projectViewForSong,
+  applyProjectView,
   createSection,
   cuesInSection,
   deleteSection,
@@ -25,7 +27,7 @@ import {
 let idSeq = 0;
 const idFactory = () => `id-${++idSeq}`;
 
-const project = createProject("Sections test");
+const project = projectViewForSong(createProject("Sections test"));
 assert.deepEqual(project.sections, []);
 const [pyro, lighting] = project.departments;
 assert.ok(pyro && lighting);
@@ -325,19 +327,24 @@ idSeq = 0;
 
 // --- persist round-trip (legacy missing sections → []) ---
 {
-  const p = createProject("Persist");
-  p.sections = [
-    createSection({ id: "sec", name: "Bridge", tStart: 1, tEnd: 8 }),
-  ];
-  const json = serializeProject(p);
-  const loaded = deserializeProject(json);
-  assert.equal(loaded.project.sections.length, 1);
-  assert.equal(loaded.project.sections[0].name, "Bridge");
+  const doc = createProject("Persist");
+  const p = {
+    ...projectViewForSong(doc),
+    sections: [
+      createSection({ id: "sec", name: "Bridge", tStart: 1, tEnd: 8 }),
+    ],
+  };
+  const json = serializeProject(applyProjectView(doc, p));
+  const loaded = projectViewForSong(deserializeProject(json).project);
+  assert.equal(loaded.sections.length, 1);
+  assert.equal(loaded.sections[0].name, "Bridge");
 
   const legacy = JSON.parse(serializeProject(createProject("Legacy")));
-  delete legacy.project.sections;
-  const legacyLoaded = deserializeProject(JSON.stringify(legacy));
-  assert.deepEqual(legacyLoaded.project.sections, []);
+  delete legacy.project.songs[0].sections;
+  const legacyLoaded = projectViewForSong(
+    deserializeProject(JSON.stringify(legacy)).project,
+  );
+  assert.deepEqual(legacyLoaded.sections, []);
 }
 
 console.log(

@@ -1,4 +1,4 @@
-import type { ProjectSettings, TempoCurve, TempoEvent } from "./types.js";
+import type { ProjectViewSettings, TempoCurve, TempoEvent } from "./types.js";
 
 /**
  * Tempo map — Cubase-style events (jump pairs + ramps) over absolute seconds.
@@ -8,7 +8,7 @@ import type { ProjectSettings, TempoCurve, TempoEvent } from "./types.js";
 
 /** Settings fields the tempo map reads (`tempoMap` optional for legacy partials). */
 export type TempoMapSettings = Pick<
-  ProjectSettings,
+  ProjectViewSettings,
   "bpm" | "timeSignature" | "downbeatOffsetSec"
 > & { tempoMap?: TempoEvent[]; tempoGeometry?: "cubase" };
 
@@ -391,7 +391,7 @@ export function beatsToAbsolute(
 }
 
 export function gridStepBeats(
-  settings: Pick<ProjectSettings, "timeSignature" | "gridResolution">,
+  settings: Pick<ProjectViewSettings, "timeSignature" | "gridResolution">,
 ): number {
   const [num, den] = settings.timeSignature;
   const safeNum = num > 0 ? num : 4;

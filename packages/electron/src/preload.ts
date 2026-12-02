@@ -6,7 +6,7 @@
  * ignores this module.
  */
 
-import { contextBridge, ipcRenderer } from "electron";
+import { contextBridge, ipcRenderer, webUtils } from "electron";
 
 /** Modern action ids + legacy aliases the renderer still accepts. */
 export type CueDesktopShortcut =
@@ -53,17 +53,10 @@ export type CueDesktopFileAction =
   /** Help → Alpha Testing… */
   | "help-alpha";
 
-export type CueDesktopSiblingMedia = {
-  name: string;
-  base64: string;
-  mimeType: string;
-};
-
 export type CueDesktopFileOpenPayload = {
   action: "open" | "open-shared" | "import-tempo-midi";
   name: string;
   base64: string;
-  siblingMedia?: CueDesktopSiblingMedia;
 };
 
 export type CueDesktopFilePayload =
@@ -123,7 +116,6 @@ function isFilePayload(value: unknown): value is CueDesktopFilePayload {
     action?: unknown;
     name?: unknown;
     base64?: unknown;
-    siblingMedia?: unknown;
   };
   if (
     !(
@@ -135,21 +127,6 @@ function isFilePayload(value: unknown): value is CueDesktopFilePayload {
     typeof obj.base64 !== "string"
   ) {
     return false;
-  }
-  if (obj.siblingMedia != null) {
-    if (typeof obj.siblingMedia !== "object") return false;
-    const sib = obj.siblingMedia as {
-      name?: unknown;
-      base64?: unknown;
-      mimeType?: unknown;
-    };
-    if (
-      typeof sib.name !== "string" ||
-      typeof sib.base64 !== "string" ||
-      typeof sib.mimeType !== "string"
-    ) {
-      return false;
-    }
   }
   return true;
 }
@@ -199,8 +176,37 @@ contextBridge.exposeInMainWorld("cueDesktop", {
   saveFile(opts: {
     defaultPath: string;
     data: ArrayBuffer;
-  }): Promise<{ ok: true; filePath: string } | { ok: false; reason?: string }> {
+    mediaFiles?: { file: string; data: ArrayBuffer }[];
+    mediaManifest?: { file: string; name?: string }[];
+    trackProjectPath?: boolean;
+  }): Promise<unknown> {
     return ipcRenderer.invoke("cue:save-file", opts);
+  },
+  /** Read a song's audio from the project's sibling Media folder. */
+  readProjectMedia(opts: { file?: string; name?: string }): Promise<unknown> {
+    return ipcRenderer.invoke("cue:media-read", opts);
+  },
+  /** Copy a freshly imported song audio file into the project Media folder. */
+  writeProjectMedia(opts: { file: string; data: ArrayBuffer }): Promise<unknown> {
+    return ipcRenderer.invoke("cue:media-write", opts);
+  },
+  /** Absolute path of a File picked via <input type=file> ("" when unknown). */
+  getPathForFile(file: File): string {
+    try {
+      return webUtils.getPathForFile(file);
+    } catch {
+      return "";
+    }
+  },
+  /** Tell main which .socd on disk is open (in-app Open fallback). */
+  setProjectPath(projectPath: string): void {
+    if (typeof projectPath === "string" && projectPath) {
+      ipcRenderer.send("cue:project-path-set", projectPath);
+    }
+  },
+  /** New project / shared open: forget the on-disk project path. */
+  clearProjectPath(): void {
+    ipcRenderer.send("cue:project-path-clear");
   },
   /** Live OSC — UDP listen status (desktop only). */
   getOscStatus(): Promise<CueDesktopOscStatus> {

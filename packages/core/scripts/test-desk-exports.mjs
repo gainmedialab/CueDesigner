@@ -8,6 +8,7 @@ import {
   buildExportPack,
   createCue,
   createProject,
+  projectViewForSong,
   exportAvolites,
   exportEosAscii,
   exportFireOne,
@@ -17,7 +18,7 @@ import {
   placeCue,
 } from "../dist/index.js";
 
-const project = createProject("Desk Export Test");
+const project = projectViewForSong(createProject("Desk Export Test"));
 const [pyro, lighting] = project.departments;
 assert.ok(pyro && lighting);
 

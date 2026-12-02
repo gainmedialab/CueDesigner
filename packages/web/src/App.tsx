@@ -1,6 +1,18 @@
 import {
   addDepartment,
   applyLibraryEntryToCue,
+  addSong,
+  applyProjectView,
+  deleteSong,
+  ensureMediaFileNames,
+  getActiveSong,
+  getSong,
+  mediaFolderNameForProject,
+  projectViewForSong,
+  renameSong,
+  setActiveSong,
+  setlistSlots,
+  songSwitcherLabel,
   captureCueToLibrary,
   clampBpm,
   clampTimelineZoom,
@@ -98,7 +110,10 @@ import {
   type FrameRateLabel,
   type GridResolution,
   type OscMessage,
+  type MediaRef,
   type Project,
+  type ProjectView,
+  type Song,
   type RehearsalLoopMode,
   type ShowModeLockedAction,
   type SyncClockSource,
@@ -115,6 +130,7 @@ import {
   useCallback,
   useEffect,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
   type ChangeEvent,
@@ -143,10 +159,12 @@ import {
   MEDIA_EMBED_MAX_BYTES,
   blobToDataUrl,
   dataUrlToBlob,
+  MEDIA_EMBED_TOTAL_MAX_BYTES,
   deleteProjectMedia,
+  deleteSongMedia,
   formatBytes,
-  getProjectMedia,
-  putProjectMedia,
+  getSongMedia,
+  putSongMedia,
 } from "./mediaStore";
 import {
   loadTempoTrackVisible,
@@ -162,6 +180,17 @@ import {
 } from "./cueLibraryPrefs";
 
 /** Deferred UI — keeps the cold-start JS chunk lean until panels open. */
+type SongMediaMeta = { name: string; mimeType: string };
+
+/** Audio bundled inside the opened file, decoded lazily per song. */
+type MediaSources = {
+  embedded?: Record<string, string>;
+  shared?: Record<
+    string,
+    { bytes: Uint8Array; name: string; mimeType: string }
+  >;
+};
+
 const ShortcutSettings = lazy(() =>
   import("./ShortcutSettings").then((m) => ({ default: m.ShortcutSettings })),
 );
@@ -226,7 +255,7 @@ const FOLLOW_WAVE_SYNC_MS = 120;
 /** Snap unless Alt/Option is held, or project snap is disabled. */
 function applySnap(
   t: number,
-  settings: Project["settings"],
+  settings: ProjectView["settings"],
   bypass: boolean,
 ): number {
   if (bypass || !settings.snapEnabled) return Math.max(0, t);
@@ -234,8 +263,8 @@ function applySnap(
 }
 
 function sameTempoMap(
-  a: Project["settings"]["tempoMap"],
-  b: Project["settings"]["tempoMap"],
+  a: ProjectView["settings"]["tempoMap"],
+  b: ProjectView["settings"]["tempoMap"],
 ): boolean {
   if (a.length !== b.length) return false;
   for (let i = 0; i < a.length; i += 1) {
@@ -258,7 +287,27 @@ function sameTempoMap(
  */
 export function App() {
   // ── State ──────────────────────────────────────────────────────────
-  const [project, setProject] = useState<Project>(() => createProject("Untitled Show"));
+  /**
+   * Document = every song + setlists. `project` is the flat single-song view of
+   * the active song (what cue/grid/export/fire code reads); `setProject` edits
+   * that view and writes it back onto the active song.
+   */
+  const [doc, setDoc] = useState<Project>(() => createProject("Untitled Show"));
+  const docRef = useRef(doc);
+  docRef.current = doc;
+  const project = useMemo(() => projectViewForSong(doc), [doc]);
+  const setProject = useCallback(
+    (next: ProjectView | ((prev: ProjectView) => ProjectView)) => {
+      setDoc((d) => {
+        const view = projectViewForSong(d);
+        const edited = typeof next === "function" ? next(view) : next;
+        const out = applyProjectView(d, edited);
+        docRef.current = out;
+        return out;
+      });
+    },
+    [],
+  );
   const [activeDeptId, setActiveDeptId] = useState<string>("");
   /**
    * Departments that receive Cue-at-playhead (placeCue shortcut).
@@ -438,6 +487,9 @@ export function App() {
   /** In-app Window menu — web / Win-Linux backup; Timecode… lives here (not File). */
   const [windowMenuOpen, setWindowMenuOpen] = useState(false);
   const windowMenuRef = useRef<HTMLDivElement | null>(null);
+  const songMenuRef = useRef<HTMLDivElement | null>(null);
+  const [songMenuOpen, setSongMenuOpen] = useState(false);
+  const [songRenameDraft, setSongRenameDraft] = useState<string | null>(null);
   /** In-app Help menu — web / Win-Linux backup; native Help on macOS Electron. */
   const [helpMenuOpen, setHelpMenuOpen] = useState(false);
   const helpMenuRef = useRef<HTMLDivElement | null>(null);
@@ -697,6 +749,16 @@ export function App() {
   /** Current session media bytes (for save embed + IndexedDB). */
   const mediaBlobRef = useRef<Blob | null>(null);
   const mediaMetaRef = useRef<{ name: string; mimeType: string } | null>(null);
+  const mediaUrlRef = useRef<string | null>(null);
+  /** Decoded audio per song media id for this session (switching is instant). */
+  const mediaCacheRef = useRef(
+    new Map<string, { blob: Blob; meta: SongMediaMeta }>(),
+  );
+  /** Embedded / packaged audio of the opened file, decoded lazily per song. */
+  const mediaSourcesRef = useRef<MediaSources>({});
+  /** Media ids known to exist in the project's Media folder (desktop). */
+  const onDiskMediaRef = useRef(new Set<string>());
+  const mediaLoadSeqRef = useRef(0);
   const [scrollPortW, setScrollPortW] = useState(0);
 
   const followActive = followPlayhead && !followSuspended;
@@ -1960,6 +2022,19 @@ export function App() {
   }, [fileMenuOpen]);
 
   useEffect(() => {
+    if (!songMenuOpen) return;
+    const onPointerDown = (e: PointerEvent) => {
+      const root = songMenuRef.current;
+      if (!root) return;
+      if (e.target instanceof Node && root.contains(e.target)) return;
+      setSongMenuOpen(false);
+      setSongRenameDraft(null);
+    };
+    document.addEventListener("pointerdown", onPointerDown, true);
+    return () => document.removeEventListener("pointerdown", onPointerDown, true);
+  }, [songMenuOpen]);
+
+  useEffect(() => {
     if (!windowMenuOpen) return;
     const onPointerDown = (e: PointerEvent) => {
       const root = windowMenuRef.current;
@@ -1983,43 +2058,145 @@ export function App() {
     return () => document.removeEventListener("pointerdown", onPointerDown, true);
   }, [helpMenuOpen]);
 
-  // ── Project I/O: media, save/open/share, tempo MIDI ────────────────
+  // ── Project I/O: per-song media, save/open/share, tempo MIDI ───────
   const clearPlaybackMedia = useCallback(() => {
-    if (mediaUrl) URL.revokeObjectURL(mediaUrl);
+    if (mediaUrlRef.current) {
+      URL.revokeObjectURL(mediaUrlRef.current);
+      mediaUrlRef.current = null;
+    }
     setMediaUrl(null);
     setWaveform(null);
     mediaBlobRef.current = null;
     mediaMetaRef.current = null;
-  }, [mediaUrl]);
+  }, []);
 
-  const applyMediaBlob = useCallback(
+  const showPlaybackBlob = useCallback((blob: Blob, meta: SongMediaMeta) => {
+    if (mediaUrlRef.current) URL.revokeObjectURL(mediaUrlRef.current);
+    const objectUrl = URL.createObjectURL(blob);
+    mediaUrlRef.current = objectUrl;
+    mediaBlobRef.current = blob;
+    mediaMetaRef.current = meta;
+    setMediaUrl(objectUrl);
+    setWaveform(null);
+    // Decode from the Blob directly — fetch(blob:) is blocked by CSP connect-src.
+    loadWaveformData(blob)
+      .then((w) => {
+        if (mediaBlobRef.current === blob) setWaveform(w);
+      })
+      .catch(() => undefined);
+  }, []);
+
+  /** Where a song's audio comes from: session cache → file → Media folder → browser. */
+  const resolveSongMedia = useCallback(
     async (
-      blob: Blob,
-      meta: { name: string; mimeType: string },
-      projectId: string,
-      opts?: { persist?: boolean },
-    ) => {
-      if (mediaUrl) URL.revokeObjectURL(mediaUrl);
-      const objectUrl = URL.createObjectURL(blob);
-      mediaBlobRef.current = blob;
-      mediaMetaRef.current = meta;
-      setMediaUrl(objectUrl);
-      setWaveform(null);
-      if (opts?.persist !== false) {
-        try {
-          await putProjectMedia(projectId, blob, meta);
-        } catch {
-          // IndexedDB optional — in-memory + embed still work this session
+      d: Project,
+      song: Song,
+      opts?: { disk?: boolean },
+    ): Promise<{ blob: Blob; meta: SongMediaMeta } | null> => {
+      const ref = song.media;
+      if (!ref) return null;
+      const cached = mediaCacheRef.current.get(ref.id);
+      if (cached) return cached;
+      const fallbackMime = ref.mimeType || "application/octet-stream";
+      const sources = mediaSourcesRef.current;
+
+      const dataUrl = sources.embedded?.[ref.id];
+      if (dataUrl) {
+        const blob = await dataUrlToBlob(dataUrl);
+        return {
+          blob,
+          meta: { name: ref.name, mimeType: ref.mimeType || blob.type || fallbackMime },
+        };
+      }
+      const packaged = sources.shared?.[ref.id];
+      if (packaged) {
+        const src = packaged.bytes;
+        const ab = src.buffer.slice(
+          src.byteOffset,
+          src.byteOffset + src.byteLength,
+        ) as ArrayBuffer;
+        const mimeType = packaged.mimeType || fallbackMime;
+        return {
+          blob: new Blob([ab], { type: mimeType }),
+          meta: { name: packaged.name || ref.name, mimeType },
+        };
+      }
+      const readFromFolder = window.cueDesktop?.readProjectMedia;
+      if (readFromFolder && opts?.disk !== false) {
+        const res = await readFromFolder({ file: ref.file, name: ref.name }).catch(
+          () => null,
+        );
+        if (res?.ok) {
+          if (res.viaMediaFolder) onDiskMediaRef.current.add(ref.id);
+          const mimeType = ref.mimeType || res.mimeType || fallbackMime;
+          return {
+            blob: new Blob([res.data], { type: mimeType }),
+            meta: { name: ref.name, mimeType },
+          };
         }
       }
-      // Decode from the Blob directly — fetch(blob:) is blocked by CSP connect-src.
-      loadWaveformData(blob)
-        .then(setWaveform)
-        .catch(() => undefined);
-      return objectUrl;
+      const stored = await getSongMedia(d.id, ref.id, ref.name).catch(() => null);
+      if (stored) {
+        return {
+          blob: stored.blob,
+          meta: { name: stored.name, mimeType: stored.mimeType },
+        };
+      }
+      return null;
     },
-    [mediaUrl],
+    [],
   );
+
+  /** Load the active song's audio into the player. */
+  const loadActiveSongMedia = useCallback(
+    async (d: Project): Promise<"loaded" | "missing" | "none" | "stale"> => {
+      const seq = ++mediaLoadSeqRef.current;
+      const song = getActiveSong(d);
+      if (!song.media) {
+        clearPlaybackMedia();
+        return "none";
+      }
+      const found = await resolveSongMedia(d, song).catch(() => null);
+      if (seq !== mediaLoadSeqRef.current) return "stale";
+      if (!found) {
+        clearPlaybackMedia();
+        return "missing";
+      }
+      mediaCacheRef.current.set(song.media.id, found);
+      showPlaybackBlob(found.blob, found.meta);
+      return "loaded";
+    },
+    [clearPlaybackMedia, resolveSongMedia, showPlaybackBlob],
+  );
+
+  /** Keep imported audio: Media folder on desktop, browser cache otherwise. */
+  const persistSongMedia = async (
+    d: Project,
+    ref: MediaRef,
+    blob: Blob,
+    meta: SongMediaMeta,
+  ): Promise<"folder" | "browser" | "memory"> => {
+    mediaCacheRef.current.set(ref.id, { blob, meta });
+    const write = window.cueDesktop?.writeProjectMedia;
+    if (write && ref.file) {
+      const res = await write({ file: ref.file, data: await blob.arrayBuffer() }).catch(
+        () => null,
+      );
+      if (res?.ok) {
+        onDiskMediaRef.current.add(ref.id);
+        return "folder";
+      }
+    }
+    try {
+      await putSongMedia(d.id, ref.id, blob, meta);
+      return "browser";
+    } catch {
+      return "memory";
+    }
+  };
+
+  const isDesktopMediaFolder = () =>
+    Boolean(window.cueDesktop?.saveFile && window.cueDesktop?.readProjectMedia);
 
   const onImportAudio = async (e: ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -2031,19 +2208,43 @@ export function App() {
       const loaded = await loadAudioFile(file);
       URL.revokeObjectURL(loaded.objectUrl);
       const mimeType = loaded.mimeType;
-      await applyMediaBlob(file, { name: loaded.name, mimeType }, project.id);
-      setProject((p) =>
-        setProjectMedia(p, {
-          id: createId(),
-          name: loaded.name,
-          mimeType,
-          durationSec: loaded.durationSec,
-        }),
+      const meta = { name: loaded.name, mimeType };
+      const mediaRef: MediaRef = {
+        id: createId(),
+        name: loaded.name,
+        mimeType,
+        durationSec: loaded.durationSec,
+      };
+      const base = docRef.current;
+      let next = applyProjectView(
+        base,
+        setProjectMedia(projectViewForSong(base), mediaRef),
       );
+      if (isDesktopMediaFolder()) next = ensureMediaFileNames(next);
+      const previousMedia = getActiveSong(base).media;
+      if (previousMedia) {
+        mediaCacheRef.current.delete(previousMedia.id);
+        onDiskMediaRef.current.delete(previousMedia.id);
+        void deleteSongMedia(base.id, previousMedia.id).catch(() => undefined);
+      }
+      docRef.current = next;
+      setDoc(next);
+      const activeRef = getActiveSong(next).media ?? mediaRef;
+      mediaLoadSeqRef.current += 1;
+      showPlaybackBlob(file, meta);
       setCurrentTime(0);
       setPlaying(false);
+      const where = await persistSongMedia(next, activeRef, file, meta);
+      const keep =
+        where === "folder"
+          ? "Copied into the project Media folder."
+          : isDesktopMediaFolder()
+            ? "Will be copied into the project Media folder on Save."
+            : where === "browser"
+              ? "Media cached offline in this browser."
+              : "Media kept in memory for this session.";
       setStatus(
-        `Imported ${loaded.name} (${formatAbsoluteTime(loaded.durationSec)}). Media cached offline in this browser.`,
+        `Imported ${loaded.name} (${formatAbsoluteTime(loaded.durationSec)}). ${keep}`,
       );
     } catch (err) {
       setStatus(`Import failed: ${err instanceof Error ? err.message : String(err)}`);
@@ -2118,64 +2319,153 @@ export function App() {
   };
 
   /** Electron Save dialog when available; otherwise <a download>. */
-  const deliverDownload = async (filename: string, fileBlob: Blob) => {
+  const deliverDownload = async (
+    filename: string,
+    fileBlob: Blob,
+    extra?: {
+      mediaFiles?: { file: string; data: ArrayBuffer }[];
+      mediaManifest?: { file: string; name?: string }[];
+      trackProjectPath?: boolean;
+    },
+  ): Promise<{ media?: { dir: string | null; written: number; copied: number; missing: string[] } } | null> => {
     const saveFile = window.cueDesktop?.saveFile;
     if (saveFile) {
       const data = await fileBlob.arrayBuffer();
-      const result = await saveFile({ defaultPath: filename, data });
+      const result = await saveFile({ defaultPath: filename, data, ...extra });
       if (!result.ok) {
         if (result.reason === "canceled") {
           setStatus("Save canceled.");
-          return false;
+          return null;
         }
         setStatus("Save failed (desktop dialog).");
-        return false;
+        return null;
       }
-      return true;
+      return { media: result.media };
     }
     downloadBlob(filename, fileBlob);
-    return true;
+    return {};
   };
 
   const onSaveProject = async () => {
-    const touched = touchProject(project);
-    let mediaDataUrl: string | undefined;
-    const blob = mediaBlobRef.current;
-    const meta = mediaMetaRef.current;
+    const desktop = isDesktopMediaFolder();
+    let touched = touchProject(docRef.current);
+    if (desktop) touched = ensureMediaFileNames(touched);
 
-    if (blob && meta) {
-      try {
-        await putProjectMedia(touched.id, blob, meta);
-      } catch {
-        // continue — download may still embed
-      }
-      if (blob.size <= MEDIA_EMBED_MAX_BYTES) {
-        try {
-          mediaDataUrl = await blobToDataUrl(blob);
-        } catch (err) {
-          setStatus(
-            `Save: could not embed media (${err instanceof Error ? err.message : String(err)}). Retry or re-import.`,
-          );
-          return;
+    const embedded: Record<string, string> = {};
+    const mediaFiles: { file: string; data: ArrayBuffer }[] = [];
+    const mediaManifest: { file: string; name?: string }[] = [];
+    const sentIds: string[] = [];
+    const notEmbedded: string[] = [];
+    let embeddedBytes = 0;
+    let withMedia = 0;
+    let withoutBytes = 0;
+
+    try {
+      for (const song of touched.songs) {
+        const ref = song.media;
+        if (!ref) continue;
+        withMedia += 1;
+        if (desktop) {
+          if (ref.file) mediaManifest.push({ file: ref.file, name: ref.name });
+          if (onDiskMediaRef.current.has(ref.id) || !ref.file) continue;
+          // Not yet in the Media folder: send bytes we hold; main copies the rest.
+          const found = await resolveSongMedia(touched, song, { disk: false });
+          if (!found) continue;
+          mediaCacheRef.current.set(ref.id, found);
+          mediaFiles.push({ file: ref.file, data: await found.blob.arrayBuffer() });
+          sentIds.push(ref.id);
+          continue;
+        }
+        const found = await resolveSongMedia(touched, song);
+        if (!found) {
+          withoutBytes += 1;
+          continue;
+        }
+        mediaCacheRef.current.set(ref.id, found);
+        await putSongMedia(touched.id, ref.id, found.blob, found.meta).catch(
+          () => undefined,
+        );
+        if (
+          found.blob.size <= MEDIA_EMBED_MAX_BYTES &&
+          embeddedBytes + found.blob.size <= MEDIA_EMBED_TOTAL_MAX_BYTES
+        ) {
+          embedded[ref.id] = await blobToDataUrl(found.blob);
+          embeddedBytes += found.blob.size;
+        } else {
+          notEmbedded.push(ref.name);
         }
       }
+    } catch (err) {
+      setStatus(
+        `Save: could not prepare media (${err instanceof Error ? err.message : String(err)}). Retry or re-import.`,
+      );
+      return;
     }
 
-    const fileBlob = projectDownloadBlob(touched, mediaDataUrl);
+    const fileBlob = projectDownloadBlob(
+      touched,
+      Object.keys(embedded).length > 0 ? embedded : undefined,
+    );
     const filename = `${touched.name.replace(/[^\w.-]+/g, "_") || "show"}.socd`;
-    const saved = await deliverDownload(filename, fileBlob);
+    const saved = await deliverDownload(
+      filename,
+      fileBlob,
+      desktop ? { mediaFiles, mediaManifest, trackProjectPath: true } : undefined,
+    );
     if (!saved) return;
-    setProject(touched);
 
-    if (!project.media) {
-      setStatus("Project saved (download). Offline — no network used.");
-    } else if (mediaDataUrl) {
+    const fileById = new Map<string, string>();
+    for (const song of touched.songs) {
+      if (song.media?.file) fileById.set(song.media.id, song.media.file);
+    }
+    setDoc((d) => {
+      const out: Project = {
+        ...d,
+        updatedAt: touched.updatedAt,
+        songs: d.songs.map((song) =>
+          song.media && !song.media.file && fileById.has(song.media.id)
+            ? { ...song, media: { ...song.media, file: fileById.get(song.media.id) } }
+            : song,
+        ),
+      };
+      docRef.current = out;
+      return out;
+    });
+
+    const songNote =
+      touched.songs.length > 1 ? ` (${touched.songs.length} songs)` : "";
+    if (withMedia === 0) {
+      setStatus(`Project saved${songNote}. Offline — no network used.`);
+      return;
+    }
+    if (desktop) {
+      const m = saved.media;
+      const missing = m?.missing ?? [];
+      const missingSet = new Set(missing);
+      for (const song of touched.songs) {
+        const ref = song.media;
+        if (ref?.file && !missingSet.has(ref.file)) {
+          onDiskMediaRef.current.add(ref.id);
+        }
+      }
+      for (const id of sentIds) onDiskMediaRef.current.add(id);
+      const folder = mediaFolderNameForProject(filename);
+      const moved = (m?.written ?? 0) + (m?.copied ?? 0);
       setStatus(
-        `Project saved with embedded media (${formatBytes(blob!.size)}). Offline — no network used.`,
+        missing.length > 0
+          ? `Project saved${songNote}. Audio is kept in “${folder}” next to the .socd — ${missing.length} file${missing.length === 1 ? " is" : "s are"} missing (${missing.slice(0, 3).join(", ")}${missing.length > 3 ? "…" : ""}); re-import that audio.`
+          : `Project saved${songNote}. Audio is kept in “${folder}” next to the .socd${moved > 0 ? ` (${moved} file${moved === 1 ? "" : "s"} updated)` : ""}. Offline — no network used.`,
       );
-    } else if (blob) {
+      return;
+    }
+    const embeddedCount = Object.keys(embedded).length;
+    if (notEmbedded.length === 0 && withoutBytes === 0) {
       setStatus(
-        `Project saved. Media (${formatBytes(blob.size)}) kept in this browser (IndexedDB) — not embedded (limit ${formatBytes(MEDIA_EMBED_MAX_BYTES)}). Reopen here restores playback; elsewhere re-import if needed.`,
+        `Project saved${songNote} with embedded media (${formatBytes(embeddedBytes)}). Offline — no network used.`,
+      );
+    } else if (embeddedCount > 0 || notEmbedded.length > 0) {
+      setStatus(
+        `Project saved${songNote}. ${embeddedCount} track${embeddedCount === 1 ? "" : "s"} embedded; ${notEmbedded.length + withoutBytes} kept in this browser (IndexedDB) — over the ${formatBytes(MEDIA_EMBED_MAX_BYTES)} embed limit or missing. Use Share, or the desktop app’s Media folder, for large shows.`,
       );
     } else {
       setStatus(
@@ -2184,84 +2474,144 @@ export function App() {
     }
   };
 
+  /** Reset the playhead / selection / loop so a different song starts clean. */
+  const resetSongTransientState = useCallback(() => {
+    audioRef.current?.pause();
+    setPlaying(false);
+    setCurrentTime(0);
+    currentTimeRef.current = 0;
+    consoleFirePrevTRef.current = 0;
+    setLoopA(null);
+    setLoopB(null);
+    setSelectedCueIds([]);
+    setSelectedSectionId(null);
+    setCopyPanelOpen(false);
+    setCopyTargetDeptIds([]);
+  }, []);
+
+  const songMediaStatus = (
+    d: Project,
+    state: "loaded" | "missing" | "none" | "stale",
+  ): string => {
+    const song = getActiveSong(d);
+    if (state === "missing" && song.media) {
+      return ` Audio missing (“${song.media.name}”): put it in the project’s Media folder (${song.media.file ?? song.media.name}) or re-import.`;
+    }
+    if (state === "loaded") return " Audio ready.";
+    return "";
+  };
+
+  /** Make `next` the open document and load its active song’s audio. */
+  const adoptDocument = async (
+    next: Project,
+    sources: MediaSources,
+  ): Promise<"loaded" | "missing" | "none" | "stale"> => {
+    mediaLoadSeqRef.current += 1;
+    mediaCacheRef.current.clear();
+    onDiskMediaRef.current.clear();
+    mediaSourcesRef.current = sources;
+    resetSongTransientState();
+    setActiveDeptId(next.departments[0]?.id ?? "");
+    setPlaceDeptIds(next.departments[0]?.id ? [next.departments[0].id] : []);
+    docRef.current = next;
+    setDoc(next);
+    clearPlaybackMedia();
+    return loadActiveSongMedia(next);
+  };
+
+  /** Switch the active song (allowed in Show Mode — it only navigates). */
+  const activateSongDoc = async (next: Project) => {
+    resetSongTransientState();
+    docRef.current = next;
+    setDoc(next);
+    clearPlaybackMedia();
+    return loadActiveSongMedia(next);
+  };
+
+  const switchSong = async (songId: string) => {
+    const d = docRef.current;
+    if (songId === d.activeSongId || !getSong(d, songId)) return;
+    const next = setActiveSong(d, songId);
+    const state = await activateSongDoc(next);
+    const label = songSwitcherLabel(next);
+    setStatus(`Song ${label.slot}/${label.total}: ${label.title}.${songMediaStatus(next, state)}`);
+  };
+
+  const stepSong = (delta: number) => {
+    const d = docRef.current;
+    const slots = setlistSlots(d);
+    const at = slots.findIndex((slot) => slot.song.id === d.activeSongId);
+    const target = slots[at + delta];
+    if (target) void switchSong(target.song.id);
+  };
+
+  const onAddSong = async () => {
+    if (!allowShowEdit("editSongs", "add song")) return;
+    const { project: next, song } = addSong(docRef.current, {});
+    await activateSongDoc(next);
+    setStatus(`Added “${song.name}”. Import audio to start programming it.`);
+  };
+
+  const onRenameSong = (songId: string, name: string) => {
+    if (!allowShowEdit("editSongs", "rename song")) return;
+    const trimmed = name.trim();
+    if (!trimmed) return;
+    const next = renameSong(docRef.current, songId, trimmed);
+    docRef.current = next;
+    setDoc(next);
+  };
+
+  const onDeleteSong = async (songId: string) => {
+    if (!allowShowEdit("editSongs", "delete song")) return;
+    const d = docRef.current;
+    const song = getSong(d, songId);
+    if (!song) return;
+    if (d.songs.length <= 1) {
+      setStatus("A project needs at least one song — add another before deleting this one.");
+      return;
+    }
+    const cueCount = song.cues.length;
+    if (
+      !window.confirm(
+        `Delete “${song.name}”${cueCount > 0 ? ` and its ${cueCount} cue${cueCount === 1 ? "" : "s"}` : ""}? Its audio file stays in the Media folder.`,
+      )
+    ) {
+      return;
+    }
+    const next = deleteSong(d, songId);
+    if (song.media) {
+      mediaCacheRef.current.delete(song.media.id);
+      onDiskMediaRef.current.delete(song.media.id);
+      void deleteSongMedia(d.id, song.media.id).catch(() => undefined);
+    }
+    if (songId === d.activeSongId) {
+      await activateSongDoc(next);
+    } else {
+      docRef.current = next;
+      setDoc(next);
+    }
+    setStatus(`Deleted “${song.name}”.`);
+  };
+
   const openProjectFromFile = async (
     file: File,
-    opts?: { siblingMedia?: CueDesktopSiblingMedia },
+    opts?: { fromNativeDialog?: boolean },
   ) => {
     try {
       const text = await file.text();
-      const { project: loaded, mediaDataUrl } = deserializeProject(text);
-      setSelectedCueIds([]);
-      setCopyPanelOpen(false);
-      setCopyTargetDeptIds([]);
-      setActiveDeptId(loaded.departments[0]?.id ?? "");
-      setPlaceDeptIds(
-        loaded.departments[0]?.id ? [loaded.departments[0].id] : [],
-      );
-      setPlaying(false);
-      setCurrentTime(0);
-      setProject(loaded);
-      setEditMode("edit");
-
-      let restored = false;
-      let restoredFrom: "embed" | "idb" | "sibling" | null = null;
-      let missingPrompt = false;
-
-      if (mediaDataUrl) {
-        const mediaBlob = await dataUrlToBlob(mediaDataUrl);
-        const name = loaded.media?.name ?? "audio";
-        const mimeType =
-          loaded.media?.mimeType || mediaBlob.type || "application/octet-stream";
-        await applyMediaBlob(mediaBlob, { name, mimeType }, loaded.id);
-        restored = true;
-        restoredFrom = "embed";
-      } else {
-        const stored = await getProjectMedia(loaded.id).catch(() => null);
-        if (stored) {
-          await applyMediaBlob(
-            stored.blob,
-            { name: stored.name, mimeType: stored.mimeType },
-            loaded.id,
-            { persist: false },
-          );
-          restored = true;
-          restoredFrom = "idb";
-        } else if (opts?.siblingMedia?.base64) {
-          const sib = opts.siblingMedia;
-          const mediaFile = fileFromBase64(
-            sib.name,
-            sib.base64,
-            sib.mimeType || "application/octet-stream",
-          );
-          await applyMediaBlob(
-            mediaFile,
-            {
-              name: sib.name || loaded.media?.name || "audio",
-              mimeType:
-                sib.mimeType ||
-                loaded.media?.mimeType ||
-                "application/octet-stream",
-            },
-            loaded.id,
-          );
-          restored = true;
-          restoredFrom = "sibling";
-        } else {
-          clearPlaybackMedia();
-          if (loaded.media) missingPrompt = true;
-        }
+      const { project: loaded, mediaDataUrls } = deserializeProject(text);
+      if (!opts?.fromNativeDialog) {
+        const diskPath = window.cueDesktop?.getPathForFile?.(file);
+        if (diskPath) window.cueDesktop?.setProjectPath?.(diskPath);
+        else window.cueDesktop?.clearProjectPath?.();
       }
-
+      setEditMode("edit");
+      const state = await adoptDocument(loaded, { embedded: mediaDataUrls });
+      const cueTotal = loaded.songs.reduce((n, s) => n + s.cues.length, 0);
+      const songNote =
+        loaded.songs.length > 1 ? `${loaded.songs.length} songs, ` : "";
       setStatus(
-        `Opened ${loaded.name} (${loaded.cues.length} cues).${
-          restored
-            ? restoredFrom === "sibling"
-              ? ` Audio loaded from sibling “${opts!.siblingMedia!.name}”.`
-              : " Audio restored — play/scrub ready."
-            : missingPrompt
-              ? ` Media file missing (“${loaded.media!.name}”). Place it next to the .socd (or legacy .cueproj.json) or re-import audio.`
-              : ""
-        }`,
+        `Opened ${loaded.name} (${songNote}${cueTotal} cues).${songMediaStatus(loaded, state)}`,
       );
     } catch (err) {
       setStatus(`Open failed: ${err instanceof Error ? err.message : String(err)}`);
@@ -2277,62 +2627,71 @@ export function App() {
 
   const onNewProject = () => {
     if (!allowShowEdit("newProject", "new project")) return;
-    const previousId = project.id;
+    const previousId = docRef.current.id;
+    mediaLoadSeqRef.current += 1;
     clearPlaybackMedia();
+    mediaCacheRef.current.clear();
+    onDiskMediaRef.current.clear();
+    mediaSourcesRef.current = {};
+    window.cueDesktop?.clearProjectPath?.();
     void deleteProjectMedia(previousId).catch(() => undefined);
     const p = createProject("Untitled Show");
-    setProject(p);
+    docRef.current = p;
+    setDoc(p);
     setEditMode("edit");
     setActiveDeptId(p.departments[0]?.id ?? "");
     setPlaceDeptIds(p.departments[0]?.id ? [p.departments[0].id] : []);
-    setSelectedCueIds([]);
-    setCopyPanelOpen(false);
-    setCopyTargetDeptIds([]);
-    setPlaying(false);
-    setCurrentTime(0);
+    resetSongTransientState();
     setStatus("New project created.");
   };
 
   /** Portable team handoff: .socd.zip with project.json + media/ + README (no size cap). */
   const onShareProject = async () => {
-    const touched = touchProject(project);
-    setProject(touched);
+    const touched = touchProject(docRef.current);
+    setDoc((d) => {
+      const out = { ...d, updatedAt: touched.updatedAt };
+      docRef.current = out;
+      return out;
+    });
     try {
-      let mediaBytes: Uint8Array | null = null;
-      const blob = mediaBlobRef.current;
-      const meta = mediaMetaRef.current;
-      if (blob) {
-        mediaBytes = new Uint8Array(await blob.arrayBuffer());
-        try {
-          await putProjectMedia(touched.id, blob, meta ?? {
-            name: touched.media?.name ?? "track",
-            mimeType:
-              touched.media?.mimeType ||
-              blob.type ||
-              "application/octet-stream",
-          });
-        } catch {
-          // IndexedDB optional for share
+      const mediaFiles: { mediaId: string; bytes: Uint8Array; name: string; mimeType: string }[] = [];
+      let missingAudio = 0;
+      let mediaTotal = 0;
+      for (const song of touched.songs) {
+        const ref = song.media;
+        if (!ref) continue;
+        const found = await resolveSongMedia(touched, song);
+        if (!found) {
+          missingAudio += 1;
+          continue;
         }
+        mediaCacheRef.current.set(ref.id, found);
+        if (!window.cueDesktop?.readProjectMedia) {
+          await putSongMedia(touched.id, ref.id, found.blob, found.meta).catch(
+            () => undefined,
+          );
+        }
+        mediaTotal += found.blob.size;
+        mediaFiles.push({
+          mediaId: ref.id,
+          bytes: new Uint8Array(await found.blob.arrayBuffer()),
+          name: found.meta.name || ref.name,
+          mimeType: found.meta.mimeType || ref.mimeType || "application/octet-stream",
+        });
       }
 
-      const packed = buildSharePackage({
-        project: touched,
-        mediaBytes,
-        mediaName: meta?.name ?? touched.media?.name,
-        mediaMimeType: meta?.mimeType ?? touched.media?.mimeType,
-      });
+      const packed = buildSharePackage({ project: touched, mediaFiles });
       const zipBlob = buildZipBlob(packed.entries);
       const saved = await deliverDownload(packed.filename, zipBlob);
       if (!saved) return;
 
-      if (packed.includedMedia && blob) {
+      if (mediaFiles.length > 0) {
         setStatus(
-          `Shared ${packed.filename} (${formatBytes(zipBlob.size)}, media ${formatBytes(blob.size)}). Copy via USB / Drive / Dropbox — teammate uses Open shared.`,
+          `Shared ${packed.filename} (${formatBytes(zipBlob.size)}, ${mediaFiles.length} track${mediaFiles.length === 1 ? "" : "s"} ${formatBytes(mediaTotal)})${missingAudio > 0 ? `; ${missingAudio} song${missingAudio === 1 ? " has" : "s have"} no audio on this machine` : ""}. Copy via USB / Drive / Dropbox — teammate uses Open shared.`,
         );
-      } else if (touched.media) {
+      } else if (missingAudio > 0) {
         setStatus(
-          `Shared ${packed.filename} without media bytes. Teammate must Import audio (“${touched.media.name}”) after Open shared.`,
+          `Shared ${packed.filename} without media bytes. Teammate must Import audio after Open shared.`,
         );
       } else {
         setStatus(
@@ -2352,73 +2711,26 @@ export function App() {
       const zipEntries = await readZipEntries(file);
       const parsed = parseSharePackage(zipEntries);
       const loaded = parsed.project;
+      window.cueDesktop?.clearProjectPath?.();
 
-      setSelectedCueIds([]);
-      setCopyPanelOpen(false);
-      setCopyTargetDeptIds([]);
-      setActiveDeptId(loaded.departments[0]?.id ?? "");
-      setPlaceDeptIds(
-        loaded.departments[0]?.id ? [loaded.departments[0].id] : [],
-      );
-      setPlaying(false);
-      setCurrentTime(0);
-      setProject(loaded);
       const sharedMode = resolveSharedOpenEditMode(parsed.preferShowMode);
       setEditMode(sharedMode);
-      setCopyPanelOpen(false);
-
-      let restored = false;
-      let missingPrompt = false;
-
-      if (parsed.media) {
-        const src = parsed.media.bytes;
-        const ab = src.buffer.slice(
-          src.byteOffset,
-          src.byteOffset + src.byteLength,
-        ) as ArrayBuffer;
-        const mediaBlob = new Blob([ab], {
-          type: parsed.media.mimeType || "application/octet-stream",
-        });
-        await applyMediaBlob(
-          mediaBlob,
-          { name: parsed.media.name, mimeType: parsed.media.mimeType },
-          loaded.id,
-        );
-        restored = true;
-      } else if (parsed.mediaDataUrl) {
-        const mediaBlob = await dataUrlToBlob(parsed.mediaDataUrl);
-        const name = loaded.media?.name ?? "audio";
-        const mimeType =
-          loaded.media?.mimeType || mediaBlob.type || "application/octet-stream";
-        await applyMediaBlob(mediaBlob, { name, mimeType }, loaded.id);
-        restored = true;
-      } else {
-        const stored = await getProjectMedia(loaded.id).catch(() => null);
-        if (stored) {
-          await applyMediaBlob(
-            stored.blob,
-            { name: stored.name, mimeType: stored.mimeType },
-            loaded.id,
-            { persist: false },
-          );
-          restored = true;
-        } else {
-          clearPlaybackMedia();
-          if (loaded.media) missingPrompt = true;
-        }
-      }
-
+      const state = await adoptDocument(loaded, {
+        embedded: parsed.mediaDataUrls,
+        shared: parsed.mediaFiles,
+      });
+      const cueTotal = loaded.songs.reduce((n, s) => n + s.cues.length, 0);
+      const songNote =
+        loaded.songs.length > 1 ? `${loaded.songs.length} songs, ` : "";
       const modeNote =
         sharedMode === "show"
           ? ` ${SHOW_MODE_BANNER}.`
           : " Opened in Edit Mode (package preferShowMode=false).";
       setStatus(
-        `Opened shared show ${loaded.name} (${loaded.cues.length} cues).${modeNote}${
-          restored
+        `Opened shared show ${loaded.name} (${songNote}${cueTotal} cues).${modeNote}${
+          state === "loaded"
             ? " Audio restored from package — play/scrub ready."
-            : missingPrompt
-              ? ` Media missing (“${loaded.media!.name}”). Import audio to restore playback.`
-              : ""
+            : songMediaStatus(loaded, state)
         }`,
       );
     } catch (err) {
@@ -3151,6 +3463,8 @@ export function App() {
     if (oscPrefs.sendEnabled && oscUdpAvailable) return "Send";
     return null;
   })();
+  const songSlots = setlistSlots(doc);
+  const songLabel = songSwitcherLabel(doc);
   const timingSummary = `${sigNum}/${sigDen} · ${project.settings.fps}`;
 
   runFileActionRef.current = (payload: CueDesktopFilePayload) => {
@@ -3159,9 +3473,7 @@ export function App() {
       if (payload.action === "open") {
         void openProjectFromFile(
           fileFromBase64(payload.name, payload.base64, "application/json"),
-          payload.siblingMedia
-            ? { siblingMedia: payload.siblingMedia }
-            : undefined,
+          { fromNativeDialog: true },
         );
         return;
       }
@@ -3692,6 +4004,136 @@ export function App() {
       <div className="chrome">
       <div className="transport">
         <div className="transport-primary" aria-label="Transport and next cue">
+        <div
+          className="song-switcher"
+          ref={songMenuRef}
+          role="group"
+          aria-label="Song switcher"
+          onKeyDown={(e) => {
+            if (e.key === "Escape" && songMenuOpen) {
+              e.stopPropagation();
+              setSongMenuOpen(false);
+              setSongRenameDraft(null);
+            }
+          }}
+        >
+          <button
+            type="button"
+            className="song-step"
+            aria-label="Previous song"
+            title="Previous song"
+            disabled={songLabel.slot <= 1}
+            onClick={() => stepSong(-1)}
+          >
+            ‹
+          </button>
+          <button
+            type="button"
+            className={`song-pill${songMenuOpen ? " open" : ""}`}
+            aria-haspopup="listbox"
+            aria-expanded={songMenuOpen}
+            aria-controls="song-switcher-menu"
+            title={`Song ${songLabel.slot} of ${songLabel.total}: ${songLabel.title}`}
+            onClick={() => {
+              setSongMenuOpen((prev) => !prev);
+              setSongRenameDraft(null);
+            }}
+          >
+            <span className="song-pill-slot">
+              {String(songLabel.slot).padStart(2, "0")}/{songLabel.total}
+            </span>
+            <span className="song-pill-title">{songLabel.title}</span>
+            <span className="file-menu-caret" aria-hidden>
+              ▾
+            </span>
+          </button>
+          <button
+            type="button"
+            className="song-step"
+            aria-label="Next song"
+            title="Next song"
+            disabled={songLabel.slot >= songLabel.total}
+            onClick={() => stepSong(1)}
+          >
+            ›
+          </button>
+          {songMenuOpen ? (
+            <div id="song-switcher-menu" className="song-menu">
+              <ul className="song-list" role="listbox" aria-label="Songs in setlist">
+                {songSlots.map((slot) => (
+                  <li key={slot.item.itemId} role="none">
+                    <button
+                      type="button"
+                      role="option"
+                      aria-selected={slot.song.id === doc.activeSongId}
+                      className={`song-option${slot.song.id === doc.activeSongId ? " active" : ""}`}
+                      onClick={() => {
+                        setSongMenuOpen(false);
+                        void switchSong(slot.song.id);
+                      }}
+                    >
+                      <span className="song-option-slot">
+                        {String(slot.index + 1).padStart(2, "0")}
+                      </span>
+                      <span className="song-option-title">{slot.song.name}</span>
+                      <span className="song-option-tc">
+                        {formatTimecode(slot.tcStartSec, project.settings.fps)}
+                      </span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+              {songRenameDraft != null ? (
+                <form
+                  className="song-rename"
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    onRenameSong(doc.activeSongId, songRenameDraft);
+                    setSongRenameDraft(null);
+                  }}
+                >
+                  <input
+                    autoFocus
+                    aria-label="Song title"
+                    value={songRenameDraft}
+                    onChange={(e) => setSongRenameDraft(e.target.value)}
+                  />
+                  <button type="submit" className="primary">
+                    OK
+                  </button>
+                </form>
+              ) : (
+                <div className="song-menu-actions">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSongMenuOpen(false);
+                      void onAddSong();
+                    }}
+                  >
+                    New song
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setSongRenameDraft(songLabel.title)}
+                  >
+                    Rename
+                  </button>
+                  <button
+                    type="button"
+                    disabled={doc.songs.length <= 1}
+                    onClick={() => {
+                      setSongMenuOpen(false);
+                      void onDeleteSong(doc.activeSongId);
+                    }}
+                  >
+                    Delete
+                  </button>
+                </div>
+              )}
+            </div>
+          ) : null}
+        </div>
         <button
           type="button"
           className="primary"

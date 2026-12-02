@@ -1,4 +1,4 @@
-import type { FrameRateLabel, ProjectSettings } from "./types.js";
+import type { FrameRateLabel, ProjectViewSettings } from "./types.js";
 import { formatMusicalPosition } from "./grid.js";
 import { beatsToAbsolute } from "./tempoMap.js";
 
@@ -276,7 +276,7 @@ export function parseTimecode(
 /** File-relative absolute → show TC string (applies project offset). */
 export function formatShowTimecode(
   tAbs: number,
-  settings: Pick<ProjectSettings, "fps" | "showTcOffsetSec">,
+  settings: Pick<ProjectViewSettings, "fps" | "showTcOffsetSec">,
 ): string {
   return formatTimecode(tAbs + (settings.showTcOffsetSec || 0), settings.fps);
 }
@@ -284,7 +284,7 @@ export function formatShowTimecode(
 /** Show TC string → file-relative absolute (subtracts project offset). */
 export function parseShowTimecode(
   input: string,
-  settings: Pick<ProjectSettings, "fps" | "showTcOffsetSec">,
+  settings: Pick<ProjectViewSettings, "fps" | "showTcOffsetSec">,
 ): number | null {
   const showSec = parseTimecode(input, settings.fps);
   if (showSec == null) return null;
@@ -297,7 +297,7 @@ export function musicalToAbsolute(
   beat: number,
   sub: number,
   settings: Pick<
-    ProjectSettings,
+    ProjectViewSettings,
     "bpm" | "timeSignature" | "downbeatOffsetSec" | "tempoMap"
   >,
 ): number {
@@ -315,7 +315,7 @@ export function musicalToAbsolute(
 export function parseMusicalPosition(
   input: string,
   settings: Pick<
-    ProjectSettings,
+    ProjectViewSettings,
     "bpm" | "timeSignature" | "downbeatOffsetSec" | "tempoMap"
   >,
 ): number | null {
@@ -350,7 +350,7 @@ export function formatTime(
   tAbs: number,
   mode: TimeDisplayMode,
   settings: Pick<
-    ProjectSettings,
+    ProjectViewSettings,
     | "bpm"
     | "tempoMap"
     | "timeSignature"
@@ -378,7 +378,7 @@ export function parseTime(
   input: string,
   mode: TimeDisplayMode,
   settings: Pick<
-    ProjectSettings,
+    ProjectViewSettings,
     | "bpm"
     | "tempoMap"
     | "timeSignature"

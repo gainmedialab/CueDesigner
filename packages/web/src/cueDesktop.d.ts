@@ -40,19 +40,11 @@ type CueDesktopFileAction =
   | "shortcuts"
   | "help-alpha";
 
-/** Sibling audio attached by desktop Open when found next to the project JSON. */
-type CueDesktopSiblingMedia = {
-  name: string;
-  base64: string;
-  mimeType: string;
-};
-
 /** Open / Open Shared with file bytes from the native dialog. */
 type CueDesktopFileOpenPayload = {
   action: "open" | "open-shared" | "import-tempo-midi";
   name: string;
   base64: string;
-  siblingMedia?: CueDesktopSiblingMedia;
 };
 
 type CueDesktopFilePayload = CueDesktopFileAction | CueDesktopFileOpenPayload;
@@ -75,6 +67,29 @@ type CueDesktopOscStatus = {
   lastError: string | null;
 };
 
+type CueDesktopSaveResult =
+  | {
+      ok: true;
+      filePath: string;
+      media: {
+        dir: string | null;
+        written: number;
+        copied: number;
+        missing: string[];
+      };
+    }
+  | { ok: false; reason?: string };
+
+type CueDesktopMediaReadResult =
+  | {
+      ok: true;
+      data: ArrayBuffer;
+      name: string;
+      mimeType: string;
+      viaMediaFolder: boolean;
+    }
+  | { ok: false; reason?: string };
+
 interface CueDesktopBridge {
   /** True when running inside the Electron shell (prefer native File menu). */
   isDesktop?: boolean;
@@ -88,11 +103,34 @@ interface CueDesktopBridge {
   /** Sync remapped bare-letter keys for the desktop before-input bridge. */
   setShortcutBindings?(bindings: CueDesktopBridgedBinding[]): void;
   onFileAction?(cb: (payload: CueDesktopFilePayload) => void): () => void;
-  /** Native Save dialog write (Save / Share). */
+  /**
+   * Native Save dialog write (Save / Share). Project saves pass
+   * `trackProjectPath` plus the song audio so it lands in the sibling
+   * `<Show>_Media/` folder.
+   */
   saveFile?(opts: {
     defaultPath: string;
     data: ArrayBuffer;
+    mediaFiles?: { file: string; data: ArrayBuffer }[];
+    mediaManifest?: { file: string; name?: string }[];
+    trackProjectPath?: boolean;
+  }): Promise<CueDesktopSaveResult>;
+  /** Read a song's audio from the project's sibling Media folder. */
+  readProjectMedia?(opts: {
+    file?: string;
+    name?: string;
+  }): Promise<CueDesktopMediaReadResult>;
+  /** Copy freshly imported audio into the project Media folder. */
+  writeProjectMedia?(opts: {
+    file: string;
+    data: ArrayBuffer;
   }): Promise<{ ok: true; filePath: string } | { ok: false; reason?: string }>;
+  /** Absolute path of a File from <input type=file> ("" when unknown). */
+  getPathForFile?(file: File): string;
+  /** Tell main which .socd on disk is open (in-app Open fallback). */
+  setProjectPath?(projectPath: string): void;
+  /** New project / shared open: forget the on-disk project path. */
+  clearProjectPath?(): void;
   /** Live OSC UDP status (desktop only). */
   getOscStatus?(): Promise<CueDesktopOscStatus>;
   setOscListen?(opts: {

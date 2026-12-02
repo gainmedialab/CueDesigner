@@ -1,4 +1,4 @@
-import type { Project } from "../types.js";
+import type { ProjectView } from "../types.js";
 import {
   csvRow,
   resolveExportCues,
@@ -23,7 +23,7 @@ const COLUMNS = [
   "tcOffsetSec",
 ] as const;
 
-function buildRows(project: Project, options: ExportOptions): string[][] {
+function buildRows(project: ProjectView, options: ExportOptions): string[][] {
   const rows = resolveExportCues(project, options.departmentIds);
   return rows.map((r) => [
     String(r.cue.ordinalGlobal),
@@ -43,7 +43,7 @@ function buildRows(project: Project, options: ExportOptions): string[][] {
 }
 
 export function exportGenericCsv(
-  project: Project,
+  project: ProjectView,
   options: ExportOptions = {},
 ): ExportFile[] {
   const data = buildRows(project, options);
@@ -60,7 +60,7 @@ export function exportGenericCsv(
 }
 
 export function exportGenericTab(
-  project: Project,
+  project: ProjectView,
   options: ExportOptions = {},
 ): ExportFile[] {
   const data = buildRows(project, options);

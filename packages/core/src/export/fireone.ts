@@ -1,4 +1,4 @@
-import type { Project } from "../types.js";
+import type { ProjectView } from "../types.js";
 import {
   csvRow,
   cueFieldNumber,
@@ -36,7 +36,7 @@ function truncate(s: string, max: number): string {
  * Reference: Finale 3D “FireOne CSV”; FireOne CSV file format PDF.
  */
 export function exportFireOne(
-  project: Project,
+  project: ProjectView,
   options: ExportOptions = {},
 ): ExportFile[] {
   const rows = resolveExportCues(project, options.departmentIds);

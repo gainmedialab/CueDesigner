@@ -6,7 +6,10 @@ import assert from "node:assert/strict";
 import {
   buildSharePackage,
   createCue,
+  addSong,
+  applyProjectView,
   createProject,
+  projectViewForSong,
   parseSharePackage,
   placeCue,
   setProjectMedia,
@@ -15,7 +18,8 @@ import {
   SHARE_README_PATH,
 } from "../dist/index.js";
 
-const project0 = createProject("Share Test Show");
+const doc0 = createProject("Share Test Show");
+const project0 = projectViewForSong(doc0);
 const withMedia = setProjectMedia(project0, {
   id: "m1",
   name: "show-track.wav",
@@ -38,10 +42,10 @@ const cue2 = createCue({
   label: "Hit",
   note: "copied",
 });
-const project = {
+const project = applyProjectView(doc0, {
   ...withMedia,
   cues: placeCue(placeCue(withMedia.cues, cue), cue2),
-};
+});
 
 const fakeWav = new TextEncoder().encode("RIFF....WAVEfmt ");
 const packed = buildSharePackage({
@@ -73,22 +77,23 @@ const asMap = new Map(
 const parsed = parseSharePackage(asMap);
 assert.equal(parsed.preferShowMode, true);
 assert.equal(parsed.project.name, "Share Test Show");
-assert.equal(parsed.project.cues.length, 2);
-assert.equal(parsed.project.cues[0].label, "Hit");
+const parsedView = projectViewForSong(parsed.project);
+assert.equal(parsedView.cues.length, 2);
+assert.equal(parsedView.cues[0].label, "Hit");
 assert.equal(
-  parsed.project.cues.filter((c) => c.tAbs === 1.25).length,
+  parsedView.cues.filter((c) => c.tAbs === 1.25).length,
   2,
   "multi-dept cues at same time persist",
 );
 assert.ok(
-  parsed.project.cues.some((c) => c.note === "copied"),
+  parsedView.cues.some((c) => c.note === "copied"),
   "copied cue note round-trips",
 );
 assert.ok(parsed.media, "media should round-trip");
 assert.equal(parsed.media.name, "show-track.wav");
 assert.deepEqual([...parsed.media.bytes], [...fakeWav]);
 assert.ok(
-  parsed.project.media?.relativePath?.startsWith(SHARE_MEDIA_DIR),
+  parsedView.media?.relativePath?.startsWith(SHARE_MEDIA_DIR),
   "relativePath set",
 );
 
@@ -105,7 +110,49 @@ const parsedBare = parseSharePackage(
     ]),
   ),
 );
-assert.equal(parsedBare.project.cues.length, 2);
+assert.equal(projectViewForSong(parsedBare.project).cues.length, 2);
 assert.equal(parsedBare.media, undefined);
+
+// Multi-song package: each song's audio travels under media/ keyed by media id.
+{
+  let doc = createProject("Two Songs");
+  const first = projectViewForSong(doc);
+  doc = applyProjectView(
+    doc,
+    setProjectMedia(first, { id: "mA", name: "a.wav", durationSec: 1 }),
+  );
+  const added = addSong(doc, { name: "Second" });
+  const second = projectViewForSong(added.project, added.song.id);
+  doc = applyProjectView(
+    added.project,
+    setProjectMedia(second, { id: "mB", name: "a.wav", durationSec: 2 }),
+  );
+  const packedTwo = buildSharePackage({
+    project: doc,
+    mediaFiles: [
+      { mediaId: "mA", bytes: new TextEncoder().encode("AAAA") },
+      { mediaId: "mB", bytes: new TextEncoder().encode("BBBB") },
+    ],
+  });
+  assert.equal(
+    packedTwo.entries.filter((e) => e.filename.startsWith(SHARE_MEDIA_DIR)).length,
+    2,
+    "same file name on two songs must not collide",
+  );
+  const back = parseSharePackage(
+    new Map(
+      packedTwo.entries.map((e) => [
+        e.filename,
+        typeof e.content === "string"
+          ? new TextEncoder().encode(e.content)
+          : e.content,
+      ]),
+    ),
+  );
+  assert.equal(back.project.songs.length, 2);
+  assert.equal(new TextDecoder().decode(back.mediaFiles.mA.bytes), "AAAA");
+  assert.equal(new TextDecoder().decode(back.mediaFiles.mB.bytes), "BBBB");
+  assert.equal(back.media, back.mediaFiles[back.project.activeSongId === added.song.id ? "mB" : "mA"]);
+}
 
 console.log("test-share-package: ok");

@@ -1,7 +1,7 @@
 import type { ConsoleTarget, CueConsole } from "./deskPack.js";
 
 /** Schema version for project migrations. */
-export const PROJECT_SCHEMA_VERSION = 1 as const;
+export const PROJECT_SCHEMA_VERSION = 2 as const;
 
 export type { ConsoleTarget, CueConsole };
 
@@ -30,6 +30,11 @@ export interface MediaRef {
   durationSec: number;
   /** Optional relative path inside a .socd / share package */
   relativePath?: string;
+  /**
+   * File name inside the project's sibling Media folder (desktop). Set when
+   * the audio is saved next to the `.socd`; absent on web-only projects.
+   */
+  file?: string;
   /** Content hash for integrity when media is external */
   hash?: string;
 }
@@ -119,7 +124,8 @@ export interface Section {
   color: string;
 }
 
-export interface ProjectSettings {
+/** Per-song tempo grid (everything the tempo/metronome/grid math reads). */
+export interface SongTiming {
   /**
    * Primary / first-segment tempo (whole BPM only).
    * Kept in sync with `tempoMap[0]` (segment covering the downbeat).
@@ -138,24 +144,93 @@ export interface ProjectSettings {
   timeSignature: [number, number];
   /** Downbeat offset in seconds from file start */
   downbeatOffsetSec: number;
-  /** Subdivision for magnetic snap and visible grid */
-  gridResolution: GridResolution;
-  /** When true, place/move snaps to grid (modifier key still bypasses) */
-  snapEnabled: boolean;
   /**
    * Timeline horizontal zoom factor (1 = fit duration in view).
    * Persisted optionally in the project file; also kept in session state.
    */
   timelineZoom: number;
+}
+
+/** Show-timecode assignment for one song. Start TC only; the end is derived. */
+export interface SongTimecodeRange {
+  /** Show timecode at song file tAbs = 0 (was `showTcOffsetSec` in v1). */
+  tcStartSec: number;
+  /** Lead-in seconds before `tcStartSec` that still selects this song (Phase C). */
+  tcPreRollSec?: number;
+  /** When false, incoming TC ignores this song (Phase C). */
+  tcTriggerEnabled?: boolean;
+}
+
+/** One piece of music: audio + cues + sections + tempo + timecode start. */
+export interface Song {
+  id: string;
+  name: string;
+  notes?: string;
+  media: MediaRef | null;
+  timing: SongTiming;
+  timecode: SongTimecodeRange;
+  cues: Cue[];
+  sections: Section[];
+}
+
+export interface SetlistItem {
+  /** Unique slot id so the same song can appear twice (reprise). */
+  itemId: string;
+  songId: string;
+  /** Optional per-setlist Start TC override (does not touch the song). */
+  tcStartSecOverride?: number;
+}
+
+export interface Setlist {
+  id: string;
+  name: string;
+  items: SetlistItem[];
+  updatedAt: string;
+}
+
+export type TcMatchScope = "activeSetlist" | "allSongs";
+
+/** Local audio behaviour while chasing LTC/MTC (user preference). */
+export type AudioWhileChase = "chaseOnly" | "playLocal";
+
+/** What internal playback does when a song reaches its end (user preference). */
+export type SongEndBehavior = "stop" | "cueNextPaused" | "autoPlayNext";
+
+/** Project-wide settings (shared by every song). */
+export interface ProjectSettings {
+  /** Subdivision for magnetic snap and visible grid */
+  gridResolution: GridResolution;
+  /** When true, place/move snaps to grid (modifier key still bypasses) */
+  snapEnabled: boolean;
   /** Audible metronome click locked to the BPM / downbeat grid */
   metronomeEnabled: boolean;
   /** Metronome level 0..1 */
   metronomeVolume: number;
   fps: FrameRateLabel;
-  /** Show timecode offset from file-relative zero */
-  showTcOffsetSec: number;
+  /** Auto-select song from incoming LTC/MTC (wired in Phase C). */
+  tcAutoSelect: boolean;
+  /** Which songs incoming TC may select (wired in Phase C). */
+  tcMatchScope: TcMatchScope;
+  /** Default `chaseOnly`: local audio stays paused while chasing LTC/MTC. */
+  audioWhileChase: AudioWhileChase;
+  /** Default `stop`. */
+  songEndBehavior: SongEndBehavior;
 }
 
+/**
+ * Flat settings the single-song code paths read (grid, tempo, time math,
+ * exporters): project-wide settings + the song's timing + its TC start.
+ */
+export type ProjectViewSettings = Pick<
+  ProjectSettings,
+  "gridResolution" | "snapEnabled" | "metronomeEnabled" | "metronomeVolume" | "fps"
+> &
+  SongTiming & {
+    /** Alias of the active song's `timecode.tcStartSec`. */
+    showTcOffsetSec: number;
+  };
+
+/** The `.socd` document (schema v2): shared show config + songs + setlists. */
 export interface Project {
   schemaVersion: typeof PROJECT_SCHEMA_VERSION;
   id: string;
@@ -164,23 +239,50 @@ export interface Project {
   updatedAt: string;
   settings: ProjectSettings;
   departments: Department[];
-  cues: Cue[];
-  /**
-   * Arrangement-style named sections (song ranges).
-   * Absent on legacy files — normalized to `[]` on load.
-   */
-  sections: Section[];
-  media: MediaRef | null;
   /**
    * Project-level audio desk OSC target (Wing + IP/port + dry-run).
    * Absent on legacy files — normalized to defaults on load.
    */
   consoleTarget?: ConsoleTarget;
+  songs: Song[];
+  setlists: Setlist[];
+  activeSetlistId: string;
+  activeSongId: string;
+}
+
+/**
+ * Single-song projection of a {@link Project} — the shape v1 code (cue
+ * editing, exports, grid/tempo math) expects. Built by `projectViewForSong`
+ * and written back with `applyProjectView`.
+ */
+export interface ProjectView {
+  schemaVersion: typeof PROJECT_SCHEMA_VERSION;
+  id: string;
+  name: string;
+  createdAt: string;
+  updatedAt: string;
+  settings: ProjectViewSettings;
+  departments: Department[];
+  cues: Cue[];
+  sections: Section[];
+  media: MediaRef | null;
+  consoleTarget?: ConsoleTarget;
+  /** Song this view projects. */
+  songId: string;
+  songName: string;
 }
 
 export interface ProjectFile {
   project: Project;
-  /** Optional base64 or omitted when media is external / browser File */
+  /**
+   * Embedded audio (web, small files) keyed by `MediaRef.id`. Desktop saves
+   * audio to the project's sibling Media folder instead.
+   */
+  mediaDataUrls?: Record<string, string>;
+  /**
+   * Legacy v1 single-song embed. Migration maps it onto `mediaDataUrls` for
+   * the first song; never written by v2.
+   */
   mediaDataUrl?: string;
   /**
    * When present on a share package / project file, Open shared honors this:

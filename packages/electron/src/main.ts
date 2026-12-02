@@ -36,8 +36,6 @@ import {
 const isDev = !app.isPackaged;
 const DEV_URL = process.env.CUEDESIGNER_DEV_URL?.trim() || "";
 
-/** Sibling media beside a .socd — hard cap so Open cannot IPC-base64 multi‑GB WAV. */
-const SIBLING_MEDIA_MAX_BYTES = 32 * 1024 * 1024;
 
 /** CSP for the local renderer (file:// or Vite DEV_URL). */
 const RENDERER_CSP = [
@@ -98,26 +96,12 @@ type BridgedFileAction =
   /** Help → Alpha Testing… (Help panel → alpha section). */
   | "help-alpha";
 
-/** Optional sibling audio found next to a .socd (desktop Open; legacy .cueproj.json still opens). */
-type SiblingMediaPayload = {
-  name: string;
-  /** Base64 file bytes. */
-  base64: string;
-  mimeType: string;
-};
-
 /** Payload for Open / Open Shared (native dialog + file bytes). */
 type FileOpenPayload = {
   action: "open" | "open-shared" | "import-tempo-midi";
   name: string;
   /** Base64 file bytes — structured-clone safe across contextBridge. */
   base64: string;
-  /**
-   * When Open finds `project.media.name` beside the chosen JSON (same folder)
-   * and the project has no embedded mediaDataUrl, attach those bytes so Win/Mac
-   * Open restores playback without a manual re-import.
-   */
-  siblingMedia?: SiblingMediaPayload;
 };
 
 type FileBridgePayload = BridgedFileAction | FileOpenPayload;
@@ -223,78 +207,13 @@ async function openWithNativeDialog(
       base64: buf.toString("base64"),
     };
 
-    // Desktop Open: if JSON references media by name and didn't embed bytes,
-    // load a same-folder sibling (common show-USB layout).
-    if (action === "open") {
-      try {
-        const text = buf.toString("utf8");
-        const parsed = JSON.parse(text) as {
-          mediaDataUrl?: unknown;
-          project?: { media?: { name?: unknown; mimeType?: unknown } };
-          media?: { name?: unknown; mimeType?: unknown };
-        };
-        const hasEmbed =
-          typeof parsed.mediaDataUrl === "string" &&
-          parsed.mediaDataUrl.length > 0;
-        const mediaMeta =
-          parsed.project && typeof parsed.project === "object"
-            ? parsed.project.media
-            : parsed.media;
-        const mediaName =
-          mediaMeta && typeof mediaMeta.name === "string"
-            ? mediaMeta.name.trim()
-            : "";
-        if (!hasEmbed && mediaName && !mediaName.includes("..") && !path.isAbsolute(mediaName)) {
-          const siblingPath = path.join(path.dirname(filePath), mediaName);
-          // Resolve + ensure the sibling stays under the project folder (no symlink escape).
-          const projectDir = path.resolve(path.dirname(filePath));
-          const resolvedSibling = path.resolve(siblingPath);
-          const underProject =
-            resolvedSibling === projectDir ||
-            resolvedSibling.startsWith(projectDir + path.sep);
-          if (
-            underProject &&
-            fs.existsSync(resolvedSibling) &&
-            fs.statSync(resolvedSibling).isFile()
-          ) {
-            const mediaStat = fs.statSync(resolvedSibling);
-            if (mediaStat.size > SIBLING_MEDIA_MAX_BYTES) {
-              console.warn(
-                `[ShowCueDesigner] Skipping sibling media ${path.basename(resolvedSibling)} — ${mediaStat.size} bytes exceeds ${SIBLING_MEDIA_MAX_BYTES} cap`,
-              );
-            } else {
-              const mediaBuf = await fsp.readFile(resolvedSibling);
-              const mimeGuess =
-                (mediaMeta && typeof mediaMeta.mimeType === "string"
-                  ? mediaMeta.mimeType
-                  : "") ||
-                (mediaName.toLowerCase().endsWith(".wav")
-                  ? "audio/wav"
-                  : mediaName.toLowerCase().endsWith(".mp3")
-                    ? "audio/mpeg"
-                    : mediaName.toLowerCase().endsWith(".aiff") ||
-                        mediaName.toLowerCase().endsWith(".aif")
-                      ? "audio/aiff"
-                      : "application/octet-stream");
-              payload.siblingMedia = {
-                name: path.basename(resolvedSibling),
-                base64: mediaBuf.toString("base64"),
-                mimeType: mimeGuess,
-              };
-              console.log(
-                `[ShowCueDesigner] Open sibling media ${payload.siblingMedia.name} (${mediaBuf.length} bytes)`,
-              );
-            }
-          }
-        }
-      } catch {
-        // Non-JSON or no sibling — still deliver the project file.
-      }
-    }
+    // Desktop Open: remember the project path so song audio can be read lazily
+    // from the project's sibling Media folder (cue:media-read).
+    if (action === "open") setProjectPath(win, filePath);
+    else if (action === "open-shared") setProjectPath(win, null);
 
     console.log(
-      `[ShowCueDesigner] File menu → ${action} (${payload.name}, ${buf.length} bytes` +
-        `${payload.siblingMedia ? `, +sibling ${payload.siblingMedia.name}` : ""})`,
+      `[ShowCueDesigner] File menu → ${action} (${payload.name}, ${buf.length} bytes)`,
     );
     deliverFilePayload(win, payload);
   } catch (err) {
@@ -306,13 +225,120 @@ async function openWithNativeDialog(
   }
 }
 
-// ── IPC: native Save dialog ──────────────────────────────────────────
+// ── Project Media folder ─────────────────────────────────────────────
+/**
+ * A project owns a sibling Media folder — `<ShowName>_Media/` next to the
+ * `.socd` — where each song's reference audio lives (never embedded).
+ * Mirrors `mediaFolderNameForProject` in @cuedesigner/core.
+ */
+function mediaFolderName(projectPath: string): string {
+  const base = path
+    .basename(projectPath)
+    .replace(/\.(socd|cueproj\.json|json)$/i, "");
+  const safe = base.replace(/[^\w.-]+/g, "_").replace(/^_+|_+$/g, "");
+  return `${safe || "show"}_Media`;
+}
+
+/** Last Open / Save path per window; media IPC resolves files against it. */
+const projectPathByWindow = new Map<number, string>();
+
+function setProjectPath(
+  win: BrowserWindow | Electron.BaseWindow,
+  projectPath: string | null,
+): void {
+  if (projectPath) projectPathByWindow.set(win.id, projectPath);
+  else projectPathByWindow.delete(win.id);
+}
+
+/** Plain file names only — no separators, no traversal. */
+function isSafeMediaFileName(name: unknown): name is string {
+  return (
+    typeof name === "string" &&
+    name.length > 0 &&
+    name.length <= 255 &&
+    name === path.basename(name) &&
+    name !== "." &&
+    name !== ".."
+  );
+}
+
+/**
+ * Where a project's audio may live, best first: its own Media folder, a plain
+ * `Media/` folder, then the project folder itself (v1 "audio next to .socd").
+ */
+function mediaSearchDirs(projectPath: string): string[] {
+  const dir = path.dirname(projectPath);
+  return [path.join(dir, mediaFolderName(projectPath)), path.join(dir, "Media"), dir];
+}
+
+function findMediaFile(
+  projectPath: string,
+  names: readonly unknown[],
+): string | null {
+  for (const name of names) {
+    if (!isSafeMediaFileName(name)) continue;
+    for (const dir of mediaSearchDirs(projectPath)) {
+      const candidate = path.join(dir, name);
+      try {
+        if (fs.statSync(candidate).isFile()) return candidate;
+      } catch {
+        // try next
+      }
+    }
+  }
+  return null;
+}
+
+function mimeForFileName(name: string): string {
+  const lower = name.toLowerCase();
+  if (lower.endsWith(".wav")) return "audio/wav";
+  if (lower.endsWith(".mp3")) return "audio/mpeg";
+  if (lower.endsWith(".aiff") || lower.endsWith(".aif")) return "audio/aiff";
+  if (lower.endsWith(".m4a")) return "audio/mp4";
+  if (lower.endsWith(".ogg")) return "audio/ogg";
+  return "application/octet-stream";
+}
+
+function toBuffer(data: unknown): Buffer | null {
+  if (data instanceof ArrayBuffer) return Buffer.from(new Uint8Array(data));
+  if (ArrayBuffer.isView(data)) {
+    return Buffer.from(data.buffer, data.byteOffset, data.byteLength);
+  }
+  return null;
+}
+
+/** Write bytes into `dir` unless an identically sized file is already there. */
+async function writeMediaIfNeeded(
+  dir: string,
+  name: string,
+  bytes: Buffer,
+): Promise<boolean> {
+  const target = path.join(dir, name);
+  try {
+    if ((await fsp.stat(target)).size === bytes.length) return false;
+  } catch {
+    // missing — write below
+  }
+  await fsp.writeFile(target, bytes);
+  return true;
+}
+
+// ── IPC: native Save dialog + Media folder ───────────────────────────
 function wireFileIpc(): void {
   ipcMain.handle(
     "cue:save-file",
     async (
       event,
-      opts: { defaultPath?: string; data?: ArrayBuffer | Uint8Array },
+      opts: {
+        defaultPath?: string;
+        data?: ArrayBuffer | Uint8Array;
+        /** Audio bytes to place in the sibling Media folder. */
+        mediaFiles?: { file?: unknown; data?: unknown }[];
+        /** Every media file the project references (copied when absent). */
+        mediaManifest?: { file?: unknown; name?: unknown }[];
+        /** Plain share/export saves must not move the project path. */
+        trackProjectPath?: boolean;
+      },
     ) => {
       const win = BrowserWindow.fromWebContents(event.sender);
       if (!opts?.data) return { ok: false as const, reason: "no-data" };
@@ -330,14 +356,129 @@ function wireFileIpc(): void {
       if (result.canceled || !result.filePath) {
         return { ok: false as const, reason: "canceled" };
       }
-      const bytes =
-        opts.data instanceof ArrayBuffer
-          ? Buffer.from(new Uint8Array(opts.data))
-          : Buffer.from(opts.data);
+      const bytes = toBuffer(opts.data);
+      if (!bytes) return { ok: false as const, reason: "no-data" };
+      const previousPath = win ? projectPathByWindow.get(win.id) : undefined;
       await fsp.writeFile(result.filePath, bytes);
-      return { ok: true as const, filePath: result.filePath };
+
+      const media = { dir: null as string | null, written: 0, copied: 0, missing: [] as string[] };
+      if (opts.trackProjectPath) {
+        const manifest = (opts.mediaManifest ?? []).filter(
+          (m): m is { file: string; name?: unknown } =>
+            isSafeMediaFileName(m?.file),
+        );
+        const provided = new Map<string, Buffer>();
+        for (const f of opts.mediaFiles ?? []) {
+          const buf = toBuffer(f?.data);
+          if (isSafeMediaFileName(f?.file) && buf) provided.set(f.file, buf);
+        }
+        if (manifest.length > 0 || provided.size > 0) {
+          const mediaDir = path.join(
+            path.dirname(result.filePath),
+            mediaFolderName(result.filePath),
+          );
+          await fsp.mkdir(mediaDir, { recursive: true });
+          media.dir = mediaDir;
+          for (const [name, buf] of provided) {
+            if (await writeMediaIfNeeded(mediaDir, name, buf)) media.written += 1;
+          }
+          for (const entry of manifest) {
+            const name = entry.file;
+            if (provided.has(name)) continue;
+            if (fs.existsSync(path.join(mediaDir, name))) continue;
+            // Save As / legacy layout: carry audio over from the old location.
+            const source = previousPath
+              ? findMediaFile(previousPath, [name, entry.name])
+              : null;
+            if (source) {
+              await fsp.copyFile(source, path.join(mediaDir, name));
+              media.copied += 1;
+            } else {
+              media.missing.push(name);
+            }
+          }
+        }
+        if (win) setProjectPath(win, result.filePath);
+      }
+      return { ok: true as const, filePath: result.filePath, media };
     },
   );
+
+  ipcMain.handle(
+    "cue:media-read",
+    async (event, raw: { file?: unknown; name?: unknown }) => {
+      const win = BrowserWindow.fromWebContents(event.sender);
+      const projectPath = win ? projectPathByWindow.get(win.id) : undefined;
+      if (!projectPath) return { ok: false as const, reason: "no-project-path" };
+      const found = findMediaFile(projectPath, [raw?.file, raw?.name]);
+      if (!found) return { ok: false as const, reason: "not-found" };
+      try {
+        const buf = await fsp.readFile(found);
+        const data = buf.buffer.slice(
+          buf.byteOffset,
+          buf.byteOffset + buf.byteLength,
+        ) as ArrayBuffer;
+        return {
+          ok: true as const,
+          data,
+          name: path.basename(found),
+          mimeType: mimeForFileName(found),
+          viaMediaFolder:
+            path.dirname(found) ===
+            path.join(path.dirname(projectPath), mediaFolderName(projectPath)),
+        };
+      } catch (err) {
+        return {
+          ok: false as const,
+          reason: err instanceof Error ? err.message : "read-failed",
+        };
+      }
+    },
+  );
+
+  ipcMain.handle(
+    "cue:media-write",
+    async (event, raw: { file?: unknown; data?: unknown }) => {
+      const win = BrowserWindow.fromWebContents(event.sender);
+      const projectPath = win ? projectPathByWindow.get(win.id) : undefined;
+      if (!projectPath) return { ok: false as const, reason: "no-project-path" };
+      const buf = toBuffer(raw?.data);
+      if (!isSafeMediaFileName(raw?.file) || !buf) {
+        return { ok: false as const, reason: "bad-request" };
+      }
+      try {
+        const mediaDir = path.join(
+          path.dirname(projectPath),
+          mediaFolderName(projectPath),
+        );
+        await fsp.mkdir(mediaDir, { recursive: true });
+        await fsp.writeFile(path.join(mediaDir, raw.file), buf);
+        return { ok: true as const, filePath: path.join(mediaDir, raw.file) };
+      } catch (err) {
+        return {
+          ok: false as const,
+          reason: err instanceof Error ? err.message : "write-failed",
+        };
+      }
+    },
+  );
+
+  ipcMain.on("cue:project-path-set", (event, projectPath: unknown) => {
+    const win = BrowserWindow.fromWebContents(event.sender);
+    if (
+      win &&
+      typeof projectPath === "string" &&
+      path.isAbsolute(projectPath) &&
+      fs.existsSync(projectPath)
+    ) {
+      setProjectPath(win, projectPath);
+    }
+  });
+
+  ipcMain.on("cue:project-path-clear", (event) => {
+    const win = BrowserWindow.fromWebContents(event.sender);
+    if (win) setProjectPath(win, null);
+  });
 }
 
 // ── IPC: OSC UDP + Local Network privacy helpers ─────────────────────

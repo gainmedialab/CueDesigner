@@ -8,7 +8,7 @@ import {
   tempoSegmentKind,
   timeToLanePercent,
   upsertTempoEvent,
-  type ProjectSettings,
+  type ProjectViewSettings,
   type TempoCurve,
   type TempoEvent,
 } from "@cuedesigner/core";
@@ -102,7 +102,7 @@ function isTextEntryTarget(el: EventTarget | null): boolean {
 }
 
 export interface TempoTrackProps {
-  settings: ProjectSettings;
+  settings: ProjectViewSettings;
   durationSec: number;
   /** Current playhead (file-relative) for + at playhead. */
   playheadSec: number;

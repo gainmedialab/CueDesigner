@@ -10,6 +10,8 @@ import {
   beatsToAbsolute,
   bpmAt,
   createProject,
+  projectViewForSong,
+  applyProjectView,
   deserializeProject,
   formatMusicalPosition,
   gridLineTimes,
@@ -164,7 +166,8 @@ function approx(a, b, eps = 1e-5) {
 
 // --- Persist round-trip with geometry (no curve field) ----------------------
 {
-  let p = createProject("Tempo Ramps");
+  const doc = createProject("Tempo Ramps");
+  let p = projectViewForSong(doc);
   p = updateSettings(p, {
     tempoMap: [
       { tAbs: 0, bpm: 120 },
@@ -173,20 +176,17 @@ function approx(a, b, eps = 1e-5) {
   });
   assert.equal(p.settings.tempoMap[0].curve, undefined);
   assert.equal(p.settings.tempoGeometry, "cubase");
-  const json = serializeProject(p);
-  const back = deserializeProject(json);
-  assert.equal(back.project.settings.tempoGeometry, "cubase");
-  assert.equal(back.project.settings.tempoMap.length, 2);
-  assert.equal(back.project.settings.tempoMap[1].bpm, 90);
+  const json = serializeProject(applyProjectView(doc, p));
+  const back = projectViewForSong(deserializeProject(json).project);
+  assert.equal(back.settings.tempoGeometry, "cubase");
+  assert.equal(back.settings.tempoMap.length, 2);
+  assert.equal(back.settings.tempoMap[1].bpm, 90);
   assert.equal(
-    tempoSegmentKind(
-      back.project.settings.tempoMap[0],
-      back.project.settings.tempoMap[1],
-    ),
+    tempoSegmentKind(back.settings.tempoMap[0], back.settings.tempoMap[1]),
     "ramp",
   );
 
-  const settings = back.project.settings;
+  const settings = back.settings;
   for (const t of [0, 4, 8, 12, 16, 20]) {
     const mus = absoluteToMusical(t, settings);
     approx(
@@ -199,7 +199,7 @@ function approx(a, b, eps = 1e-5) {
 
 // --- Abs/TC independence ----------------------------------------------------
 {
-  let p = createProject("Abs Stable");
+  let p = projectViewForSong(createProject("Abs Stable"));
   p = updateSettings(p, {
     tempoMap: [
       { tAbs: 0, bpm: 120 },

@@ -36,7 +36,8 @@ export type ShowModeLockedAction =
   | "deleteDepartment"
   | "projectSettings"
   | "importAudio"
-  | "newProject";
+  | "newProject"
+  | "editSongs";
 
 const LOCKED: ReadonlySet<ShowModeLockedAction> = new Set([
   "createCue",
@@ -51,6 +52,7 @@ const LOCKED: ReadonlySet<ShowModeLockedAction> = new Set([
   "projectSettings",
   "importAudio",
   "newProject",
+  "editSongs",
 ]);
 
 /** True when the action must not mutate the show while Show Mode is on. */
