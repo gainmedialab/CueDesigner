@@ -344,6 +344,45 @@ function tcStripText(
   }
 }
 
+function DeptRowEditIcon({ done }: { done: boolean }) {
+  if (done) {
+    return (
+      <svg
+        className="dept-edit-icon"
+        viewBox="0 0 16 16"
+        width="13"
+        height="13"
+        aria-hidden="true"
+        focusable="false"
+      >
+        <path
+          d="M3.2 8.4 6.3 11.5 12.8 4.6"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.7"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+      </svg>
+    );
+  }
+  return (
+    <svg
+      className="dept-edit-icon"
+      viewBox="0 0 16 16"
+      width="13"
+      height="13"
+      aria-hidden="true"
+      focusable="false"
+    >
+      <path
+        fill="currentColor"
+        d="M11.03 1.47a1.75 1.75 0 0 1 2.47 2.47l-.6.6-2.47-2.47.6-.6ZM9.22 3.28 2.4 10.1a1 1 0 0 0-.26.45l-.7 2.45a.5.5 0 0 0 .61.62l2.45-.7a1 1 0 0 0 .45-.26l6.82-6.82-2.55-2.56Z"
+      />
+    </svg>
+  );
+}
+
 export function App() {
   // ── State ──────────────────────────────────────────────────────────
   /**
@@ -407,8 +446,15 @@ export function App() {
   const [status, setStatus] = useState("New project — import audio to begin.");
   const [newDeptName, setNewDeptName] = useState("");
   const [newDeptColor, setNewDeptColor] = useState("#5b8def");
-  /** Progressive disclosure — add/rename dept form (calm default). */
+  /** Progressive disclosure — add-department form (calm default). */
   const [deptAdminOpen, setDeptAdminOpen] = useState(false);
+  /** Inline rename/recolor for one department row (not the add form). */
+  const [editingDeptId, setEditingDeptId] = useState<string | null>(null);
+  const [deptNameDraft, setDeptNameDraft] = useState("");
+  const editingDeptIdRef = useRef<string | null>(null);
+  const deptNameDraftRef = useRef("");
+  editingDeptIdRef.current = editingDeptId;
+  deptNameDraftRef.current = deptNameDraft;
   /** Session UI preference — storage stays absolute seconds. */
   const [timeMode, setTimeMode] = useState<TimeDisplayMode>("absolute");
   /**
@@ -1697,6 +1743,76 @@ export function App() {
     },
     [],
   );
+
+  const commitDeptRename = useCallback((id: string, name: string) => {
+    if (!canMutateShow(editModeRef.current, "renameDepartment")) return;
+    setProject((p) => {
+      const current = p.departments.find((d) => d.id === id);
+      if (!current) return p;
+      const nextName = name.trim();
+      if (!nextName || nextName === current.name) return p;
+      return touchProject({
+        ...p,
+        departments: renameDepartment(p.departments, id, nextName),
+      });
+    });
+  }, []);
+
+  const finishDeptEdit = useCallback(
+    (commit: boolean) => {
+      const id = editingDeptIdRef.current;
+      if (commit && id) commitDeptRename(id, deptNameDraftRef.current);
+      editingDeptIdRef.current = null;
+      setEditingDeptId(null);
+    },
+    [commitDeptRename],
+  );
+
+  const beginDeptEdit = useCallback(
+    (dept: { id: string; name: string }) => {
+      if (!allowShowEdit("renameDepartment", "rename department")) return;
+      const currentId = editingDeptIdRef.current;
+      if (currentId && currentId !== dept.id) {
+        commitDeptRename(currentId, deptNameDraftRef.current);
+      }
+      editingDeptIdRef.current = dept.id;
+      deptNameDraftRef.current = dept.name;
+      setEditingDeptId(dept.id);
+      setDeptNameDraft(dept.name);
+      setActiveDeptId(dept.id);
+    },
+    [allowShowEdit, commitDeptRename],
+  );
+
+  useEffect(() => {
+    if (!editingDeptId) return;
+    if (
+      editsLocked ||
+      !project.departments.some((d) => d.id === editingDeptId)
+    ) {
+      editingDeptIdRef.current = null;
+      setEditingDeptId(null);
+    }
+  }, [editsLocked, editingDeptId, project.departments]);
+
+  useEffect(() => {
+    if (!editingDeptId || editsLocked) return;
+    const onPointerDown = (ev: PointerEvent) => {
+      const id = editingDeptIdRef.current;
+      if (!id) return;
+      const target = ev.target;
+      if (!(target instanceof Node)) return;
+      const row = document.querySelector(".dept-item.editing");
+      if (row?.contains(target)) return;
+      const name = deptNameDraftRef.current;
+      editingDeptIdRef.current = null;
+      commitDeptRename(id, name);
+      setEditingDeptId(null);
+    };
+    document.addEventListener("pointerdown", onPointerDown, true);
+    return () =>
+      document.removeEventListener("pointerdown", onPointerDown, true);
+  }, [editingDeptId, editsLocked, commitDeptRename]);
 
   const enterShowMode = useCallback((reason?: string) => {
     setEditMode("show");
@@ -6555,10 +6671,11 @@ export function App() {
           <ul className="dept-list">
             {project.departments.map((d) => {
               const placeOn = placeDeptIds.includes(d.id);
+              const editing = editingDeptId === d.id;
               return (
               <li
                 key={d.id}
-                className={`dept-item${d.id === activeDeptId ? " active" : ""}${placeOn ? " place-on" : ""}`}
+                className={`dept-item${d.id === activeDeptId ? " active" : ""}${placeOn ? " place-on" : ""}${editing ? " editing" : ""}`}
                 onClick={() => {
                   setActiveDeptId(d.id);
                   setPlaceDeptIds((prev) =>
@@ -6595,34 +6712,121 @@ export function App() {
                     }}
                   />
                 </label>
-                <span className="dept-swatch" style={{ background: d.color }} />
-                <span>{d.name}</span>
-                <button
-                  type="button"
-                  className="icon danger"
-                  title={editsLocked ? SHOW_MODE_BANNER : "Delete department"}
-                  disabled={editsLocked}
-                  onClick={(ev) => {
-                    ev.stopPropagation();
-                    if (!allowShowEdit("deleteDepartment", "delete department"))
-                      return;
-                    setProject((p) =>
-                      touchProject({
-                        ...p,
-                        departments: deleteDepartment(p.departments, d.id),
-                        cues: deleteCuesForDepartment(p.cues, d.id),
-                      }),
-                    );
-                    setSelectedCueIds((prev) =>
-                      prev.filter((id) => {
-                        const cue = project.cues.find((c) => c.id === id);
-                        return cue?.departmentId !== d.id;
-                      }),
-                    );
-                  }}
-                >
-                  ×
-                </button>
+                {editing ? (
+                  <input
+                    type="color"
+                    className="dept-color-input"
+                    data-testid="dept-color-input"
+                    value={d.color}
+                    disabled={editsLocked}
+                    aria-label={`Color for ${d.name}`}
+                    onClick={(ev) => ev.stopPropagation()}
+                    onChange={(e) => {
+                      if (
+                        !allowShowEdit(
+                          "recolorDepartment",
+                          "recolor department",
+                        )
+                      )
+                        return;
+                      const color = e.target.value;
+                      setProject((p) =>
+                        touchProject({
+                          ...p,
+                          departments: recolorDepartment(
+                            p.departments,
+                            d.id,
+                            color,
+                          ),
+                        }),
+                      );
+                    }}
+                  />
+                ) : (
+                  <span className="dept-swatch" style={{ background: d.color }} />
+                )}
+                {editing ? (
+                  <input
+                    type="text"
+                    className="dept-name-input"
+                    data-testid="dept-name-input"
+                    value={deptNameDraft}
+                    autoFocus
+                    spellCheck={false}
+                    autoComplete="off"
+                    disabled={editsLocked}
+                    aria-label={`Rename ${d.name}`}
+                    onClick={(ev) => ev.stopPropagation()}
+                    onChange={(e) => {
+                      deptNameDraftRef.current = e.target.value;
+                      setDeptNameDraft(e.target.value);
+                    }}
+                    onKeyDown={(ev) => {
+                      if (ev.key === "Enter") {
+                        ev.preventDefault();
+                        finishDeptEdit(true);
+                      } else if (ev.key === "Escape") {
+                        ev.preventDefault();
+                        ev.stopPropagation();
+                        finishDeptEdit(false);
+                      }
+                    }}
+                  />
+                ) : (
+                  <span className="dept-name">{d.name}</span>
+                )}
+                <div className="dept-item-actions">
+                  <button
+                    type="button"
+                    className="icon dept-edit"
+                    data-testid="dept-edit"
+                    aria-pressed={editing}
+                    aria-label={
+                      editing ? `Done editing ${d.name}` : `Edit ${d.name}`
+                    }
+                    title={
+                      editsLocked
+                        ? SHOW_MODE_BANNER
+                        : editing
+                          ? "Done editing name and color"
+                          : "Edit name and color"
+                    }
+                    disabled={editsLocked}
+                    onClick={(ev) => {
+                      ev.stopPropagation();
+                      if (editing) finishDeptEdit(true);
+                      else beginDeptEdit(d);
+                    }}
+                  >
+                    <DeptRowEditIcon done={editing} />
+                  </button>
+                  <button
+                    type="button"
+                    className="icon danger"
+                    title={editsLocked ? SHOW_MODE_BANNER : "Delete department"}
+                    disabled={editsLocked}
+                    onClick={(ev) => {
+                      ev.stopPropagation();
+                      if (!allowShowEdit("deleteDepartment", "delete department"))
+                        return;
+                      setProject((p) =>
+                        touchProject({
+                          ...p,
+                          departments: deleteDepartment(p.departments, d.id),
+                          cues: deleteCuesForDepartment(p.cues, d.id),
+                        }),
+                      );
+                      setSelectedCueIds((prev) =>
+                        prev.filter((id) => {
+                          const cue = project.cues.find((c) => c.id === id);
+                          return cue?.departmentId !== d.id;
+                        }),
+                      );
+                    }}
+                  >
+                    ×
+                  </button>
+                </div>
               </li>
               );
             })}
@@ -6637,8 +6841,8 @@ export function App() {
                 editsLocked
                   ? SHOW_MODE_BANNER
                   : deptAdminOpen
-                    ? "Hide department add / rename"
-                    : "Add or rename departments"
+                    ? "Hide add department"
+                    : "Add a department"
               }
               onClick={() => {
                 if (editsLocked) return;
@@ -6713,64 +6917,6 @@ export function App() {
               >
                 Add department
               </button>
-              {activeDeptId ? (
-                <>
-                  <input
-                    type="text"
-                    value={
-                      project.departments.find((d) => d.id === activeDeptId)
-                        ?.name ?? ""
-                    }
-                    disabled={editsLocked}
-                    readOnly={editsLocked}
-                    onChange={(e) => {
-                      if (
-                        !allowShowEdit("renameDepartment", "rename department")
-                      )
-                        return;
-                      setProject((p) =>
-                        touchProject({
-                          ...p,
-                          departments: renameDepartment(
-                            p.departments,
-                            activeDeptId,
-                            e.target.value,
-                          ),
-                        }),
-                      );
-                    }}
-                    aria-label="Rename active department"
-                  />
-                  <input
-                    type="color"
-                    value={
-                      project.departments.find((d) => d.id === activeDeptId)
-                        ?.color ?? "#888"
-                    }
-                    disabled={editsLocked}
-                    onChange={(e) => {
-                      if (
-                        !allowShowEdit(
-                          "recolorDepartment",
-                          "recolor department",
-                        )
-                      )
-                        return;
-                      setProject((p) =>
-                        touchProject({
-                          ...p,
-                          departments: recolorDepartment(
-                            p.departments,
-                            activeDeptId,
-                            e.target.value,
-                          ),
-                        }),
-                      );
-                    }}
-                    aria-label="Recolor active department"
-                  />
-                </>
-              ) : null}
             </div>
           ) : null}
           {project.departments.length >= 2 ? (
