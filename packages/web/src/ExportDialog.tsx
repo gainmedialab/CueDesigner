@@ -3,10 +3,16 @@ import {
   PYRO_ACK_LABEL,
   PYRO_PLANNING_FIELDS_NOTE,
   PYRO_SAFETY_COPY,
+  EXPORT_SCOPES,
   buildExportPack,
-  countExportCues,
+  buildScopedExportPack,
+  countScopedExportCues,
+  exportScopeEntries,
+  getActiveSetlist,
   sanitizeFilename,
   type ExportFormatId,
+  type ExportScope,
+  type Project,
   type ProjectView,
 } from "@cuedesigner/core";
 import { useEffect, useMemo, useState } from "react";
@@ -14,7 +20,10 @@ import { loadPyroExportAck, savePyroExportAck } from "./pyroSafetyPrefs";
 import { buildZipBlob, downloadBlob } from "./zipDownload";
 
 export interface ExportDialogProps {
+  /** Active song as a flat view (single-song exports). */
   project: ProjectView;
+  /** The whole document — needed for setlist / all-songs scopes. */
+  doc: Project;
   open: boolean;
   onClose: () => void;
   onStatus: (message: string) => void;
@@ -29,6 +38,7 @@ const DEFAULT_FORMATS: ExportFormatId[] = [
 
 export function ExportDialog({
   project,
+  doc,
   open,
   onClose,
   onStatus,
@@ -38,6 +48,7 @@ export function ExportDialog({
   );
   const [deptIds, setDeptIds] = useState<Set<string>>(() => new Set());
   const [perDepartment, setPerDepartment] = useState(false);
+  const [scope, setScope] = useState<ExportScope>("song");
   const [sequencePoolStart, setSequencePoolStart] = useState(1);
   const [timecodePoolSlot, setTimecodePoolSlot] = useState(1);
   /** Session checkbox; seeded from per-user localStorage on open. */
@@ -59,7 +70,17 @@ export function ExportDialog({
     return [...deptIds];
   }, [deptIds, project.departments.length]);
 
-  const cueCount = countExportCues(project, activeDepts);
+  const scopeStats = useMemo(
+    () =>
+      EXPORT_SCOPES.map((s) => ({
+        ...s,
+        songs: exportScopeEntries(doc, s.id).length,
+        cues: countScopedExportCues(doc, s.id, activeDepts),
+      })),
+    [doc, activeDepts],
+  );
+  const cueCount = scopeStats.find((s) => s.id === scope)?.cues ?? 0;
+  const multiSong = scope !== "song";
   const needsPyroAck = [...selected].some(
     (id) => EXPORT_FORMATS.find((f) => f.id === id)?.pyroSafety,
   );
@@ -101,12 +122,16 @@ export function ExportDialog({
       return;
     }
 
-    const files = buildExportPack(project, [...selected], {
+    const exportOptions = {
       departmentIds: activeDepts,
       perDepartment,
       sequencePoolStart,
       timecodePoolSlot,
-    });
+    };
+    const files =
+      scope === "song"
+        ? buildExportPack(project, [...selected], exportOptions)
+        : buildScopedExportPack(doc, scope, [...selected], exportOptions);
 
     if (files.length === 0) {
       onStatus("Export: nothing to download.");
@@ -120,7 +145,7 @@ export function ExportDialog({
 
     // Browsers block rapid multi a.click() downloads — one file stays a single
     // download; two+ formats go in one ZIP so every selected format arrives.
-    if (files.length === 1) {
+    if (files.length === 1 && !multiSong) {
       const file = files[0]!;
       downloadBlob(
         file.filename,
@@ -130,7 +155,13 @@ export function ExportDialog({
         `Exported ${file.filename} (${cueCount} cue${cueCount === 1 ? "" : "s"}). Offline download — no network used.`,
       );
     } else {
-      const zipName = `${sanitizeFilename(project.name)}_exports.zip`;
+      const scopeTag =
+        scope === "setlist"
+          ? `_${sanitizeFilename(getActiveSetlist(doc).name)}`
+          : scope === "project"
+            ? "_all_songs"
+            : "";
+      const zipName = `${sanitizeFilename(doc.name)}${scopeTag}_exports.zip`;
       const zip = buildZipBlob(
         files.map((f) => ({ filename: f.filename, content: f.content })),
       );
@@ -168,6 +199,49 @@ export function ExportDialog({
           — no live desk GO or hardware arming. {cueCount} cue
           {cueCount === 1 ? "" : "s"} selected.
         </p>
+
+        <section className="export-section" data-testid="export-scope">
+          <h3>Songs</h3>
+          <ul className="export-scope-list">
+            {scopeStats.map((s) => {
+              const detail =
+                s.id === "song"
+                  ? project.songName
+                  : s.id === "setlist"
+                    ? getActiveSetlist(doc).name
+                    : "pool";
+              return (
+                <li key={s.id}>
+                  <label className="export-check">
+                    <input
+                      type="radio"
+                      name="export-scope"
+                      checked={scope === s.id}
+                      onChange={() => setScope(s.id)}
+                      data-testid={`export-scope-${s.id}`}
+                    />
+                    <span>
+                      <strong>{s.label}</strong>
+                      <span className="export-desc">
+                        {s.id === "project"
+                          ? `${s.songs} song${s.songs === 1 ? "" : "s"}`
+                          : `${detail} · ${s.songs} song${s.songs === 1 ? "" : "s"}`}{" "}
+                        · {s.cues} cue{s.cues === 1 ? "" : "s"}
+                      </span>
+                    </span>
+                  </label>
+                </li>
+              );
+            })}
+          </ul>
+          {multiSong ? (
+            <p className="export-desc export-scope-note">
+              One folder per song (01_…, 02_…) in a single zip, with
+              SETLIST_INDEX.txt. Each song uses its setlist Start TC; grandMA
+              sequence and timecode slots count up per song.
+            </p>
+          ) : null}
+        </section>
 
         <section className="export-section">
           <h3>Formats</h3>

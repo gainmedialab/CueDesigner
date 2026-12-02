@@ -1,9 +1,20 @@
 import {
+  activeSlotIndex,
+  getActiveSetlist,
   addDepartment,
   applyLibraryEntryToCue,
   addSong,
+  addSongToSetlist,
   applyProjectView,
+  createNamedSetlist,
+  deleteSetlist,
   deleteSong,
+  duplicateSetlist,
+  moveSetlistItem,
+  removeSetlistItem,
+  renameSetlist,
+  saveSetlistAs,
+  setActiveSetlist,
   ensureMediaFileNames,
   getActiveSong,
   getSong,
@@ -210,6 +221,7 @@ const SectionsTrack = lazy(() =>
   import("./SectionsTrack").then((m) => ({ default: m.SectionsTrack })),
 );
 import { ConsoleCueInspector } from "./ConsoleCueInspector";
+import SetlistPanel from "./SetlistPanel";
 import {
   base64ToUint8Array,
   loadOscPrefs,
@@ -285,6 +297,9 @@ function sameTempoMap(
  *   Timeline (zoom/follow/waveform) · Transport+shortcuts · Project I/O
  *   Cues+library · OSC/console fire · JSX chrome/workspace
  */
+/** Session audio cache budget for pre-warmed (not yet opened) songs. */
+const MEDIA_WARM_BUDGET_BYTES = 256 * 1024 * 1024;
+
 export function App() {
   // ── State ──────────────────────────────────────────────────────────
   /**
@@ -489,6 +504,7 @@ export function App() {
   const windowMenuRef = useRef<HTMLDivElement | null>(null);
   const songMenuRef = useRef<HTMLDivElement | null>(null);
   const [songMenuOpen, setSongMenuOpen] = useState(false);
+  const [setlistPanelOpen, setSetlistPanelOpen] = useState(false);
   const [songRenameDraft, setSongRenameDraft] = useState<string | null>(null);
   /** In-app Help menu — web / Win-Linux backup; native Help on macOS Electron. */
   const [helpMenuOpen, setHelpMenuOpen] = useState(false);
@@ -591,6 +607,15 @@ export function App() {
     setFileMenuOpen(false);
     setWindowMenuOpen(false);
     setHelpMenuOpen(false);
+  }, []);
+
+  /** Window → Setlist… — left-docked setlist editor (toggles). */
+  const openSetlistFromMenu = useCallback(() => {
+    setSetlistPanelOpen((prev) => !prev);
+    setFileMenuOpen(false);
+    setWindowMenuOpen(false);
+    setHelpMenuOpen(false);
+    setSongMenuOpen(false);
   }, []);
 
   /** Window → Sections Track — same toggle pattern as Tempo Track. */
@@ -1959,6 +1984,7 @@ export function App() {
       "sections-track",
       "osc-log",
       "cue-library",
+      "setlist",
       "help",
       "shortcuts",
       "help-alpha",
@@ -2168,6 +2194,48 @@ export function App() {
     },
     [clearPlaybackMedia, resolveSongMedia, showPlaybackBlob],
   );
+
+  /**
+   * Warm the session audio cache for the songs around the active slot so the
+   * next switch is instant. Reads bytes only (no decode), one at a time, and
+   * stops once the session cache would pass its memory budget.
+   */
+  const warmKey = useMemo(() => {
+    const slots = setlistSlots(doc);
+    const at = activeSlotIndex(doc);
+    const centre = at >= 0 ? at : 0;
+    return slots
+      .slice(Math.max(0, centre - 1), centre + 3)
+      .filter((slot) => slot.song.id !== doc.activeSongId && slot.song.media)
+      .map((slot) => slot.song.id)
+      .join("|");
+  }, [doc]);
+  useEffect(() => {
+    if (!warmKey) return;
+    let cancelled = false;
+    const timer = window.setTimeout(async () => {
+      for (const songId of warmKey.split("|")) {
+        if (cancelled) return;
+        const d = docRef.current;
+        const song = getSong(d, songId);
+        if (!song?.media || mediaCacheRef.current.has(song.media.id)) continue;
+        let cached = 0;
+        for (const entry of mediaCacheRef.current.values()) cached += entry.blob.size;
+        if (cached >= MEDIA_WARM_BUDGET_BYTES) return;
+        const found = await resolveSongMedia(d, song).catch(() => null);
+        if (cancelled || !found) continue;
+        if (cached + found.blob.size > MEDIA_WARM_BUDGET_BYTES) return;
+        const current = getSong(docRef.current, songId);
+        if (current?.media?.id === song.media.id) {
+          mediaCacheRef.current.set(song.media.id, found);
+        }
+      }
+    }, 600);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [warmKey, resolveSongMedia]);
 
   /** Keep imported audio: Media folder on desktop, browser cache otherwise. */
   const persistSongMedia = async (
@@ -2528,10 +2596,11 @@ export function App() {
     return loadActiveSongMedia(next);
   };
 
-  const switchSong = async (songId: string) => {
+  const switchSong = async (songId: string, itemId?: string) => {
     const d = docRef.current;
-    if (songId === d.activeSongId || !getSong(d, songId)) return;
-    const next = setActiveSong(d, songId);
+    if (!getSong(d, songId)) return;
+    const next = setActiveSong(d, songId, itemId);
+    if (next === d) return;
     const state = await activateSongDoc(next);
     const label = songSwitcherLabel(next);
     setStatus(`Song ${label.slot}/${label.total}: ${label.title}.${songMediaStatus(next, state)}`);
@@ -2540,9 +2609,11 @@ export function App() {
   const stepSong = (delta: number) => {
     const d = docRef.current;
     const slots = setlistSlots(d);
-    const at = slots.findIndex((slot) => slot.song.id === d.activeSongId);
-    const target = slots[at + delta];
-    if (target) void switchSong(target.song.id);
+    if (slots.length === 0) return;
+    const at = activeSlotIndex(d);
+    const from = at >= 0 ? at : delta >= 0 ? -1 : slots.length;
+    const target = slots[from + delta];
+    if (target) void switchSong(target.song.id, target.item.itemId);
   };
 
   const onAddSong = async () => {
@@ -2591,6 +2662,98 @@ export function App() {
       setDoc(next);
     }
     setStatus(`Deleted “${song.name}”.`);
+  };
+
+  /** Commit a setlist edit; reloads audio only when the active slot changed. */
+  const commitSetlistEdit = async (next: Project) => {
+    const d = docRef.current;
+    if (next === d) return;
+    if (next.activeSongId !== d.activeSongId || next.activeItemId !== d.activeItemId) {
+      await activateSongDoc(next);
+      return;
+    }
+    docRef.current = next;
+    setDoc(next);
+  };
+
+  const onSetlistMoveItem = (itemId: string, toIndex: number) => {
+    if (!allowShowEdit("editSongs", "reorder setlist")) return;
+    void commitSetlistEdit(moveSetlistItem(docRef.current, itemId, toIndex));
+  };
+
+  const onSetlistRemoveItem = (itemId: string) => {
+    if (!allowShowEdit("editSongs", "remove song from setlist")) return;
+    const d = docRef.current;
+    const slot = setlistSlots(d).find((s) => s.item.itemId === itemId);
+    if (!slot) return;
+    void commitSetlistEdit(removeSetlistItem(d, itemId));
+    setStatus(`Removed “${slot.song.name}” from ${getActiveSetlist(d).name}. The song stays in the project.`);
+  };
+
+  const onSetlistAddSong = (songId: string) => {
+    if (!allowShowEdit("editSongs", "add song to setlist")) return;
+    const d = docRef.current;
+    const song = getSong(d, songId);
+    if (!song) return;
+    const { project: next, item } = addSongToSetlist(d, songId);
+    if (!item) return;
+    void commitSetlistEdit(next);
+    setStatus(`Added “${song.name}” to ${getActiveSetlist(d).name}.`);
+  };
+
+  const onSetlistRecall = (setlistId: string) => {
+    const d = docRef.current;
+    if (setlistId === d.activeSetlistId) return;
+    const next = setActiveSetlist(d, setlistId);
+    void commitSetlistEdit(next);
+    setStatus(`Setlist “${getActiveSetlist(next).name}” recalled.`);
+  };
+
+  const onSetlistNew = (name: string) => {
+    if (!allowShowEdit("editSongs", "create setlist")) return;
+    const { project: next, setlist } = createNamedSetlist(docRef.current, name);
+    void commitSetlistEdit(next);
+    setStatus(`Created setlist “${setlist.name}”.`);
+  };
+
+  const onSetlistSaveAs = (name: string) => {
+    if (!allowShowEdit("editSongs", "save setlist")) return;
+    const { project: next, setlist } = saveSetlistAs(docRef.current, name);
+    void commitSetlistEdit(next);
+    setStatus(`Saved the current order as “${setlist.name}”.`);
+  };
+
+  const onSetlistDuplicate = (setlistId: string) => {
+    if (!allowShowEdit("editSongs", "duplicate setlist")) return;
+    const out = duplicateSetlist(docRef.current, setlistId);
+    if (!out) return;
+    void commitSetlistEdit(out.project);
+    setStatus(`Duplicated as “${out.setlist.name}”.`);
+  };
+
+  const onSetlistRename = (setlistId: string, name: string) => {
+    if (!allowShowEdit("editSongs", "rename setlist")) return;
+    void commitSetlistEdit(renameSetlist(docRef.current, setlistId, name));
+  };
+
+  const onSetlistDelete = (setlistId: string) => {
+    if (!allowShowEdit("editSongs", "delete setlist")) return;
+    const d = docRef.current;
+    const list = d.setlists.find((l) => l.id === setlistId);
+    if (!list) return;
+    if (d.setlists.length <= 1) {
+      setStatus("A project keeps at least one setlist.");
+      return;
+    }
+    if (
+      !window.confirm(
+        `Delete setlist “${list.name}”? Its songs stay in the project and in other setlists.`,
+      )
+    ) {
+      return;
+    }
+    void commitSetlistEdit(deleteSetlist(d, setlistId));
+    setStatus(`Deleted setlist “${list.name}”. Songs were kept.`);
   };
 
   const openProjectFromFile = async (
@@ -3532,6 +3695,9 @@ export function App() {
       case "cue-library":
         openCueLibraryFromMenu();
         break;
+      case "setlist":
+        openSetlistFromMenu();
+        break;
       case "help":
         openDocsHelp("overview");
         break;
@@ -3832,6 +3998,21 @@ export function App() {
                     <button
                       type="button"
                       role="menuitem"
+                      title="Dock the setlist editor on the left — reorder songs, named setlists, project song pool"
+                      data-testid="window-setlist"
+                      onClick={() => {
+                        openSetlistFromMenu();
+                      }}
+                    >
+                      <span>
+                        {setlistPanelOpen ? "✓ Setlist…" : "Setlist…"}
+                      </span>
+                    </button>
+                  </li>
+                  <li role="none">
+                    <button
+                      type="button"
+                      role="menuitem"
                       title="Personal cue templates on this device"
                       data-testid="window-cue-library"
                       onClick={() => {
@@ -4060,16 +4241,19 @@ export function App() {
           {songMenuOpen ? (
             <div id="song-switcher-menu" className="song-menu">
               <ul className="song-list" role="listbox" aria-label="Songs in setlist">
-                {songSlots.map((slot) => (
+                {songSlots.map((slot) => {
+                  const slotActive = slot.index === songLabel.slot - 1;
+                  return (
                   <li key={slot.item.itemId} role="none">
                     <button
                       type="button"
                       role="option"
-                      aria-selected={slot.song.id === doc.activeSongId}
-                      className={`song-option${slot.song.id === doc.activeSongId ? " active" : ""}`}
+                      aria-selected={slotActive}
+                      className={`song-option${slotActive ? " active" : ""}`}
+                      data-testid="song-option"
                       onClick={() => {
                         setSongMenuOpen(false);
-                        void switchSong(slot.song.id);
+                        void switchSong(slot.song.id, slot.item.itemId);
                       }}
                     >
                       <span className="song-option-slot">
@@ -4081,7 +4265,8 @@ export function App() {
                       </span>
                     </button>
                   </li>
-                ))}
+                  );
+                })}
               </ul>
               {songRenameDraft != null ? (
                 <form
@@ -4121,13 +4306,13 @@ export function App() {
                   </button>
                   <button
                     type="button"
-                    disabled={doc.songs.length <= 1}
+                    data-testid="song-menu-open-setlist"
                     onClick={() => {
                       setSongMenuOpen(false);
-                      void onDeleteSong(doc.activeSongId);
+                      setSetlistPanelOpen(true);
                     }}
                   >
-                    Delete
+                    Open Setlist Panel…
                   </button>
                 </div>
               )}
@@ -5777,7 +5962,27 @@ export function App() {
       </div>
 
       {/* ── Workspace: departments | timeline | right rail ── */}
-      <div className="workspace">
+      <div className={`workspace${setlistPanelOpen ? " with-setlist" : ""}`}>
+        {setlistPanelOpen ? (
+          <SetlistPanel
+            doc={doc}
+            fps={project.settings.fps}
+            locked={editMode === "show"}
+            onClose={() => setSetlistPanelOpen(false)}
+            onSwitchSong={(songId, itemId) => void switchSong(songId, itemId)}
+            onMoveItem={onSetlistMoveItem}
+            onRemoveItem={onSetlistRemoveItem}
+            onAddToSetlist={onSetlistAddSong}
+            onNewSong={() => void onAddSong()}
+            onDeleteSong={(songId) => void onDeleteSong(songId)}
+            onRecallSetlist={onSetlistRecall}
+            onNewSetlist={onSetlistNew}
+            onSaveOrderAs={onSetlistSaveAs}
+            onDuplicateSetlist={onSetlistDuplicate}
+            onRenameSetlist={onSetlistRename}
+            onDeleteSetlist={onSetlistDelete}
+          />
+        ) : null}
         <aside className="panel dept-panel">
           <h2>Departments</h2>
           <p
@@ -7227,6 +7432,7 @@ export function App() {
         <Suspense fallback={null}>
           <ExportDialog
             project={project}
+            doc={doc}
             open={exportOpen}
             onClose={() => setExportOpen(false)}
             onStatus={setStatus}

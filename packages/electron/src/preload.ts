@@ -46,6 +46,7 @@ export type CueDesktopFileAction =
   | "osc-log"
   /** Window → Cue Library… */
   | "cue-library"
+  | "setlist"
   /** Help → ShowCueDesigner Help… */
   | "help"
   /** Help → Keyboard Shortcuts… */
@@ -102,6 +103,7 @@ const FILE_ACTIONS = new Set<CueDesktopFileAction>([
   "sections-track",
   "osc-log",
   "cue-library",
+  "setlist",
   "help",
   "shortcuts",
   "help-alpha",

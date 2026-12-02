@@ -43,7 +43,8 @@
     "package:win:dir": "npm run build -w @cuedesigner/core && npm run build -w @cuedesigner/web && npm run package:win:dir -w @cuedesigner/electron",
     "test:waveform": "node packages/web/scripts/test-waveform-decode.mjs",
     "test:media-folder": "npm run build -w @cuedesigner/core && npm run build -w @cuedesigner/electron && node packages/electron/scripts/test-media-ipc.cjs",
-    "test:songs": "npm run build -w @cuedesigner/core && node packages/core/scripts/test-songs.mjs"
+    "test:songs": "npm run build -w @cuedesigner/core && node packages/core/scripts/test-songs.mjs",
+    "test:setlists": "npm run build -w @cuedesigner/core && node packages/core/scripts/test-setlists.mjs && node packages/web/scripts/test-setlist-ui.mjs"
   },
   "engines": {
     "node": ">=20"

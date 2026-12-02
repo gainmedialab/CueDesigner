@@ -89,6 +89,8 @@ type BridgedFileAction =
   | "osc-log"
   /** Window → Cue Library… */
   | "cue-library"
+  /** Window → Setlist… (left-docked setlist panel). */
+  | "setlist"
   /** Help → ShowCueDesigner Help… */
   | "help"
   /** Help → Keyboard Shortcuts… (deep-link to shortcuts popover). */
@@ -755,6 +757,11 @@ function installApplicationMenu(): Electron.Menu {
           label: "Sections Track",
           click: (_item, browserWindow) =>
             sendFileAction("sections-track", browserWindow),
+        },
+        {
+          label: "Setlist…",
+          click: (_item, browserWindow) =>
+            sendFileAction("setlist", browserWindow),
         },
         {
           label: "Cue Library…",

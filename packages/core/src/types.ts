@@ -248,6 +248,11 @@ export interface Project {
   setlists: Setlist[];
   activeSetlistId: string;
   activeSongId: string;
+  /**
+   * Active slot (`SetlistItem.itemId`) when the same song appears more than
+   * once in the active setlist (reprise). Absent = first slot of the song.
+   */
+  activeItemId?: string;
 }
 
 /**
