@@ -1,4 +1,4 @@
-import type { FrameRateLabel, Project } from "../types.js";
+import type { FrameRateLabel, ProjectView } from "../types.js";
 import { frameRateInfo } from "../time.js";
 import {
   cueExportName,
@@ -17,7 +17,7 @@ import type { ExportFile, ExportOptions } from "./types.js";
  * Command syntax follows the public QTracks / GMA3 macro reference.
  */
 export function exportGrandMA3(
-  project: Project,
+  project: ProjectView,
   options: ExportOptions = {},
 ): ExportFile[] {
   const content = buildGrandMA3Macro(project, options);
@@ -38,7 +38,7 @@ export function exportGrandMA3(
  * Many MA2 marker/TC plugin workflows accept this layout; certify on desk later.
  */
 export function exportGrandMA2(
-  project: Project,
+  project: ProjectView,
   options: ExportOptions = {},
 ): ExportFile[] {
   const files = exportMagicQ(project, options);
@@ -73,7 +73,7 @@ function frameReadout(fps: FrameRateLabel): string {
   return "30 fps";
 }
 
-function buildGrandMA3Macro(project: Project, options: ExportOptions): string {
+function buildGrandMA3Macro(project: ProjectView, options: ExportOptions): string {
   const pool = options.dataPoolName?.trim() || "ShowCueDesigner";
   const seqStart = Math.max(1, Math.floor(options.sequencePoolStart ?? 1));
   const tcSlot = Math.max(1, Math.floor(options.timecodePoolSlot ?? 1));

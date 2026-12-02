@@ -10,7 +10,9 @@ import { fileURLToPath } from "node:url";
 import {
   buildSharePackage,
   createCue,
+  applyProjectView,
   createProject,
+  projectViewForSong,
   parseSharePackage,
   placeCue,
   setProjectMedia,
@@ -153,7 +155,8 @@ function readZip(bytes) {
   return out;
 }
 
-const project0 = createProject("Zip Roundtrip");
+const doc0 = createProject("Zip Roundtrip");
+const project0 = projectViewForSong(doc0);
 const withMedia = setProjectMedia(project0, {
   id: "m1",
   name: "track.wav",
@@ -167,7 +170,10 @@ const cue = createCue({
   cueNoDept: "1",
   label: "GO",
 });
-const project = { ...withMedia, cues: placeCue(withMedia.cues, cue) };
+const project = applyProjectView(doc0, {
+  ...withMedia,
+  cues: placeCue(withMedia.cues, cue),
+});
 const media = new TextEncoder().encode("fake-wav-bytes");
 
 const packed = buildSharePackage({
@@ -181,7 +187,7 @@ const unzipped = readZip(zipBytes);
 const parsed = parseSharePackage(unzipped);
 
 assert.equal(parsed.project.name, "Zip Roundtrip");
-assert.equal(parsed.project.cues[0].label, "GO");
+assert.equal(projectViewForSong(parsed.project).cues[0].label, "GO");
 assert.ok(parsed.media);
 assert.deepEqual([...parsed.media.bytes], [...media]);
 

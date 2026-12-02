@@ -1,4 +1,4 @@
-import type { Project } from "../types.js";
+import type { ProjectView } from "../types.js";
 import {
   cueExportName,
   deskCueNumber,
@@ -42,7 +42,7 @@ function asciiLabel(text: string): string {
  * Reference: ETC “Eos Family USITT ASCII Import”; USITT ASCII 3.0.
  */
 export function exportEosAscii(
-  project: Project,
+  project: ProjectView,
   options: ExportOptions = {},
 ): ExportFile[] {
   const content = buildEosAscii(project, options);
@@ -58,7 +58,7 @@ export function exportEosAscii(
   ];
 }
 
-function buildEosAscii(project: Project, options: ExportOptions): string {
+function buildEosAscii(project: ProjectView, options: ExportOptions): string {
   const rows = resolveExportCues(project, options.departmentIds);
   const lines: string[] = [
     "Ident 3:0",

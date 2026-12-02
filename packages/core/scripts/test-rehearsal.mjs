@@ -14,6 +14,7 @@ import {
   placeCue,
   createCue,
   createProject,
+  projectViewForSong,
 } from "../dist/index.js";
 
 // --- loop region ---
@@ -47,7 +48,7 @@ assert.equal(loopRegionFromPause(5, 5.01, 60), null);
 assert.equal(loopRegionFromPause(8, 3, 60)?.loopA, 3);
 
 // --- next cue / countdown ---
-const project = createProject("Rehearsal test");
+const project = projectViewForSong(createProject("Rehearsal test"));
 const [pyro, lighting] = project.departments;
 assert.ok(pyro && lighting);
 

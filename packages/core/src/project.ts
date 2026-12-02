@@ -14,6 +14,11 @@ import {
   type MediaRef,
   type Project,
   type ProjectSettings,
+  type ProjectView,
+  type ProjectViewSettings,
+  type Setlist,
+  type Song,
+  type SongTiming,
 } from "./types.js";
 
 /** Clamp timeline zoom to a practical range (1 = fit, higher = denser). */
@@ -34,27 +39,41 @@ export function clampBpm(bpm: number): number {
   return Math.max(20, Math.min(400, Math.round(bpm)));
 }
 
+/** Project-wide defaults (shared by every song). */
 export function defaultSettings(): ProjectSettings {
+  return {
+    gridResolution: "1/4",
+    snapEnabled: true,
+    metronomeEnabled: false,
+    metronomeVolume: 0.5,
+    fps: "25",
+    tcAutoSelect: true,
+    tcMatchScope: "activeSetlist",
+    audioWhileChase: "chaseOnly",
+    songEndBehavior: "stop",
+  };
+}
+
+/** Per-song tempo grid defaults. */
+export function defaultSongTiming(): SongTiming {
   return {
     bpm: 120,
     tempoMap: [{ tAbs: 0, bpm: 120 }],
     tempoGeometry: "cubase",
     timeSignature: [4, 4],
     downbeatOffsetSec: 0,
-    gridResolution: "1/4",
-    snapEnabled: true,
     timelineZoom: 1,
-    metronomeEnabled: false,
-    metronomeVolume: 0.5,
-    fps: "25",
-    showTcOffsetSec: 0,
   };
 }
 
+/**
+ * Patch the flat single-song view (project-wide + active-song settings).
+ * Write the result back with `applyProjectView`.
+ */
 export function updateSettings(
-  project: Project,
-  patch: Partial<ProjectSettings>,
-): Project {
+  project: ProjectView,
+  patch: Partial<ProjectViewSettings>,
+): ProjectView {
   const next = { ...project.settings, ...patch };
   if (patch.downbeatOffsetSec != null && Number.isFinite(patch.downbeatOffsetSec)) {
     next.downbeatOffsetSec = Math.max(0, patch.downbeatOffsetSec);
@@ -117,6 +136,8 @@ export function createId(): string {
 
 export function createProject(name = "Untitled Show"): Project {
   const now = new Date().toISOString();
+  const song = createSong("Song 1");
+  const setlist = createSetlist("Default Setlist", [song.id], now);
   return {
     schemaVersion: PROJECT_SCHEMA_VERSION,
     id: createId(),
@@ -125,34 +146,66 @@ export function createProject(name = "Untitled Show"): Project {
     updatedAt: now,
     settings: defaultSettings(),
     departments: createSeededDepartments(createId),
+    consoleTarget: { ...DEFAULT_CONSOLE_TARGET },
+    songs: [song],
+    setlists: [setlist],
+    activeSetlistId: setlist.id,
+    activeSongId: song.id,
+  };
+}
+
+/** Blank song with default tempo grid and TC start 00:00:00:00. */
+export function createSong(
+  name = "Untitled Song",
+  opts?: { id?: string; tcStartSec?: number },
+): Song {
+  return {
+    id: opts?.id ?? createId(),
+    name,
+    media: null,
+    timing: defaultSongTiming(),
+    timecode: { tcStartSec: Math.max(0, opts?.tcStartSec ?? 0) },
     cues: [],
     sections: [],
-    media: null,
-    consoleTarget: { ...DEFAULT_CONSOLE_TARGET },
+  };
+}
+
+export function createSetlist(
+  name: string,
+  songIds: readonly string[],
+  now = new Date().toISOString(),
+): Setlist {
+  return {
+    id: createId(),
+    name,
+    items: songIds.map((songId) => ({ itemId: createId(), songId })),
+    updatedAt: now,
   };
 }
 
 /** Update project-level console desk target (Wing + IP/port + dry-run). */
-export function updateConsoleTarget(
-  project: Project,
-  patch: Partial<ConsoleTarget>,
-): Project {
+export function updateConsoleTarget<
+  T extends { consoleTarget?: ConsoleTarget; updatedAt: string },
+>(project: T, patch: Partial<ConsoleTarget>): T {
   const current = normalizeConsoleTarget(project.consoleTarget);
   const next = normalizeConsoleTarget({ ...current, ...patch });
   return touchProject({ ...project, consoleTarget: next });
 }
 
-export function touchProject(project: Project): Project {
+export function touchProject<T extends { updatedAt: string }>(project: T): T {
   return { ...project, updatedAt: new Date().toISOString() };
 }
 
 export function setProjectMedia(
-  project: Project,
+  project: ProjectView,
   media: MediaRef | null,
-): Project {
+): ProjectView {
   return touchProject({ ...project, media });
 }
 
-export function renameProject(project: Project, name: string): Project {
+export function renameProject<T extends { name: string; updatedAt: string }>(
+  project: T,
+  name: string,
+): T {
   return touchProject({ ...project, name: name.trim() || project.name });
 }

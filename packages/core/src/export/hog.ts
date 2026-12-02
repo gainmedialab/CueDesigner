@@ -1,4 +1,4 @@
-import type { Project } from "../types.js";
+import type { ProjectView } from "../types.js";
 import { csvRow, cueExportName, resolveExportCues, sanitizeFilename } from "./helpers.js";
 import type { ExportFile, ExportOptions } from "./types.js";
 
@@ -13,7 +13,7 @@ import type { ExportFile, ExportOptions } from "./types.js";
  * Reference: ETC Hog 4 “Importing Cuelist Data from Reaper”.
  */
 export function exportHog(
-  project: Project,
+  project: ProjectView,
   options: ExportOptions = {},
 ): ExportFile[] {
   const base = sanitizeFilename(project.name);
@@ -52,7 +52,7 @@ export function exportHog(
   ];
 }
 
-function buildHogReaperCsv(project: Project, options: ExportOptions): string {
+function buildHogReaperCsv(project: ProjectView, options: ExportOptions): string {
   const rows = resolveExportCues(project, options.departmentIds);
   const lines = ["#,Name,Start,End,Length,Color"];
   rows.forEach((r, i) => {

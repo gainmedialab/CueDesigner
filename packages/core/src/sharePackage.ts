@@ -6,7 +6,8 @@ import {
   SHARE_PACKAGE_EXTENSION_LEGACY,
 } from "./projectFiles.js";
 import { touchProject } from "./project.js";
-import type { MediaRef, Project, ProjectFile } from "./types.js";
+import { getActiveSong } from "./song.js";
+import type { MediaRef, Project, ProjectFile, Song } from "./types.js";
 
 /** Canonical project JSON path inside a share package. */
 export const SHARE_PROJECT_PATH = "project.json";
@@ -20,6 +21,15 @@ export const SHARE_README_PATH = "README.txt";
 export interface SharePackageEntry {
   filename: string;
   content: string | Uint8Array;
+}
+
+/** Audio bytes to pack for one song's media. */
+export interface SharePackageMediaInput {
+  /** `MediaRef.id` of the song's media. */
+  mediaId: string;
+  bytes: Uint8Array;
+  name?: string;
+  mimeType?: string;
 }
 
 export interface SharePackageMedia {
@@ -42,14 +52,16 @@ export interface BuiltSharePackage {
 
 export interface ParsedSharePackage {
   project: Project;
-  mediaDataUrl?: string;
+  mediaDataUrls?: Record<string, string>;
   /**
    * From project.json — Open shared uses this via resolveSharedOpenEditMode.
    * undefined/true → Show Mode; false → Edit Mode.
    */
   preferShowMode?: boolean;
-  /** Binary media extracted from the package media/ folder when present */
+  /** Active song's media bytes when present (convenience). */
   media?: SharePackageMedia;
+  /** Binary media extracted from media/, keyed by `MediaRef.id`. */
+  mediaFiles: Record<string, SharePackageMedia>;
   /** Paths found in the archive (for diagnostics) */
   entryNames: string[];
 }
@@ -97,16 +109,18 @@ function mediaEntryName(media: MediaRef): string {
 
 /** Conflict / handoff guidance written into every share package. */
 export function sharePackageReadme(project: Project, includedMedia: boolean): string {
+  const cueCount = project.songs.reduce((n, song) => n + song.cues.length, 0);
   const mediaLine = includedMedia
-    ? `- Media is under ${SHARE_MEDIA_DIR} and referenced by project.media.relativePath.`
-    : `- This package has NO media bytes. The recipient must use Import audio for “${project.media?.name ?? "the show track"}”.`;
+    ? `- Media is under ${SHARE_MEDIA_DIR} and referenced by each song's media.relativePath.`
+    : `- This package has NO media bytes. The recipient must use Import audio for “${getActiveSong(project).media?.name ?? "the show track"}”.`;
 
   return `ShowCueDesigner shared show package
 ====================================
 
 Show: ${project.name}
 Project id: ${project.id}
-Cues: ${project.cues.length}
+Songs: ${project.songs.length}
+Cues: ${cueCount}
 Shared: ${new Date().toISOString()}
 
 How to open
@@ -150,6 +164,9 @@ everything stays on the machines you copy between.
  */
 export function buildSharePackage(options: {
   project: Project;
+  /** Audio to pack, one entry per song media id (songs without bytes ship cues only). */
+  mediaFiles?: readonly SharePackageMediaInput[];
+  /** Legacy single-track shorthand — applies to the active song's media. */
   mediaBytes?: Uint8Array | null;
   mediaName?: string;
   mediaMimeType?: string;
@@ -159,39 +176,61 @@ export function buildSharePackage(options: {
    */
   preferShowMode?: boolean;
 }): BuiltSharePackage {
-  const touched = touchProject(options.project);
-  let project = touched;
+  let project = touchProject(options.project);
   const entries: SharePackageEntry[] = [];
   let includedMedia = false;
   const preferShowMode =
     options.preferShowMode === undefined ? true : options.preferShowMode;
 
-  if (options.mediaBytes && options.mediaBytes.byteLength > 0) {
-    const mediaMeta: MediaRef = {
-      id: project.media?.id ?? "media",
-      name: options.mediaName || project.media?.name || "track",
-      mimeType: options.mediaMimeType || project.media?.mimeType,
-      durationSec: project.media?.durationSec ?? 0,
-      hash: project.media?.hash,
-    };
-    const relativePath = mediaEntryName(mediaMeta);
-    project = {
-      ...project,
-      media: {
-        ...mediaMeta,
-        relativePath,
-      },
-    };
-    entries.push({ filename: relativePath, content: options.mediaBytes });
-    includedMedia = true;
-  } else if (project.media) {
-    // Clear stale relativePath so recipients don't look for missing files.
-    const { relativePath: _drop, ...rest } = project.media;
-    void _drop;
-    project = { ...project, media: { ...rest } };
+  const inputs = new Map<string, SharePackageMediaInput>();
+  for (const f of options.mediaFiles ?? []) {
+    if (f.bytes.byteLength > 0) inputs.set(f.mediaId, f);
+  }
+  const active = getActiveSong(project);
+  if (
+    options.mediaBytes &&
+    options.mediaBytes.byteLength > 0 &&
+    !inputs.has(active.media?.id ?? "media")
+  ) {
+    inputs.set(active.media?.id ?? "media", {
+      mediaId: active.media?.id ?? "media",
+      bytes: options.mediaBytes,
+      name: options.mediaName,
+      mimeType: options.mediaMimeType,
+    });
   }
 
-  // project.json uses the same ProjectFile shape as .socd (no mediaDataUrl —
+  const usedPaths = new Set<string>();
+  const songs: Song[] = project.songs.map((song) => {
+    if (!song.media) return song;
+    const input = inputs.get(song.media.id);
+    if (!input) {
+      // Clear stale relativePath so recipients don't look for missing files.
+      const { relativePath: _drop, ...rest } = song.media;
+      void _drop;
+      return { ...song, media: { ...rest } };
+    }
+    const mediaMeta: MediaRef = {
+      id: song.media.id,
+      name: input.name || song.media.name || "track",
+      mimeType: input.mimeType || song.media.mimeType,
+      durationSec: song.media.durationSec ?? 0,
+      hash: song.media.hash,
+      file: song.media.file,
+    };
+    let relativePath = mediaEntryName(mediaMeta);
+    if (usedPaths.has(relativePath)) {
+      const dot = relativePath.lastIndexOf(".");
+      relativePath = `${relativePath.slice(0, dot)}-${mediaMeta.id.replace(/[^\w]/g, "").slice(0, 6)}${relativePath.slice(dot)}`;
+    }
+    usedPaths.add(relativePath);
+    entries.push({ filename: relativePath, content: input.bytes });
+    includedMedia = true;
+    return { ...song, media: { ...mediaMeta, relativePath } };
+  });
+  project = { ...project, songs };
+
+  // project.json uses the same ProjectFile shape as .socd (no embedded media —
   // binary lives under media/ for teammate handoff).
   entries.unshift({
     filename: SHARE_PROJECT_PATH,
@@ -252,30 +291,29 @@ function findProjectJson(
 }
 
 function pickMediaBytes(
-  project: Project,
+  song: Song,
   files: Map<string, Uint8Array>,
+  fallbackAnyFile: boolean,
 ): SharePackageMedia | undefined {
+  const media = song.media;
+  if (!media) return undefined;
   const candidates: string[] = [];
-  if (project.media?.relativePath) {
-    candidates.push(normalizeZipPath(project.media.relativePath));
-  }
-  // Any file under media/
-  for (const path of files.keys()) {
-    if (path.startsWith(SHARE_MEDIA_DIR) && !path.endsWith("/")) {
-      candidates.push(path);
+  if (media.relativePath) candidates.push(normalizeZipPath(media.relativePath));
+  // v1 packages: a lone song may have lost its relativePath — any media/ file.
+  if (fallbackAnyFile) {
+    for (const path of files.keys()) {
+      if (path.startsWith(SHARE_MEDIA_DIR) && !path.endsWith("/")) {
+        candidates.push(path);
+      }
     }
   }
   for (const path of candidates) {
     const bytes = files.get(path);
     if (!bytes || bytes.byteLength === 0) continue;
-    const name =
-      project.media?.name ||
-      path.slice(path.lastIndexOf("/") + 1) ||
-      "track";
     return {
       relativePath: path,
-      name,
-      mimeType: project.media?.mimeType || "application/octet-stream",
+      name: media.name || path.slice(path.lastIndexOf("/") + 1) || "track",
+      mimeType: media.mimeType || "application/octet-stream",
       bytes,
     };
   }
@@ -307,13 +345,19 @@ export function parseSharePackage(
 
   const { text } = findProjectJson(files);
   const file: ProjectFile = deserializeProject(text);
-  const media = pickMediaBytes(file.project, files);
+  const mediaFiles: Record<string, SharePackageMedia> = {};
+  for (const song of file.project.songs) {
+    const picked = pickMediaBytes(song, files, file.project.songs.length === 1);
+    if (picked && song.media) mediaFiles[song.media.id] = picked;
+  }
+  const activeMediaId = getActiveSong(file.project).media?.id;
 
   return {
     project: file.project,
-    mediaDataUrl: file.mediaDataUrl,
+    mediaDataUrls: file.mediaDataUrls,
     preferShowMode: file.preferShowMode,
-    media,
+    media: activeMediaId ? mediaFiles[activeMediaId] : undefined,
+    mediaFiles,
     entryNames: [...files.keys()],
   };
 }

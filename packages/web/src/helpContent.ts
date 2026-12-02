@@ -52,8 +52,9 @@ export const HELP_SECTIONS: HelpSection[] = [
     bullets: [
       "New — empty show; clears session media",
       "Import Audio… — File menu + primary Import audio chrome button (WAV / AIFF / MP3 and browser-decodable formats)",
-      "Save — .socd; media ≤ 8 MiB embeds as mediaDataUrl; larger files stay in IndexedDB for same-profile reopen",
-      "Open — restores cues + embedded or cached media (legacy .cueproj.json still opens); desktop Open also loads same-folder sibling audio when referenced by name",
+      "Songs — a .socd holds many songs; the Song Switcher (‹ 02/N · Title ▾ ›, left of Play) steps through the setlist and offers New song / Rename / Delete",
+      "Save — .socd; desktop keeps each song’s audio in the sibling <ShowName>_Media folder; web embeds tracks ≤ 8 MiB (others stay in IndexedDB for same-profile reopen)",
+      "Open — restores songs + cues; desktop reads audio from the Media folder as you switch songs (older single-song .socd / .cueproj.json files still open)",
       "Share… — portable .socd.zip with project.json + media + README (USB / NAS / Drive; legacy .cueproj.zip still opens)",
       "Open Shared… — opens the zip; defaults to Show Mode",
       "Import Tempo MIDI… — File menu; builds / replaces the tempo map from Logic/Cubase MIDI",

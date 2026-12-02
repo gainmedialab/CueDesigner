@@ -7,14 +7,14 @@ import {
   countExportCues,
   sanitizeFilename,
   type ExportFormatId,
-  type Project,
+  type ProjectView,
 } from "@cuedesigner/core";
 import { useEffect, useMemo, useState } from "react";
 import { loadPyroExportAck, savePyroExportAck } from "./pyroSafetyPrefs";
 import { buildZipBlob, downloadBlob } from "./zipDownload";
 
 export interface ExportDialogProps {
-  project: Project;
+  project: ProjectView;
   open: boolean;
   onClose: () => void;
   onStatus: (message: string) => void;

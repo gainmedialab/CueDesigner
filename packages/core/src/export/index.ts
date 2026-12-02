@@ -1,4 +1,4 @@
-import type { Project } from "../types.js";
+import type { ProjectView } from "../types.js";
 import { exportAvolites } from "./avolites.js";
 import { exportEosAscii } from "./eos.js";
 import { exportFireOne } from "./fireone.js";
@@ -26,7 +26,7 @@ export { exportGenericCsv, exportGenericTab } from "./generic.js";
 
 /** Build one or more downloadable files for the selected format. */
 export function buildExport(
-  project: Project,
+  project: ProjectView,
   formatId: ExportFormatId,
   options: ExportOptions = {},
 ): ExportFile[] {
@@ -60,7 +60,7 @@ export function buildExport(
 
 /** Build files for multiple formats (e.g. Export dialog multi-select). */
 export function buildExportPack(
-  project: Project,
+  project: ProjectView,
   formatIds: readonly ExportFormatId[],
   options: ExportOptions = {},
 ): ExportFile[] {
@@ -76,7 +76,7 @@ export function buildExportPack(
 
 /** Count cues that would be included for the given department filter. */
 export function countExportCues(
-  project: Project,
+  project: ProjectView,
   departmentIds?: readonly string[],
 ): number {
   if (!departmentIds?.length) return project.cues.length;

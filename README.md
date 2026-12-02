@@ -121,7 +121,7 @@ Same React programmer UI in both shells. Intentional Electron-only I/O:
 |---------|---------------|--------------------|
 | **File menu** | In-app **File** dropdown + ⌘/Ctrl accelerators | Native app menu; Win/Linux also keep the in-app backup |
 | **Save / Share** | Browser download (`<a download>`) | Native Save dialog (`cueDesktop.saveFile`) |
-| **Open + media** | File picker; IndexedDB / embedded `mediaDataUrl` | Native dialog + same-folder sibling audio when present |
+| **Open + media** | File picker; IndexedDB / embedded `mediaDataUrls` | Native dialog + per-song audio read lazily from the project **Media folder** (`<Show>_Media/`) |
 | **Shortcuts** | Page `keydown` (Loop / Snap / Follow / Click / …) | Bare letters via `before-input` bridge; renderer skips letter keys in DOM to avoid double-toggle |
 | **Live OSC UDP** | Prefs + Record-from-GO + `cuedesigner-osc` CustomEvent test; **no** UDP bind | Node `dgram` listen/send (`setOscListen` / `sendOsc`) |
 | **LTC / MTC** | Same Chromium Web Audio + Web MIDI; user permission + **HTTPS/localhost** | Same code; session auto-allows mic/MIDI; no background throttle |
@@ -280,14 +280,38 @@ Dialog options: multi-format select, department filter, optional one-file-per-de
 
 ## Save / Open and media (offline-first)
 
-ShowCueDesigner never uploads project or audio data. Everything stays on the machine (browser download + IndexedDB, or the same Chromium store inside Electron).
+ShowCueDesigner never uploads project or audio data. Everything stays on the machine.
+
+A `.socd` is a **multi-song project** (schema v2): shared departments / console target / FPS plus a list of **songs** (each with its own audio, cues, sections, tempo map and Start TC) and a **Default Setlist** that orders them. Older v1 single-song files open unchanged and are migrated losslessly to one song in memory (re-saving writes v2).
+
+**Song Switcher** (transport, left of Play): `‹ [ 02/N · Title ▾ ] ›`. The arrows step through the active setlist; the pill opens a list (slot, title, Start TC) plus **New song / Rename / Delete**. Switching songs is allowed in Show Mode; adding / renaming / deleting songs is locked there like other edits. Exports, Wing fire, click and LTC/MTC generate always follow the active song.
+
+### Media folder (desktop)
+
+Reference audio is **not** embedded in the `.socd` on desktop. Each project owns a sibling folder:
+
+```
+Shows/
+  My Show.socd
+  My_Show_Media/        # <ShowName>_Media — created on first Save or Import after the project has a path
+    01-intro.wav
+    02-ballad.wav
+```
+
+- **Import audio** copies the file into `<ShowName>_Media/` once the project has a path on disk (opened or saved). Before the first Save the audio lives in memory / the profile cache and is written on **Save**.
+- **Save** writes the `.socd`, then writes any audio not yet in the folder. **Save As** to a new location copies the audio from the old folder (or the legacy location) into the new `<NewName>_Media/`.
+- **Open** reads each song’s audio **lazily** (only the active song is loaded; switching songs loads the next on demand). Lookup order for a song: `MediaRef.file` then the original name in `<ShowName>_Media/`, then a plain `Media/` folder, then the project folder itself (v1 “audio next to the `.socd`”).
+- Deleting a song does not delete its file from the Media folder.
+- A missing file shows “Audio missing (…)” in the status line; drop the file into the Media folder (same file name) or re-import.
+
+### Web
 
 | Action | What happens |
 |--------|----------------|
-| **Import audio** | Bytes stay in memory for the session and are cached in **IndexedDB** keyed by `project.id`. |
-| **Save** | Downloads a `.socd`. If media is ≤ **8 MiB**, bytes are embedded as `mediaDataUrl` (portable reopen anywhere). Larger files are **not** embedded; they remain in IndexedDB so **Open in the same browser/Electron profile** still restores playback. |
-| **Open** | Restores cues from JSON, then reloads audio from embedded `mediaDataUrl` if present, otherwise from IndexedDB for that project id. Play / scrub work when media is found. If the project references media but neither source has it, the UI prompts clearly to **re-import** that file. |
-| **New** | Clears session media and drops the previous project's IndexedDB media entry. |
+| **Import audio** | Bytes stay in memory for the session and are cached in **IndexedDB** keyed by `projectId:mediaId` (per song). |
+| **Save** | Downloads a `.socd`. Per-track media ≤ **8 MiB** (≤ **24 MiB** total) is embedded as `mediaDataUrls[mediaId]` (portable reopen anywhere). Larger files stay in IndexedDB so **Open in the same browser profile** still restores playback — use **Share** or the desktop app for big shows. |
+| **Open** | Restores songs from JSON, then loads the active song’s audio from embedded data, otherwise IndexedDB. If the project references media neither source has, the status line prompts to **re-import**. |
+| **New** | Clears session media and drops the previous project's IndexedDB media. |
 
 ## Team file sharing (MVP — offline packages)
 
@@ -295,7 +319,7 @@ Sharing is **file-based** (USB / NAS / Drive / Dropbox). No accounts, no realtim
 
 | Action | What happens |
 |--------|----------------|
-| **Share** | Downloads a portable `ShowName.socd.zip` with `project.json`, optional `media/<track>`, and `README.txt` (how to open + conflict guidance). Media is packed at full size when loaded in the session (no 8 MiB embed cap). |
+| **Share** | Downloads a portable `ShowName.socd.zip` with `project.json`, one `media/<track>` per song with audio, and `README.txt` (how to open + conflict guidance). Media is packed at full size (no 8 MiB embed cap); on desktop it is read from the Media folder. |
 | **Open shared** | Picks a `.socd.zip` / `.zip` (legacy `.cueproj.zip` still works), restores cues + settings, and reloads packed media when present. If media is missing, the status line prompts **Import audio**. Enters **Show Mode** by default (honor `preferShowMode` in `project.json`). |
 
 **Handoff rules:** prefer one show master; Share → send zip → teammate Open shared. Do not edit the same cloud-synced file from two machines at once (last writer wins). Local **Save** / **Open** (`.socd`) stay unchanged for single-operator work.
@@ -317,7 +341,7 @@ npm run test:show-mode
 
 ```text
 My_Show.socd.zip
-  project.json     # same schema as .socd (no mediaDataUrl)
+  project.json     # same schema as .socd (no mediaDataUrls)
   media/track.wav  # when session media was available
   README.txt       # open steps + conflict guidance
 ```
@@ -327,34 +351,53 @@ My_Show.socd.zip
 ```json
 {
   "project": {
-    "schemaVersion": 1,
+    "schemaVersion": 2,
     "name": "Untitled Show",
     "settings": {
-      "bpm": 120,
-      "tempoMap": [
-        { "tAbs": 0, "bpm": 120, "curve": "ramp" },
-        { "tAbs": 32, "bpm": 140 }
-      ],
-      "timeSignature": [4, 4],
-      "downbeatOffsetSec": 0,
       "gridResolution": "1/4",
       "snapEnabled": true,
-      "timelineZoom": 1,
       "metronomeEnabled": false,
       "metronomeVolume": 0.5,
       "fps": "25",
-      "showTcOffsetSec": 0
+      "tcAutoSelect": false,
+      "tcMatchScope": "activeSetlist",
+      "audioWhileChase": "chaseOnly",
+      "songEndBehavior": "stop"
     },
     "departments": [],
-    "cues": [],
-    "sections": [
-      { "id": "…", "name": "Verse", "tStart": 0, "tEnd": 32, "color": "#3d8bfd" }
+    "songs": [
+      {
+        "id": "…",
+        "name": "Opening Number",
+        "media": { "id": "…", "name": "track.wav", "file": "track.wav", "durationSec": 600, "mimeType": "audio/wav" },
+        "timing": {
+          "bpm": 120,
+          "tempoMap": [
+            { "tAbs": 0, "bpm": 120, "curve": "ramp" },
+            { "tAbs": 32, "bpm": 140 }
+          ],
+          "timeSignature": [4, 4],
+          "downbeatOffsetSec": 0,
+          "timelineZoom": 1
+        },
+        "timecode": { "tcStartSec": 7200 },
+        "cues": [],
+        "sections": [
+          { "id": "…", "name": "Verse", "tStart": 0, "tEnd": 32, "color": "#3d8bfd" }
+        ]
+      }
     ],
-    "media": { "name": "track.wav", "durationSec": 600, "mimeType": "audio/wav" }
+    "setlists": [
+      { "id": "…", "name": "Default Setlist", "items": [{ "itemId": "…", "songId": "…" }], "updatedAt": "…" }
+    ],
+    "activeSetlistId": "…",
+    "activeSongId": "…"
   },
-  "mediaDataUrl": "data:audio/wav;base64,... (optional, when ≤ 8 MiB)"
+  "mediaDataUrls": { "<media.id>": "data:audio/wav;base64,... (web only, optional, ≤ 8 MiB each)" }
 }
 ```
+
+v1 files (single `cues` / `media` / `settings.bpm` at project level, optional `mediaDataUrl`) are migrated on load; the migration keeps every field and re-keys the embedded audio under the new media id.
 
 Canonical cue time is **file-relative absolute seconds**. Show TC and musical **bar.beat** are derived views (fps + TC offset; tempo map + downbeat).
 

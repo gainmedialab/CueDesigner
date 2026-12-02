@@ -1,4 +1,4 @@
-import type { Cue, Department, Project } from "../types.js";
+import type { Cue, Department, ProjectView } from "../types.js";
 import {
   formatAbsoluteTime,
   formatShowTimecode,
@@ -50,7 +50,7 @@ export interface ResolvedCue {
 
 /** Filter + sort cues for export; resolve department + time strings. */
 export function resolveExportCues(
-  project: Project,
+  project: ProjectView,
   departmentIds?: readonly string[],
 ): ResolvedCue[] {
   const deptFilter =
@@ -115,7 +115,7 @@ export function deskCueNumber(cue: Cue, fallbackIndex: number): string {
 /** Format show-timeline seconds as colon-only HH:MM:SS:FF (MA macros). */
 export function formatColonTimecode(
   tAbs: number,
-  settings: Project["settings"],
+  settings: ProjectView["settings"],
 ): string {
   const showSec = tAbs + (settings.showTcOffsetSec || 0);
   const parts = secondsToTimecode(showSec, settings.fps);

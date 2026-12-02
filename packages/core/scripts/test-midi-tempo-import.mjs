@@ -13,6 +13,8 @@ import {
   absoluteToBeats,
   bpmAt,
   createProject,
+  projectViewForSong,
+  applyProjectView,
   deserializeProject,
   importTempoMapFromMidi,
   isSameTempoTime,
@@ -124,13 +126,16 @@ function buildMidi(tracks, ticksPerBeat = 480) {
     ],
   ]);
   const imported = importTempoMapFromMidi(midi, { anchorSec: 4 });
-  let project = createProject("Imported MIDI");
+  const doc = createProject("Imported MIDI");
+  let project = projectViewForSong(doc);
   project = updateSettings(project, {
     bpm: imported.bpm,
     tempoMap: imported.tempoMap,
     downbeatOffsetSec: 4,
   });
-  const roundTrip = deserializeProject(serializeProject(project)).project.settings;
+  const roundTrip = projectViewForSong(
+    deserializeProject(serializeProject(applyProjectView(doc, project))).project,
+  ).settings;
   assert.equal(roundTrip.bpm, imported.bpm);
   assert.equal(roundTrip.tempoGeometry, "cubase");
   assert.deepEqual(roundTrip.tempoMap, imported.tempoMap);

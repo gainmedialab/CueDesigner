@@ -1,4 +1,4 @@
-import type { Project } from "../types.js";
+import type { ProjectView } from "../types.js";
 import {
   csvRow,
   cueExportName,
@@ -19,7 +19,7 @@ import type { ExportFile, ExportOptions } from "./types.js";
  * Reference: Avolites WebAPI community Reaper/CSV import tools.
  */
 export function exportAvolites(
-  project: Project,
+  project: ProjectView,
   options: ExportOptions = {},
 ): ExportFile[] {
   const base = sanitizeFilename(project.name);
@@ -58,7 +58,7 @@ export function exportAvolites(
   ];
 }
 
-function buildAvolitesCsv(project: Project, options: ExportOptions): string {
+function buildAvolitesCsv(project: ProjectView, options: ExportOptions): string {
   const rows = resolveExportCues(project, options.departmentIds);
   const lines = [csvRow(["Cue Number", "Cue Legend", "Timecode"])];
   rows.forEach((r, i) => {

@@ -1,4 +1,4 @@
-import type { GridResolution, ProjectSettings } from "./types.js";
+import type { GridResolution, ProjectViewSettings } from "./types.js";
 import {
   absoluteToBeats,
   beatsToAbsolute,
@@ -43,7 +43,7 @@ export function barDurationSec(
  * Prefer beat-space snap (`snapToGrid`) when a tempo map is present.
  */
 export function gridStepSec(
-  settings: Pick<ProjectSettings, "bpm" | "timeSignature" | "gridResolution">,
+  settings: Pick<ProjectViewSettings, "bpm" | "timeSignature" | "gridResolution">,
 ): number {
   const { bpm, timeSignature, gridResolution } = settings;
   const q = quarterNoteSec(bpm);
@@ -69,7 +69,7 @@ export function gridStepSec(
 export function gridStepSecAt(
   tAbs: number,
   settings: Pick<
-    ProjectSettings,
+    ProjectViewSettings,
     "bpm" | "timeSignature" | "downbeatOffsetSec" | "gridResolution" | "tempoMap"
   >,
 ): number {
@@ -89,7 +89,7 @@ export function gridStepSecAt(
 export function snapToGrid(
   tAbs: number,
   settings: Pick<
-    ProjectSettings,
+    ProjectViewSettings,
     | "bpm"
     | "timeSignature"
     | "downbeatOffsetSec"
@@ -119,7 +119,7 @@ export interface MusicalPosition {
 export function absoluteToMusical(
   tAbs: number,
   settings: Pick<
-    ProjectSettings,
+    ProjectViewSettings,
     "bpm" | "timeSignature" | "downbeatOffsetSec" | "tempoMap"
   >,
 ): MusicalPosition {
@@ -145,7 +145,7 @@ export function absoluteToMusical(
 export function formatMusicalPosition(
   tAbs: number,
   settings: Pick<
-    ProjectSettings,
+    ProjectViewSettings,
     "bpm" | "timeSignature" | "downbeatOffsetSec" | "tempoMap"
   >,
 ): string {
@@ -212,7 +212,7 @@ export function rulerMarkTimes(
 /** Musical ruler marks at bar (and beat when dense enough) boundaries. */
 export function musicalRulerMarkTimes(
   settings: Pick<
-    ProjectSettings,
+    ProjectViewSettings,
     "bpm" | "timeSignature" | "downbeatOffsetSec" | "tempoMap"
   >,
   durationSec: number,
@@ -264,7 +264,7 @@ function marksAtInterval(durationSec: number, interval: number): number[] {
  */
 export function gridLineTimes(
   settings: Pick<
-    ProjectSettings,
+    ProjectViewSettings,
     | "bpm"
     | "timeSignature"
     | "downbeatOffsetSec"

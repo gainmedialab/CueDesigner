@@ -1,4 +1,4 @@
-import type { Project } from "../types.js";
+import type { ProjectView } from "../types.js";
 import {
   cueFieldNumber,
   cueFieldString,
@@ -38,7 +38,7 @@ function formatEventTime(sec: number): string {
  * Otherwise module/pin auto-increment as planning placeholders.
  */
 export function exportSfxFinale(
-  project: Project,
+  project: ProjectView,
   options: ExportOptions = {},
 ): ExportFile[] {
   const rows = resolveExportCues(project, options.departmentIds);
