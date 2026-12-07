@@ -1204,6 +1204,130 @@ button.mode-toggle.edit {
   font-size: 0.72rem;
 }
 
+.osc-lib-inspector {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  margin: 0.55rem 0 0.35rem;
+  padding-top: 0.45rem;
+  border-top: 1px solid rgba(58, 69, 88, 0.45);
+}
+
+.osc-lib-inspector-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.osc-lib-inspector-title {
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.osc-lib-bound {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.osc-lib-armed {
+  flex-direction: row;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.osc-lib-preview {
+  margin: 0;
+  font-size: 0.7rem;
+  color: var(--text-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.osc-lib-manager {
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+  margin-top: 0.55rem;
+  padding-top: 0.45rem;
+  border-top: 1px solid rgba(58, 69, 88, 0.45);
+}
+
+.osc-lib-controls {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0.4rem;
+}
+
+.osc-lib-action-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  max-height: 9rem;
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+}
+
+.osc-lib-action-row {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+.osc-lib-action-select {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  justify-content: space-between;
+  gap: 0.5rem;
+  text-align: left;
+  font-size: 0.78rem;
+  padding: 0.25rem 0.35rem;
+  background: rgba(14, 18, 24, 0.45);
+  border: 1px solid rgba(58, 69, 88, 0.45);
+  border-radius: 3px;
+  color: var(--text);
+}
+
+.osc-lib-action-select .mono {
+  font-family: var(--mono);
+  font-size: 0.68rem;
+  color: var(--text-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.osc-lib-editor {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  padding: 0.4rem;
+  border: 1px solid rgba(58, 69, 88, 0.55);
+  border-radius: 4px;
+  background: rgba(10, 14, 20, 0.55);
+}
+
+.osc-lib-target-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 0.4rem 0.55rem;
+  padding: 0.35rem 0;
+  border-bottom: 1px solid rgba(58, 69, 88, 0.35);
+}
+
+.osc-lib-preview,
+.console-picker-meta.mono,
+.osc-lib-editor .mono {
+  font-family: var(--mono);
+}
+
 .cue-library-inspector {
   display: flex;
   flex-direction: column;

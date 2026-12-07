@@ -5,6 +5,10 @@ import {
 } from "./deskPack.js";
 import { createSeededDepartments } from "./departments.js";
 import {
+  normalizeOscTargets,
+  type OscTarget,
+} from "./oscLibrary.js";
+import {
   normalizeTempoMap,
   rebaseTempoMapDownbeat,
   syncTempoMapPrimaryBpm,
@@ -147,6 +151,7 @@ export function createProject(name = "Untitled Show"): Project {
     settings: defaultSettings(),
     departments: createSeededDepartments(createId),
     consoleTarget: { ...DEFAULT_CONSOLE_TARGET },
+    oscTargets: [],
     songs: [song],
     setlists: [setlist],
     activeSetlistId: setlist.id,
@@ -190,6 +195,40 @@ export function updateConsoleTarget<
   const current = normalizeConsoleTarget(project.consoleTarget);
   const next = normalizeConsoleTarget({ ...current, ...patch });
   return touchProject({ ...project, consoleTarget: next });
+}
+
+/** Replace project-level personal-library OSC targets. */
+export function updateOscTargets<
+  T extends {
+    oscTargets?: OscTarget[];
+    defaultOscTargetId?: string;
+    updatedAt: string;
+  },
+>(
+  project: T,
+  targets: OscTarget[],
+  defaultOscTargetId?: string | null,
+): T {
+  const nextTargets = normalizeOscTargets(targets);
+  const nextDefault =
+    defaultOscTargetId === null
+      ? undefined
+      : defaultOscTargetId &&
+          nextTargets.some((t) => t.id === defaultOscTargetId)
+        ? defaultOscTargetId
+        : nextTargets.some((t) => t.id === project.defaultOscTargetId)
+          ? project.defaultOscTargetId
+          : nextTargets[0]?.id;
+  const out: T = {
+    ...project,
+    oscTargets: nextTargets,
+  };
+  if (nextDefault) {
+    (out as { defaultOscTargetId?: string }).defaultOscTargetId = nextDefault;
+  } else {
+    delete (out as { defaultOscTargetId?: string }).defaultOscTargetId;
+  }
+  return touchProject(out);
 }
 
 export function touchProject<T extends { updatedAt: string }>(project: T): T {
