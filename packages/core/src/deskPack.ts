@@ -5,6 +5,7 @@
 
 import type { OscArg, OscMessage } from "./osc.js";
 import { normalizeOscAddress } from "./osc.js";
+import { cloneCueOsc } from "./oscLibrary.js";
 import type { Cue } from "./types.js";
 
 /** Category id — leaf or parent; packs define the browse tree separately. */
@@ -146,7 +147,7 @@ export function cloneCueConsole(console: CueConsole): CueConsole {
   };
 }
 
-/** Merge fields + console onto a createCue draft when copying. */
+/** Merge fields + console + library OSC onto a createCue draft when copying. */
 export function withCopiedCueExtras(
   draft: Omit<Cue, "ordinalGlobal">,
   source: Cue,
@@ -154,6 +155,7 @@ export function withCopiedCueExtras(
   let out = draft;
   if (source.fields) out = { ...out, fields: { ...source.fields } };
   if (source.console) out = { ...out, console: cloneCueConsole(source.console) };
+  if (source.osc) out = { ...out, osc: cloneCueOsc(source.osc) };
   return out;
 }
 

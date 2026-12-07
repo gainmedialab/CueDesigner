@@ -110,12 +110,14 @@ import {
   normalizeConsoleTarget,
   oscCompanionHelpText,
   planConsoleFiresForCrossing,
+  planLibraryOscFiresForCrossing,
   removeLibraryEntry,
   renameLibraryEntry,
   resolveOscAddress,
   summarizeCueConsole,
   tempoMapFromSettings,
   updateConsoleTarget,
+  updateOscTargets,
   upsertLibraryEntry,
   TIME_DISPLAY_MODES,
   timeDisplayModeLabel,
@@ -134,7 +136,9 @@ import {
   type CueLibraryStore,
   type FrameRateLabel,
   type GridResolution,
+  type OscLibrary,
   type OscMessage,
+  type OscTarget,
   type MediaRef,
   type Project,
   type ProjectView,
@@ -203,6 +207,13 @@ import {
   loadCueLibrary,
   saveCueLibrary,
 } from "./cueLibraryPrefs";
+import {
+  loadOscLibrary,
+  loadOscLibrarySync,
+  saveOscLibrary,
+} from "./oscLibraryPrefs";
+import { OscLibraryInspector } from "./OscLibraryInspector";
+import { OscLibraryManager } from "./OscLibraryManager";
 
 /** Deferred UI — keeps the cold-start JS chunk lean until panels open. */
 type SongMediaMeta = { name: string; mimeType: string };
@@ -585,6 +596,15 @@ export function App() {
     loadCueLibrary(),
   );
   const [cueLibraryOpen, setCueLibraryOpen] = useState(false);
+  /** Personal OSC action library (userData on desktop; localStorage on web). */
+  const [oscLibrary, setOscLibrary] = useState<OscLibrary>(() =>
+    loadOscLibrarySync(),
+  );
+  const [oscLibrarySource, setOscLibrarySource] = useState<
+    "userdata" | "localStorage"
+  >("localStorage");
+  const oscLibraryRef = useRef(oscLibrary);
+  oscLibraryRef.current = oscLibrary;
   /** Inline save-name draft when capturing the selected cue. */
   const [librarySaveDraft, setLibrarySaveDraft] = useState<string | null>(null);
   /** Full operator Help panel (Help → ShowCueDesigner Help…). */
@@ -3307,6 +3327,24 @@ export function App() {
     saveCueLibrary(next);
   }, []);
 
+  const persistOscLibrary = useCallback((next: OscLibrary) => {
+    setOscLibrary(next);
+    void saveOscLibrary(next);
+  }, []);
+
+  // Hydrate personal OSC library from Electron userData when available.
+  useEffect(() => {
+    let cancelled = false;
+    void loadOscLibrary().then(({ library, source }) => {
+      if (cancelled) return;
+      setOscLibrary(library);
+      setOscLibrarySource(source);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
   const saveSelectedCueToLibrary = useCallback(() => {
     const cue =
       selectedCueIds.length === 1
@@ -3692,14 +3730,25 @@ export function App() {
     setProject((p) => updateConsoleTarget(p, patch));
   }, []);
 
+  const patchOscTargets = useCallback(
+    (targets: OscTarget[], defaultTargetId?: string | null) => {
+      setProject((p) => updateOscTargets(p, targets, defaultTargetId));
+    },
+    [],
+  );
+
   /**
-   * Send (or dry-run log) OSC messages for Wing console cues.
+   * Send (or dry-run log) OSC messages to an explicit UDP target.
+   * Shared by Wing console fire and personal-library OSC fire.
    * Continue + log on failure — do not abort the remainder of the list.
    */
-  const dispatchConsoleOscMessages = useCallback(
-    async (messages: OscMessage[], context: string) => {
-      const target = normalizeConsoleTarget(projectRef.current.consoleTarget);
-      if (target.kind !== "wing") return;
+  const dispatchOscMessagesToTarget = useCallback(
+    async (
+      messages: OscMessage[],
+      context: string,
+      target: { host: string; port: number; dryRun: boolean },
+      failLabel = "OSC",
+    ) => {
       const desktop = window.cueDesktop;
       for (const msg of messages) {
         const preview = formatOscMessagePreview(msg);
@@ -3725,8 +3774,8 @@ export function App() {
             );
             setStatus(
               lnaDenied
-                ? `Wing OSC blocked (Local Network?): ${result.error}`
-                : `Wing OSC send failed: ${result.error}`,
+                ? `${failLabel} blocked (Local Network?): ${result.error}`
+                : `${failLabel} send failed: ${result.error}`,
             );
             continue;
           }
@@ -3736,31 +3785,68 @@ export function App() {
         } catch (err) {
           const reason = err instanceof Error ? err.message : String(err);
           appendOscLog(`[fail] ${context}: ${preview} — ${reason}`);
-          setStatus(`Wing OSC send failed: ${reason}`);
+          setStatus(`${failLabel} send failed: ${reason}`);
         }
       }
     },
     [appendOscLog, oscUdpAvailable],
   );
 
-  const fireConsoleCuesCrossing = useCallback(
-    (prevT: number, nextT: number) => {
+  /** Wing desk-pack path — unchanged behavior, uses shared UDP dispatch. */
+  const dispatchConsoleOscMessages = useCallback(
+    async (messages: OscMessage[], context: string) => {
       const target = normalizeConsoleTarget(projectRef.current.consoleTarget);
       if (target.kind !== "wing") return;
-      const pack = deskPackForTargetKind("wing");
-      if (!pack) return;
-      const plans = planConsoleFiresForCrossing(
-        projectRef.current.cues,
+      await dispatchOscMessagesToTarget(
+        messages,
+        context,
+        {
+          host: target.host,
+          port: target.port,
+          dryRun: target.dryRun,
+        },
+        "Wing OSC",
+      );
+    },
+    [dispatchOscMessagesToTarget],
+  );
+
+  const fireConsoleCuesCrossing = useCallback(
+    (prevT: number, nextT: number) => {
+      const cues = projectRef.current.cues;
+      const wingTarget = normalizeConsoleTarget(
+        projectRef.current.consoleTarget,
+      );
+      const pack =
+        wingTarget.kind === "wing" ? deskPackForTargetKind("wing") : null;
+
+      const wingPlans =
+        pack != null
+          ? planConsoleFiresForCrossing(
+              cues,
+              prevT,
+              nextT,
+              (cueConsole) =>
+                cueConsole.packId === pack.id
+                  ? pack
+                  : deskPackForTargetKind(
+                      cueConsole.packId === "wing" ? "wing" : "none",
+                    ),
+            )
+          : [];
+
+      const libPlans = planLibraryOscFiresForCrossing(
+        cues,
         prevT,
         nextT,
-        (cueConsole) =>
-          cueConsole.packId === pack.id ? pack : deskPackForTargetKind(
-            cueConsole.packId === "wing" ? "wing" : "none",
-          ),
+        oscLibraryRef.current,
+        projectRef.current.oscTargets ?? [],
+        projectRef.current.defaultOscTargetId,
       );
-      if (plans.length === 0) return;
+
+      if (wingPlans.length === 0 && libPlans.length === 0) return;
       void (async () => {
-        for (const plan of plans) {
+        for (const plan of wingPlans) {
           for (const w of plan.warnings) {
             appendOscLog(`[warn] ${plan.cueLabel}: ${w}`);
           }
@@ -3770,9 +3856,29 @@ export function App() {
             `cue ${plan.cueLabel}`,
           );
         }
+        for (const plan of libPlans) {
+          for (const w of plan.warnings) {
+            appendOscLog(`[warn] ${plan.cueLabel}: ${w}`);
+          }
+          if (plan.messages.length === 0) continue;
+          await dispatchOscMessagesToTarget(
+            plan.messages,
+            `cue ${plan.cueLabel} · ${plan.actionName}`,
+            {
+              host: plan.target.host,
+              port: plan.target.port,
+              dryRun: plan.target.dryRun,
+            },
+            "Library OSC",
+          );
+        }
       })();
     },
-    [appendOscLog, dispatchConsoleOscMessages],
+    [
+      appendOscLog,
+      dispatchConsoleOscMessages,
+      dispatchOscMessagesToTarget,
+    ],
   );
 
   fireConsoleCuesCrossingRef.current = fireConsoleCuesCrossing;
@@ -6401,6 +6507,15 @@ export function App() {
               ) : null}
             </div>
           </div>
+          <OscLibraryManager
+            library={oscLibrary}
+            targets={project.oscTargets ?? []}
+            defaultTargetId={project.defaultOscTargetId}
+            disabled={editsLocked}
+            desktopUserData={oscLibrarySource === "userdata"}
+            onLibraryChange={persistOscLibrary}
+            onTargetsChange={patchOscTargets}
+          />
           <div className="osc-log-disclosure" data-testid="osc-dry-run-log">
             <button
               type="button"
@@ -6428,8 +6543,8 @@ export function App() {
                 </div>
                 {oscDryRunLog.length === 0 ? (
                   <p className="osc-dry-log-empty">
-                    Wing cues log here on playhead cross
-                    {consoleTarget.dryRun ? " (dry-run)" : ""}.
+                    Wing + library OSC log here on playhead cross
+                    {consoleTarget.dryRun ? " (Wing dry-run)" : ""}.
                   </p>
                 ) : (
                   <ul>
@@ -7841,6 +7956,24 @@ export function App() {
                   </div>
                 )}
               </div>
+              <OscLibraryInspector
+                library={oscLibrary}
+                targets={project.oscTargets ?? []}
+                defaultTargetId={project.defaultOscTargetId}
+                value={selectedCue.osc}
+                disabled={editsLocked}
+                onChange={(next) => {
+                  if (!allowShowEdit("updateCue", "edit cue")) return;
+                  setProject((p) =>
+                    touchProject({
+                      ...p,
+                      cues: updateCue(p.cues, selectedCue.id, {
+                        osc: next,
+                      }),
+                    }),
+                  );
+                }}
+              />
               {wingPack ? (
                 <ConsoleCueInspector
                   pack={wingPack}
@@ -7860,8 +7993,8 @@ export function App() {
                 />
               ) : (
                 <p className="console-inspector-off hint">
-                  Set OSC → Desk to Behringer Wing to attach console actions
-                  to this cue.
+                  Set OSC → Desk to Behringer Wing to attach Wing pack actions
+                  to this cue. Personal library OSC works without a Wing desk.
                 </p>
               )}
                 </>
