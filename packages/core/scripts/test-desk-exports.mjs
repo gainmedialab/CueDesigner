@@ -11,6 +11,7 @@ import {
   projectViewForSong,
   exportAvolites,
   exportEosAscii,
+  exportFireControlG3,
   exportFireOne,
   exportHog,
   exportMagicQ,
@@ -59,7 +60,7 @@ const show = {
 // --- catalog includes Phase 2 targets ---
 {
   const ids = EXPORT_FORMATS.map((f) => f.id);
-  for (const id of ["eos", "hog", "avolites", "fireone"]) {
+  for (const id of ["eos", "hog", "avolites", "fireone", "firecontrol-g3"]) {
     assert.ok(ids.includes(id), `missing format ${id}`);
   }
   assert.equal(
@@ -72,6 +73,14 @@ const show = {
   );
   assert.equal(
     EXPORT_FORMATS.find((f) => f.id === "fireone")?.pyroSafety,
+    true,
+  );
+  assert.equal(
+    EXPORT_FORMATS.find((f) => f.id === "firecontrol-g3")?.label,
+    "FireControl G3 XML",
+  );
+  assert.equal(
+    EXPORT_FORMATS.find((f) => f.id === "firecontrol-g3")?.pyroSafety,
     true,
   );
 }
@@ -135,15 +144,44 @@ const show = {
   assert.match(sfx.content, /0\.50/);
 }
 
+// --- FireControl G3 XML (markers only; SFX CSV stays) ---
+{
+  const file = exportFireControlG3(show)[0];
+  assert.equal(file.filename, "Desk_Export_Test_FireControl_G3.xml");
+  assert.match(file.content, /^<\?xml version="1\.0" encoding="UTF-8"\?>\n/);
+  assert.match(
+    file.content,
+    /<CUELIST NAME="Desk Export Test" FPS="25" TIMER="smpte">/,
+  );
+  // Lighting 10s + 1h offset → 3610000 ms; pyro 12.5s + 1h → 3612500 ms
+  assert.match(
+    file.content,
+    /<CUE IDX="1" TIME="3610000" NOTE="Lighting 5\.1 Wash" \/>/,
+  );
+  assert.match(
+    file.content,
+    /<CUE IDX="2" TIME="3612500" NOTE="Pyro\/SFX 12 Hit" \/>/,
+  );
+  assert.doesNotMatch(file.content, /<(DEVICE|EFFECT)\b/);
+}
+
 // --- buildExportPack multi-format ---
 {
-  const pack = buildExportPack(show, ["eos", "hog", "avolites", "fireone", "magicq"]);
-  assert.equal(pack.length, 5);
+  const pack = buildExportPack(show, [
+    "eos",
+    "hog",
+    "avolites",
+    "fireone",
+    "firecontrol-g3",
+    "magicq",
+  ]);
+  assert.equal(pack.length, 6);
   const names = pack.map((f) => f.filename);
   assert.ok(names.some((n) => n.endsWith("_Eos.asc")));
   assert.ok(names.some((n) => n.endsWith("_Hog4.csv")));
   assert.ok(names.some((n) => n.endsWith("_Avolites.csv")));
   assert.ok(names.some((n) => n.endsWith("_FireOne.csv")));
+  assert.ok(names.some((n) => n.endsWith("_FireControl_G3.xml")));
   assert.ok(names.some((n) => n.endsWith("_MagicQ.csv")));
 }
 

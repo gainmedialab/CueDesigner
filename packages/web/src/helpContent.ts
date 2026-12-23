@@ -212,7 +212,7 @@ export const HELP_SECTIONS: HelpSection[] = [
       "File → Export… (or ⌘/Ctrl+E). One-way cue lists — live desk GO is OSC, not export.",
     ],
     bullets: [
-      "MagicQ CSV, grandMA3 macro/TC, grandMA2 TC CSV, Eos ASCII, Hog 4, Avolites, SFX/Finale, FireOne, Generic CSV/TAB",
+      "MagicQ CSV, grandMA3 macro/TC, grandMA2 TC CSV, Eos ASCII, Hog 4, Avolites, SFX/Finale, FireOne, FireControl G3 XML, Generic CSV/TAB",
       "Multi-format select downloads a zip; pyro/SFX formats require first-time acknowledgement",
       "Prefire / module / pin are planning data for the firing system",
       "Locked copy: Planning and export only — does not arm, enable, or fire hardware",
