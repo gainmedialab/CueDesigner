@@ -33,6 +33,7 @@ type CueDesktopFileAction =
   | "share"
   | "export"
   | "timecode"
+  | "audio-io"
   | "tempo-track"
   | "sections-track"
   | "osc-log"
@@ -160,6 +161,14 @@ interface CueDesktopBridge {
   >;
   /** Persist personal OSC library JSON into Electron userData. */
   setOscLibrary?(opts: {
+    json: string;
+  }): Promise<{ ok: true } | { ok: false; error: string }>;
+  /** Per-machine audio I/O prefs JSON from Electron userData. */
+  getAudioIoPrefs?(): Promise<
+    { ok: true; json: string | null } | { ok: false; error: string }
+  >;
+  /** Persist per-machine audio I/O prefs into Electron userData. */
+  setAudioIoPrefs?(opts: {
     json: string;
   }): Promise<{ ok: true } | { ok: false; error: string }>;
   /** Re-arm macOS Sequoia Local Network Allow triggers. */

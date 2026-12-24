@@ -49,6 +49,14 @@ import {
   countdownToCueSec,
   createCue,
   createId,
+  applyGenerateLatencySec,
+  applyInputLatencySec,
+  applyOutputLatencySec,
+  clampAudioIoLatencyMs,
+  normalizeAudioIoProjectOverrides,
+  resolveAudioIo,
+  type AudioIoMachinePrefs,
+  type AudioIoSlotId,
   createProject,
   draftCueFromLibraryEntry,
   cuesInSection,
@@ -258,6 +266,12 @@ const SectionsTrack = lazy(() =>
   import("./SectionsTrack").then((m) => ({ default: m.SectionsTrack })),
 );
 import { ConsoleCueInspector } from "./ConsoleCueInspector";
+import { AudioIoPanel } from "./AudioIoPanel";
+import {
+  loadAudioIoPrefs,
+  loadAudioIoPrefsSync,
+  saveAudioIoPrefs,
+} from "./audioIoPrefs";
 import SetlistPanel from "./SetlistPanel";
 import {
   base64ToUint8Array,
@@ -550,6 +564,8 @@ export function App() {
   const [midiOutputsLoading, setMidiOutputsLoading] = useState(false);
   /** Operator-facing reasons when Sync/Gen device pickers are empty / blocked. */
   const [ltcDevicesIssue, setLtcDevicesIssue] = useState<string | null>(null);
+  const [audioIoInputsReady, setAudioIoInputsReady] = useState(false);
+  const [audioIoOutputsReady, setAudioIoOutputsReady] = useState(false);
   const [midiInputsIssue, setMidiInputsIssue] = useState<string | null>(null);
   const [ltcOutDevicesIssue, setLtcOutDevicesIssue] = useState<string | null>(
     null,
@@ -589,6 +605,21 @@ export function App() {
   const [timecodeFocus, setTimecodeFocus] = useState<"sync" | "generate">(
     "sync",
   );
+  /** Window → Audio I/O… — four-slot desktop routing. */
+  const [audioIoPanelOpen, setAudioIoPanelOpen] = useState(false);
+  const [audioIoMachine, setAudioIoMachine] = useState<AudioIoMachinePrefs>(
+    () => loadAudioIoPrefsSync(),
+  );
+  const audioIoMachineRef = useRef(audioIoMachine);
+  audioIoMachineRef.current = audioIoMachine;
+  const audioIoLatencyRef = useRef({
+    ltcInMs: 0,
+    ltcOutMs: 0,
+    playOutMs: 0,
+    playInMs: 0,
+  });
+  const playInStreamRef = useRef<MediaStream | null>(null);
+  const playOutBoundRef = useRef<string>("");
   /** Live OSC desk GO / record — prefs persist; UDP listen is desktop-only. */
   const [oscPrefs, setOscPrefs] = useState<OscPrefs>(() => loadOscPrefs());
   const [oscListening, setOscListening] = useState(false);
@@ -691,6 +722,8 @@ export function App() {
   helpMenuOpenRef.current = helpMenuOpen;
   const timecodePanelOpenRef = useRef(timecodePanelOpen);
   timecodePanelOpenRef.current = timecodePanelOpen;
+  const audioIoPanelOpenRef = useRef(audioIoPanelOpen);
+  audioIoPanelOpenRef.current = audioIoPanelOpen;
   /** Same visibility rule as File — native Window menu on macOS Electron. */
   const showInAppWindowMenu = showInAppFileMenu;
   /**
@@ -702,6 +735,17 @@ export function App() {
   const openTimecodePanel = useCallback((focus: "sync" | "generate" = "sync") => {
     setTimecodeFocus(focus);
     setTimecodePanelOpen(true);
+    setShellDrawer(null);
+    setHelpOpen(false);
+    setDocsHelpOpen(false);
+    setFileMenuOpen(false);
+    setWindowMenuOpen(false);
+    setHelpMenuOpen(false);
+  }, []);
+
+  /** Window → Audio I/O… — LTC / playback device slots (desktop). */
+  const openAudioIoFromMenu = useCallback(() => {
+    setAudioIoPanelOpen(true);
     setShellDrawer(null);
     setHelpOpen(false);
     setDocsHelpOpen(false);
@@ -1084,7 +1128,11 @@ export function App() {
       ltc: {
         getProjectFps: () => projectClockRef.current.fps,
         getShowTcOffsetSec: () => projectClockRef.current.showTcOffsetSec,
-        getMediaTime: () => audioRef.current?.currentTime ?? 0,
+        getMediaTime: () =>
+          applyGenerateLatencySec(
+            audioRef.current?.currentTime ?? 0,
+            audioIoLatencyRef.current.ltcOutMs,
+          ),
         getOutputDeviceId: () => ltcOutRouteRef.current.deviceId || null,
         getOutputChannelIndex: () => ltcOutRouteRef.current.channelIndex,
       },
@@ -1121,10 +1169,21 @@ export function App() {
       setLtcDevicesIssue(issue);
       if (issue && devices.length === 0) setStatus(issue);
       const prevId = ltcRouteRef.current.deviceId;
+      const resolvedIn = resolveAudioIo(
+        audioIoMachineRef.current,
+        docRef.current.audioIo,
+        {
+          inputs: devices.map((d) => d.deviceId),
+          outputs: [],
+        },
+      ).ltcIn;
+      const preferredId = resolvedIn.deviceId;
       const nextId =
-        prevId && devices.some((d) => d.deviceId === prevId)
-          ? prevId
-          : (devices[0]?.deviceId ?? "");
+        preferredId && devices.some((d) => d.deviceId === preferredId)
+          ? preferredId
+          : prevId && devices.some((d) => d.deviceId === prevId)
+            ? prevId
+            : (devices[0]?.deviceId ?? "");
       const selected =
         devices.find((d) => d.deviceId === nextId) ?? devices[0];
       const max = Math.max(1, selected?.channelCount ?? 1);
@@ -1139,6 +1198,7 @@ export function App() {
       setStatus(`LTC device list failed: ${msg}`);
     } finally {
       setLtcDevicesLoading(false);
+      setAudioIoInputsReady(true);
     }
   }, []);
 
@@ -1175,10 +1235,21 @@ export function App() {
       setLtcOutDevicesIssue(issue);
       if (issue && devices.length === 0) setStatus(issue);
       const prevId = ltcOutRouteRef.current.deviceId;
+      const resolvedOut = resolveAudioIo(
+        audioIoMachineRef.current,
+        docRef.current.audioIo,
+        {
+          inputs: [],
+          outputs: devices.map((d) => d.deviceId),
+        },
+      ).ltcOut;
+      const preferredId = resolvedOut.deviceId;
       const nextId =
-        prevId && devices.some((d) => d.deviceId === prevId)
-          ? prevId
-          : LtcGenerator.pickDefaultOutputId(devices);
+        preferredId && devices.some((d) => d.deviceId === preferredId)
+          ? preferredId
+          : prevId && devices.some((d) => d.deviceId === prevId)
+            ? prevId
+            : LtcGenerator.pickDefaultOutputId(devices);
       const selected =
         devices.find((d) => d.deviceId === nextId) ?? devices[0];
       const max = Math.max(1, selected?.channelCount ?? 1);
@@ -1192,6 +1263,7 @@ export function App() {
       setStatus(`LTC output list failed: ${msg}`);
     } finally {
       setLtcOutDevicesLoading(false);
+      setAudioIoOutputsReady(true);
     }
   }, []);
 
@@ -1231,6 +1303,257 @@ export function App() {
     refreshLtcOutDevices,
     refreshMidiOutputs,
   ]);
+
+  const audioIoResolved = useMemo(
+    () =>
+      resolveAudioIo(audioIoMachine, doc.audioIo, {
+        inputs: audioIoInputsReady
+          ? ltcDevices.map((d) => d.deviceId)
+          : [
+              ...ltcDevices.map((d) => d.deviceId),
+              audioIoMachine.slots.ltcIn.deviceId,
+              audioIoMachine.slots.playIn.deviceId,
+              doc.audioIo?.slots?.ltcIn?.deviceId ?? "",
+              doc.audioIo?.slots?.playIn?.deviceId ?? "",
+            ].filter(Boolean),
+        outputs: audioIoOutputsReady
+          ? ltcOutDevices.map((d) => d.deviceId)
+          : [
+              ...ltcOutDevices.map((d) => d.deviceId),
+              audioIoMachine.slots.ltcOut.deviceId,
+              audioIoMachine.slots.playOut.deviceId,
+              doc.audioIo?.slots?.ltcOut?.deviceId ?? "",
+              doc.audioIo?.slots?.playOut?.deviceId ?? "",
+            ].filter(Boolean),
+      }),
+    [
+      audioIoMachine,
+      doc.audioIo,
+      ltcDevices,
+      ltcOutDevices,
+      audioIoInputsReady,
+      audioIoOutputsReady,
+    ],
+  );
+
+  useEffect(() => {
+    audioIoLatencyRef.current = {
+      ltcInMs: audioIoResolved.ltcIn.latencyMs,
+      ltcOutMs: audioIoResolved.ltcOut.latencyMs,
+      playOutMs: audioIoResolved.playOut.latencyMs,
+      playInMs: audioIoResolved.playIn.latencyMs,
+    };
+  }, [audioIoResolved]);
+
+  useEffect(() => {
+    if (!audioIoPanelOpen) return;
+    void refreshLtcDevices();
+    void refreshLtcOutDevices();
+  }, [audioIoPanelOpen, refreshLtcDevices, refreshLtcOutDevices]);
+
+  // Desktop: enumerate when saved slots need a device, even if the panel is closed.
+  useEffect(() => {
+    if (!isDesktopShell) return;
+    const slots = [
+      audioIoMachine.slots.ltcIn.deviceId,
+      audioIoMachine.slots.playIn.deviceId,
+      doc.audioIo?.slots?.ltcIn?.deviceId,
+      doc.audioIo?.slots?.playIn?.deviceId,
+    ];
+    const outs = [
+      audioIoMachine.slots.ltcOut.deviceId,
+      audioIoMachine.slots.playOut.deviceId,
+      doc.audioIo?.slots?.ltcOut?.deviceId,
+      doc.audioIo?.slots?.playOut?.deviceId,
+    ];
+    if (slots.some(Boolean)) void refreshLtcDevices();
+    if (outs.some(Boolean)) void refreshLtcOutDevices();
+  }, [
+    isDesktopShell,
+    audioIoMachine,
+    doc.audioIo,
+    refreshLtcDevices,
+    refreshLtcOutDevices,
+  ]);
+
+  // Bind Play out on the show media element when a slot is set (desktop).
+  useEffect(() => {
+    const audio = audioRef.current as
+      | (HTMLAudioElement & { setSinkId?: (id: string) => Promise<void> })
+      | null;
+    if (!audio || typeof audio.setSinkId !== "function") return;
+    if (!isDesktopShell) return;
+    const want = audioIoResolved.playOut.deviceId || "";
+    if (playOutBoundRef.current === want) return;
+    void audio
+      .setSinkId(want)
+      .then(() => {
+        playOutBoundRef.current = want;
+      })
+      .catch((err: unknown) => {
+        setStatus(
+          `Play out device failed: ${
+            err instanceof Error ? err.message : String(err)
+          }`,
+        );
+      });
+  }, [audioIoResolved.playOut.deviceId, isDesktopShell, mediaUrl]);
+
+  // Optional Play in — open the selected input without monitoring to speakers.
+  useEffect(() => {
+    const stop = () => {
+      playInStreamRef.current?.getTracks().forEach((t) => t.stop());
+      playInStreamRef.current = null;
+    };
+    if (!isDesktopShell) {
+      stop();
+      return;
+    }
+    const deviceId = audioIoResolved.playIn.deviceId;
+    if (!deviceId) {
+      stop();
+      return;
+    }
+    let cancelled = false;
+    void navigator.mediaDevices
+      ?.getUserMedia({
+        audio: { deviceId: { exact: deviceId } },
+        video: false,
+      })
+      .then((stream) => {
+        if (cancelled) {
+          stream.getTracks().forEach((t) => t.stop());
+          return;
+        }
+        stop();
+        playInStreamRef.current = stream;
+      })
+      .catch((err: unknown) => {
+        if (!cancelled) {
+          setStatus(
+            `Play in device failed: ${
+              err instanceof Error ? err.message : String(err)
+            }`,
+          );
+        }
+      });
+    return () => {
+      cancelled = true;
+      stop();
+    };
+  }, [audioIoResolved.playIn.deviceId, isDesktopShell]);
+
+  useEffect(() => {
+    const inId = audioIoResolved.ltcIn.deviceId;
+    if (inId && ltcDevices.some((d) => d.deviceId === inId)) {
+      if (ltcRouteRef.current.deviceId !== inId) {
+        ltcRouteRef.current = {
+          deviceId: inId,
+          channelIndex: ltcRouteRef.current.channelIndex,
+        };
+        setLtcDeviceId(inId);
+        void syncRef.current?.applyLtcRoute();
+      }
+    }
+    const outId = audioIoResolved.ltcOut.deviceId;
+    if (outId && ltcOutDevices.some((d) => d.deviceId === outId)) {
+      if (ltcOutRouteRef.current.deviceId !== outId) {
+        ltcOutRouteRef.current = {
+          deviceId: outId,
+          channelIndex: ltcOutRouteRef.current.channelIndex,
+        };
+        setLtcOutDeviceId(outId);
+        void generateRef.current?.applyRoute?.();
+      }
+    }
+  }, [
+    audioIoResolved.ltcIn.deviceId,
+    audioIoResolved.ltcOut.deviceId,
+    ltcDevices,
+    ltcOutDevices,
+  ]);
+
+  const persistAudioIoMachine = useCallback((next: AudioIoMachinePrefs) => {
+    setAudioIoMachine(next);
+    void saveAudioIoPrefs(next);
+  }, []);
+
+  const onAudioIoMachineSlot = useCallback(
+    (
+      slot: AudioIoSlotId,
+      patch: { deviceId?: string; label?: string; latencyMs?: number },
+    ) => {
+      const prev = audioIoMachineRef.current;
+      const current = prev.slots[slot];
+      const nextSlot = {
+        ...current,
+        ...(patch.deviceId != null ? { deviceId: patch.deviceId } : {}),
+        ...(patch.label != null
+          ? patch.label
+            ? { label: patch.label }
+            : {}
+          : {}),
+        ...(patch.latencyMs != null
+          ? { latencyMs: clampAudioIoLatencyMs(patch.latencyMs) }
+          : {}),
+      };
+      if (patch.label === "") {
+        delete nextSlot.label;
+      }
+      persistAudioIoMachine({
+        ...prev,
+        slots: { ...prev.slots, [slot]: nextSlot },
+      });
+    },
+    [persistAudioIoMachine],
+  );
+
+  const onAudioIoProjectOverride = useCallback(
+    (
+      slot: AudioIoSlotId,
+      enabled: boolean,
+      deviceId?: string,
+      label?: string,
+    ) => {
+      setDoc((d) => {
+        const slots = { ...(d.audioIo?.slots ?? {}) };
+        if (!enabled) {
+          delete slots[slot];
+        } else {
+          slots[slot] = {
+            ...(slots[slot] ?? {}),
+            deviceId: deviceId ?? "",
+            ...(label ? { label } : {}),
+          };
+        }
+        const audioIo = normalizeAudioIoProjectOverrides({ slots });
+        const next = { ...d, updatedAt: new Date().toISOString() };
+        if (audioIo) next.audioIo = audioIo;
+        else delete next.audioIo;
+        return next;
+      });
+    },
+    [],
+  );
+
+  const onAudioIoProjectLatency = useCallback(
+    (slot: AudioIoSlotId, latencyMs: number | null) => {
+      setDoc((d) => {
+        const slots = { ...(d.audioIo?.slots ?? {}) };
+        const current = { ...(slots[slot] ?? {}) };
+        if (latencyMs == null) delete current.latencyMs;
+        else current.latencyMs = clampAudioIoLatencyMs(latencyMs);
+        if (current.deviceId || current.latencyMs != null) slots[slot] = current;
+        else delete slots[slot];
+        const audioIo = normalizeAudioIoProjectOverrides({ slots });
+        const next = { ...d, updatedAt: new Date().toISOString() };
+        if (audioIo) next.audioIo = audioIo;
+        else delete next.audioIo;
+        return next;
+      });
+    },
+    [],
+  );
 
   // Switch LTC / MTC / Internal (permission prompts happen here).
   // External sync is chase-only: pause file transport immediately on leave Internal.
@@ -1395,7 +1718,10 @@ export function App() {
       const sync = syncRef.current;
       const chase = external ? sync?.sampleChase() : null;
       if (chase) {
-        const t = chase.tAbs;
+        const t = applyInputLatencySec(
+          chase.tAbs,
+          audioIoLatencyRef.current.ltcInMs,
+        );
         currentTimeRef.current = t;
         setCurrentTime(t);
         noteConsoleCrossing(t);
@@ -1403,7 +1729,11 @@ export function App() {
         applyFollowScroll(t, durationRef.current || 0);
         const audio = audioRef.current;
         if (audio && Number.isFinite(audio.duration) && audio.duration > 0) {
-          const clamped = Math.min(Math.max(0, t), audio.duration);
+          const mediaTarget = applyGenerateLatencySec(
+            t,
+            audioIoLatencyRef.current.playOutMs,
+          );
+          const clamped = Math.min(Math.max(0, mediaTarget), audio.duration);
           if (Math.abs(audio.currentTime - clamped) > TC_SEEK_DRIFT_SEC) {
             audio.currentTime = clamped;
           }
@@ -1425,6 +1755,7 @@ export function App() {
           metronomeRef.current?.resync();
           generateRef.current?.resync();
         }
+        t = applyOutputLatencySec(t, audioIoLatencyRef.current.playOutMs);
         currentTimeRef.current = t;
         setCurrentTime(t);
         if (wrapTo == null) noteConsoleCrossing(t);
@@ -2067,6 +2398,12 @@ export function App() {
           setTimecodePanelOpen(false);
           return;
         }
+        if (audioIoPanelOpenRef.current) {
+          e.preventDefault();
+          e.stopPropagation();
+          setAudioIoPanelOpen(false);
+          return;
+        }
         if (cueLibraryOpenRef.current) {
           e.preventDefault();
           e.stopPropagation();
@@ -2224,6 +2561,7 @@ export function App() {
       "import-audio",
       "save-as",
       "timecode",
+      "audio-io",
       "tempo-track",
       "sections-track",
       "osc-log",
@@ -3349,6 +3687,18 @@ export function App() {
     void saveOscLibrary(next);
   }, []);
 
+  // Hydrate per-machine audio I/O prefs (desktop userData / localStorage).
+  useEffect(() => {
+    let cancelled = false;
+    void loadAudioIoPrefs().then(({ prefs }) => {
+      if (cancelled) return;
+      setAudioIoMachine(prefs);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
   // Hydrate personal OSC library from Electron userData when available.
   useEffect(() => {
     let cancelled = false;
@@ -4259,6 +4609,9 @@ export function App() {
       case "timecode":
         openTimecodePanel("sync");
         break;
+      case "audio-io":
+        openAudioIoFromMenu();
+        break;
       case "tempo-track":
         openTempoTrackFromMenu();
         break;
@@ -4548,6 +4901,19 @@ export function App() {
                     >
                       <span>Timecode…</span>
                       <kbd>{fileAccel("T")}</kbd>
+                    </button>
+                  </li>
+                  <li role="none">
+                    <button
+                      type="button"
+                      role="menuitem"
+                      title="LTC in / out and playback device slots"
+                      data-testid="window-audio-io"
+                      onClick={() => {
+                        openAudioIoFromMenu();
+                      }}
+                    >
+                      <span>Audio I/O…</span>
                     </button>
                   </li>
                   <li role="none">
@@ -6075,6 +6441,32 @@ export function App() {
           </div>
         </div>
       ) : null}
+
+      <AudioIoPanel
+        open={audioIoPanelOpen}
+        desktop={isDesktopShell}
+        focused={audioIoPanelOpen}
+        machine={audioIoMachine}
+        project={doc.audioIo}
+        resolved={audioIoResolved}
+        inputs={ltcDevices.map((d) => ({
+          deviceId: d.deviceId,
+          label: `${d.label} (${d.channelCount} ch)`,
+        }))}
+        outputs={ltcOutDevices.map((d) => ({
+          deviceId: d.deviceId,
+          label: `${d.label} (${d.channelCount} ch)`,
+        }))}
+        loading={ltcDevicesLoading || ltcOutDevicesLoading}
+        onClose={() => setAudioIoPanelOpen(false)}
+        onRefresh={() => {
+          void refreshLtcDevices();
+          void refreshLtcOutDevices();
+        }}
+        onMachineSlot={onAudioIoMachineSlot}
+        onProjectOverride={onAudioIoProjectOverride}
+        onProjectLatency={onAudioIoProjectLatency}
+      />
 
       {/* ── Shell drawers: Loop / Grid / OSC Wing / Companion ── */}
       {shellDrawer === "loop" ? (

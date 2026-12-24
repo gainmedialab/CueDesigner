@@ -84,6 +84,8 @@ type BridgedFileAction =
   | "export"
   /** Window → Timecode… (same IPC channel as File actions). */
   | "timecode"
+  /** Window → Audio I/O… (LTC / playback device slots). */
+  | "audio-io"
   /** Window → Tempo Track (show / hide tempo lane). */
   | "tempo-track"
   /** Window → Sections Track. */
@@ -591,11 +593,53 @@ function wireOscIpc(): void {
       }
     },
   );
+
+  // Per-machine audio I/O prefs — four slots + latency (Phase E1–E3).
+  ipcMain.handle("cue:audio-io-prefs-get", async () => {
+    try {
+      const filePath = audioIoPrefsUserDataPath();
+      const raw = await fsp.readFile(filePath, "utf8");
+      return { ok: true as const, json: raw };
+    } catch (err) {
+      const code =
+        err && typeof err === "object" && "code" in err
+          ? String((err as { code?: unknown }).code)
+          : "";
+      if (code === "ENOENT") {
+        return { ok: true as const, json: null };
+      }
+      const message = err instanceof Error ? err.message : String(err);
+      return { ok: false as const, error: message };
+    }
+  });
+  ipcMain.handle(
+    "cue:audio-io-prefs-set",
+    async (_event, raw: { json?: unknown }) => {
+      if (typeof raw?.json !== "string") {
+        return { ok: false as const, error: "Missing json" };
+      }
+      try {
+        JSON.parse(raw.json);
+        const filePath = audioIoPrefsUserDataPath();
+        await fsp.mkdir(path.dirname(filePath), { recursive: true });
+        await fsp.writeFile(filePath, raw.json, "utf8");
+        return { ok: true as const };
+      } catch (err) {
+        const message = err instanceof Error ? err.message : String(err);
+        return { ok: false as const, error: message };
+      }
+    },
+  );
 }
 
 /** Durable personal OSC library path: `<userData>/osc-library.json`. */
 function oscLibraryUserDataPath(): string {
   return path.join(app.getPath("userData"), "osc-library.json");
+}
+
+/** Per-machine audio I/O prefs: `<userData>/audio-io-prefs.json`. */
+function audioIoPrefsUserDataPath(): string {
+  return path.join(app.getPath("userData"), "audio-io-prefs.json");
 }
 
 // ── Application / window menus (macOS menu bar + Win/Linux window menu) ─
@@ -819,6 +863,11 @@ function installApplicationMenu(): Electron.Menu {
           accelerator: "CmdOrControl+T",
           click: (_item, browserWindow) =>
             sendFileAction("timecode", browserWindow),
+        },
+        {
+          label: "Audio I/O…",
+          click: (_item, browserWindow) =>
+            sendFileAction("audio-io", browserWindow),
         },
         {
           label: "Tempo Track",

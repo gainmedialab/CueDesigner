@@ -37,7 +37,7 @@ export const HELP_SECTIONS: HelpSection[] = [
     bullets: [
       "Primary transport: Play · clock · scrub · Next countdown · Cue at playhead",
       "File menu owns New / Open / Import Audio / Save / Save As… / Share / Export (native on Electron)",
-      "Window menu: Timecode…, Tempo / Sections tracks, Cue Library…, OSC Log…",
+      "Window menu: Timecode…, Audio I/O…, Tempo / Sections tracks, Cue Library…, OSC Log…",
       "Help menu: this panel, Keyboard Shortcuts…, Alpha testing notes",
       "Transport chips: Loop / Grid / OSC Wing / Companion live-ops drawers only",
       "Right column tabs: Inspector / Cues / Library",
@@ -139,6 +139,9 @@ export const HELP_SECTIONS: HelpSection[] = [
       "Song Timecode Map — per song Start TC (e.g. 02:00:00:00), derived or explicit End, optional pre-roll; overlaps are flagged. Auto-space 1 h lays slots out at 01:00:00:00, 02:00:00:00…",
       "TC auto-select — with LTC/MTC locked, the song follows incoming timecode after 3 stable frames (default scope: active setlist). Joining mid-song never burst-fires earlier cues",
       "Hold Current Song stops following TC; Resume TC Auto re-enables it. A manual song switch while chasing also holds",
+      "Window → Audio I/O… — desktop slots for LTC in, LTC out, Play out, and optional Play in. Unset slots keep the existing single-device path. Machine defaults live in app prefs; project overrides travel with the .socd and fall back to this machine when a saved device is missing",
+      "Per-path latency (ms) compensates LTC chase and playback timing. It is not sample-accurate multi-device sync",
+      "Web: independent LTC / playback devices need the desktop app",
     ],
   },
   {

@@ -1,10 +1,17 @@
+import type { AudioIoProjectOverrides } from "./audioIo.js";
 import type { ConsoleTarget, CueConsole } from "./deskPack.js";
 import type { CueOsc, OscTarget } from "./oscLibrary.js";
 
 /** Schema version for project migrations. */
 export const PROJECT_SCHEMA_VERSION = 2 as const;
 
-export type { ConsoleTarget, CueConsole, CueOsc, OscTarget };
+export type {
+  AudioIoProjectOverrides,
+  ConsoleTarget,
+  CueConsole,
+  CueOsc,
+  OscTarget,
+};
 
 export type FrameRate =
   | 23.976
@@ -266,6 +273,11 @@ export interface Project {
   oscTargets?: OscTarget[];
   /** Preferred OscTarget.id when a cue omits targetId. */
   defaultOscTargetId?: string;
+  /**
+   * Per-project audio-device overrides (LTC in/out, Play out/in).
+   * Travel with the `.socd`; missing devices fall back to machine prefs.
+   */
+  audioIo?: AudioIoProjectOverrides;
   songs: Song[];
   setlists: Setlist[];
   activeSetlistId: string;

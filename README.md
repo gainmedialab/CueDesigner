@@ -239,6 +239,10 @@ Open the **Gen** drawer (chip shows Disarmed / Armed / Generating). **Generate**
 
 **Mac / Windows:** Chromium Web Audio + Web MIDI cover both desktop builds. Mac is the certified TC host; Windows shares the same chase/generate code paths — see Mac/Win parity notes in the LTC/MTC polish internal doc for known gaps (`setSinkId` / MIDI device naming).
 
+### Audio I/O (desktop device split)
+
+**Window → Audio I/O…** sets four slots on the desktop app: **LTC in**, **LTC out**, **Play out**, and optional **Play in**. Unset slots keep the previous single-device / system-default path. Machine device IDs live in app prefs; a `.socd` may carry project overrides that fall back to this machine when a saved device is missing (the panel shows that missing-device state). Per-path **latency (ms)** compensates LTC chase and playback timing. This is not sample-accurate multi-device sync. **Web:** the split needs the desktop app; the browser keeps the existing Timecode device pickers.
+
 ## Live OSC (desk GO / record-from-console)
 
 Open the **Companion** chip for Listen / Record-from-GO / Desk GO send; use **OSC Wing** for the Wing desk target (IP / port / dry-run) and OSC log. ShowCueDesigner places cues at the playhead from Companion-ready OSC (same path as **N** / Cue). Show Mode still blocks record (edits locked).
