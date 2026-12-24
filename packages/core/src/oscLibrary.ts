@@ -1,10 +1,11 @@
 /**
- * Personal OSC action library — reusable outbound recipes (A1–A5).
+ * Personal OSC action library — reusable outbound recipes (A1–A6).
  *
  * - OscLibrary / OscAction live in Electron userData (web: localStorage).
  * - OscTarget binds live on the project (.socd).
- * - Cue.osc links actionId (+ optional target / arg overrides / armed).
+ * - Cue.osc links actionId (+ optional target / arg overrides / pack params / armed).
  * - Break-link stores a detached address+args snapshot on the cue.
+ * - Device-pack actions (A6) carry source: "devicePack" and re-encode from the catalog.
  */
 
 import {
@@ -20,6 +21,11 @@ export const OSC_LIBRARY_KIND = "socdlib" as const;
 export const OSC_LIBRARY_VERSION = 1 as const;
 export const OSC_DEFAULT_TARGET_PORT = 9001;
 
+export type OscActionSource = "personal" | "devicePack";
+
+/** Cue / pack parameter values for catalog-backed library actions. */
+export type OscPackParams = Record<string, string | number | boolean>;
+
 /** Reusable outbound OSC recipe in the personal library. */
 export type OscAction = {
   id: string;
@@ -29,6 +35,19 @@ export type OscAction = {
   category?: string;
   notes?: string;
   updatedAt: string;
+  /** Absent / "personal" = user-authored recipe. */
+  source?: OscActionSource;
+  /** Device id when source is devicePack (A6: "wing"). */
+  device?: string;
+  /** Catalog action id inside the device pack (e.g. "ch.mute"). */
+  packActionId?: string;
+  /** Default catalog params used when the cue does not override. */
+  packParams?: OscPackParams;
+  /**
+   * All encoded messages for this recipe (first matches address+args).
+   * Used when a catalog action sends more than one OSC message.
+   */
+  messages?: OscMessage[];
 };
 
 /** Project-bound UDP destination for library actions. */
@@ -55,6 +74,8 @@ export type CueOscDetached = {
   name: string;
   address: string;
   args: OscArg[];
+  /** Remaining messages when the recipe fires more than one OSC packet. */
+  messages?: OscMessage[];
 };
 
 /**
@@ -67,6 +88,8 @@ export type CueOsc = {
   targetId?: string;
   /** When set, replaces the action's args at fire time. */
   argOverrides?: OscArg[];
+  /** Per-cue catalog params for device-pack library actions. */
+  packParams?: OscPackParams;
   /**
    * When false, crossing skips this cue's library OSC.
    * Absent / true → armed (fires).
@@ -74,6 +97,12 @@ export type CueOsc = {
   armed?: boolean;
   detached?: CueOscDetached;
 };
+
+/** Encode a device-pack library action at fire / preview time. */
+export type DevicePackEncoder = (
+  action: OscAction,
+  params: OscPackParams | undefined,
+) => OscMessage[] | null;
 
 export type OscLibraryPackFile = {
   kind: typeof OSC_LIBRARY_KIND;
@@ -100,10 +129,29 @@ export function cloneOscArgs(args: readonly OscArg[]): OscArg[] {
   });
 }
 
+export function cloneOscMessages(messages: readonly OscMessage[]): OscMessage[] {
+  return messages.map((m) => ({
+    address: m.address,
+    args: cloneOscArgs(m.args),
+  }));
+}
+
+export function cloneOscPackParams(
+  params: OscPackParams | undefined,
+): OscPackParams | undefined {
+  if (!params) return undefined;
+  return { ...params };
+}
+
+export function isDevicePackAction(action: OscAction | undefined): boolean {
+  return action?.source === "devicePack";
+}
+
 export function cloneCueOsc(osc: CueOsc): CueOsc {
   const out: CueOsc = { actionId: osc.actionId };
   if (osc.targetId) out.targetId = osc.targetId;
   if (osc.argOverrides) out.argOverrides = cloneOscArgs(osc.argOverrides);
+  if (osc.packParams) out.packParams = cloneOscPackParams(osc.packParams);
   if (osc.armed !== undefined) out.armed = osc.armed;
   if (osc.detached) {
     out.detached = {
@@ -111,6 +159,37 @@ export function cloneCueOsc(osc: CueOsc): CueOsc {
       address: osc.detached.address,
       args: cloneOscArgs(osc.detached.args),
     };
+    if (osc.detached.messages) {
+      out.detached.messages = cloneOscMessages(osc.detached.messages);
+    }
+  }
+  return out;
+}
+
+export function normalizeOscPackParams(raw: unknown): OscPackParams | undefined {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return undefined;
+  const out: OscPackParams = {};
+  for (const [key, value] of Object.entries(raw as Record<string, unknown>)) {
+    if (!key) continue;
+    if (typeof value === "string" || typeof value === "boolean") {
+      out[key] = value;
+    } else if (typeof value === "number" && Number.isFinite(value)) {
+      out[key] = value;
+    }
+  }
+  return Object.keys(out).length > 0 ? out : undefined;
+}
+
+export function normalizeOscMessages(raw: unknown): OscMessage[] {
+  if (!Array.isArray(raw)) return [];
+  const out: OscMessage[] = [];
+  for (const item of raw) {
+    if (!item || typeof item !== "object") continue;
+    const o = item as Record<string, unknown>;
+    const address = normalizeOscAddress(
+      typeof o.address === "string" ? o.address : "/",
+    );
+    out.push({ address, args: normalizeOscArgs(o.args) });
   }
   return out;
 }
@@ -170,6 +249,18 @@ export function normalizeOscAction(raw: unknown): OscAction | null {
   if (typeof o.notes === "string" && o.notes !== "") {
     action.notes = o.notes;
   }
+  if (o.source === "devicePack") action.source = "devicePack";
+  else if (o.source === "personal") action.source = "personal";
+  if (typeof o.device === "string" && o.device.trim()) {
+    action.device = o.device.trim();
+  }
+  if (typeof o.packActionId === "string" && o.packActionId.trim()) {
+    action.packActionId = o.packActionId.trim();
+  }
+  const packParams = normalizeOscPackParams(o.packParams);
+  if (packParams) action.packParams = packParams;
+  const messages = normalizeOscMessages(o.messages);
+  if (messages.length > 0) action.messages = messages;
   return action;
 }
 
@@ -215,6 +306,8 @@ export function normalizeCueOsc(raw: unknown): CueOsc | undefined {
     // Preserve empty override arrays when explicitly provided.
     if (Array.isArray(o.argOverrides)) cueOsc.argOverrides = overrides;
   }
+  const packParams = normalizeOscPackParams(o.packParams);
+  if (packParams) cueOsc.packParams = packParams;
   if (typeof o.armed === "boolean") cueOsc.armed = o.armed;
   if (o.detached && typeof o.detached === "object") {
     const d = o.detached as Record<string, unknown>;
@@ -228,6 +321,8 @@ export function normalizeCueOsc(raw: unknown): CueOsc | undefined {
       address,
       args: normalizeOscArgs(d.args),
     };
+    const messages = normalizeOscMessages(d.messages);
+    if (messages.length > 0) cueOsc.detached.messages = messages;
   }
   return cueOsc;
 }
@@ -326,7 +421,16 @@ export function searchOscActions(
   const q = query.trim().toLowerCase();
   if (!q) return [...actions];
   return actions.filter((a) => {
-    const hay = [a.name, a.address, a.category ?? "", a.notes ?? "", a.id]
+    const hay = [
+      a.name,
+      a.address,
+      a.category ?? "",
+      a.notes ?? "",
+      a.id,
+      a.device ?? "",
+      a.packActionId ?? "",
+      a.source ?? "",
+    ]
       .join(" ")
       .toLowerCase();
     return hay.includes(q);
@@ -376,11 +480,13 @@ export function linkCueOsc(input: {
   actionId: string;
   targetId?: string;
   argOverrides?: OscArg[];
+  packParams?: OscPackParams;
   armed?: boolean;
 }): CueOsc {
   const osc: CueOsc = { actionId: input.actionId };
   if (input.targetId) osc.targetId = input.targetId;
   if (input.argOverrides) osc.argOverrides = cloneOscArgs(input.argOverrides);
+  if (input.packParams) osc.packParams = cloneOscPackParams(input.packParams);
   if (input.armed !== undefined) osc.armed = input.armed;
   return osc;
 }
@@ -392,23 +498,42 @@ export function linkCueOsc(input: {
 export function detachCueOsc(
   osc: CueOsc,
   library: OscLibrary,
+  snapshot?: CueOscDetached,
 ): CueOsc | undefined {
   if (osc.detached) return cloneCueOsc(osc);
   const action = findOscAction(library, osc.actionId);
-  if (!action) {
+  if (!action && !snapshot) {
     // Nothing to snapshot — drop the binding.
     return undefined;
   }
+  if (snapshot) {
+    const detached: CueOscDetached = {
+      name: snapshot.name,
+      address: normalizeOscAddress(snapshot.address),
+      args: cloneOscArgs(snapshot.args),
+    };
+    if (snapshot.messages && snapshot.messages.length > 0) {
+      detached.messages = cloneOscMessages(snapshot.messages);
+    }
+    return {
+      ...cloneCueOsc(osc),
+      detached,
+    };
+  }
   const args = osc.argOverrides
     ? cloneOscArgs(osc.argOverrides)
-    : cloneOscArgs(action.args);
+    : cloneOscArgs(action!.args);
+  const detached: CueOscDetached = {
+    name: action!.name,
+    address: action!.address,
+    args,
+  };
+  if (action!.messages && action!.messages.length > 1 && !osc.argOverrides) {
+    detached.messages = cloneOscMessages(action!.messages);
+  }
   return {
     ...cloneCueOsc(osc),
-    detached: {
-      name: action.name,
-      address: action.address,
-      args,
-    },
+    detached,
   };
 }
 
@@ -427,34 +552,78 @@ export type ResolvedOscAction = {
   name: string;
   address: string;
   args: OscArg[];
+  messages: OscMessage[];
   linked: boolean;
 };
+
+function resolvedFromMessages(
+  name: string,
+  messages: OscMessage[],
+  linked: boolean,
+): ResolvedOscAction {
+  const first = messages[0] ?? { address: "/", args: [] };
+  return {
+    name,
+    address: normalizeOscAddress(first.address),
+    args: cloneOscArgs(first.args),
+    messages: cloneOscMessages(messages),
+    linked,
+  };
+}
+
+function storedActionMessages(action: OscAction): OscMessage[] {
+  if (action.messages && action.messages.length > 0) {
+    return cloneOscMessages(action.messages);
+  }
+  return [{ address: action.address, args: cloneOscArgs(action.args) }];
+}
 
 /** Resolve cue binding → concrete address/args (library or detached). */
 export function resolveCueOscAction(
   cueOsc: CueOsc,
   library: OscLibrary,
+  encodeDevicePack?: DevicePackEncoder,
 ): ResolvedOscAction | null {
   if (cueOsc.detached) {
-    return {
-      name: cueOsc.detached.name,
-      address: normalizeOscAddress(cueOsc.detached.address),
-      args: cueOsc.argOverrides
-        ? cloneOscArgs(cueOsc.argOverrides)
-        : cloneOscArgs(cueOsc.detached.args),
-      linked: false,
-    };
+    const messages =
+      cueOsc.detached.messages && cueOsc.detached.messages.length > 0
+        ? cloneOscMessages(cueOsc.detached.messages)
+        : [
+            {
+              address: normalizeOscAddress(cueOsc.detached.address),
+              args: cloneOscArgs(cueOsc.detached.args),
+            },
+          ];
+    if (cueOsc.argOverrides) {
+      messages[0] = {
+        address: messages[0]!.address,
+        args: cloneOscArgs(cueOsc.argOverrides),
+      };
+    }
+    return resolvedFromMessages(cueOsc.detached.name, messages, false);
   }
   const action = findOscAction(library, cueOsc.actionId);
   if (!action) return null;
-  return {
-    name: action.name,
-    address: action.address,
-    args: cueOsc.argOverrides
-      ? cloneOscArgs(cueOsc.argOverrides)
-      : cloneOscArgs(action.args),
-    linked: true,
-  };
+  if (isDevicePackAction(action) && encodeDevicePack) {
+    const encoded = encodeDevicePack(
+      action,
+      cueOsc.packParams ?? action.packParams,
+    );
+    if (encoded && encoded.length > 0) {
+      return resolvedFromMessages(action.name, encoded, true);
+    }
+  }
+  let messages = storedActionMessages(action);
+  if (cueOsc.argOverrides) {
+    messages = [
+      {
+        address: messages[0]!.address,
+        args: cloneOscArgs(cueOsc.argOverrides),
+      },
+      ...messages.slice(1),
+    ];
+  }
+  return resolvedFromMessages(action.name, messages, true);
 }
 
 export function encodeResolvedOscAction(
@@ -464,6 +633,18 @@ export function encodeResolvedOscAction(
     address: normalizeOscAddress(resolved.address),
     args: cloneOscArgs(resolved.args),
   };
+}
+
+export function encodeResolvedOscMessages(
+  resolved: ResolvedOscAction,
+): OscMessage[] {
+  if (resolved.messages.length > 0) {
+    return cloneOscMessages(resolved.messages).map((m) => ({
+      address: normalizeOscAddress(m.address),
+      args: cloneOscArgs(m.args),
+    }));
+  }
+  return [encodeResolvedOscAction(resolved)];
 }
 
 export function cueHasLibraryOsc(cue: Cue): boolean {
@@ -493,12 +674,13 @@ export function planCueLibraryOscFire(
   library: OscLibrary,
   targets: readonly OscTarget[],
   defaultTargetId?: string,
+  encodeDevicePack?: DevicePackEncoder,
 ): OscLibraryFirePlan | null {
   if (!cue.osc) return null;
   if (cue.osc.armed === false) return null;
 
   const warnings: string[] = [];
-  const resolved = resolveCueOscAction(cue.osc, library);
+  const resolved = resolveCueOscAction(cue.osc, library, encodeDevicePack);
   if (!resolved) {
     return {
       cueId: cue.id,
@@ -540,7 +722,7 @@ export function planCueLibraryOscFire(
     cueLabel: cue.label,
     actionName: resolved.name,
     target,
-    messages: [encodeResolvedOscAction(resolved)],
+    messages: encodeResolvedOscMessages(resolved),
     warnings,
   };
 }
@@ -556,6 +738,7 @@ export function planLibraryOscFiresForCrossing(
   library: OscLibrary,
   targets: readonly OscTarget[],
   defaultTargetId?: string,
+  encodeDevicePack?: DevicePackEncoder,
 ): OscLibraryFirePlan[] {
   // Local import-free crossing: keep dependency direction core → consoleFire free.
   if (!(Number.isFinite(prevT) && Number.isFinite(nextT))) return [];
@@ -573,6 +756,7 @@ export function planLibraryOscFiresForCrossing(
       library,
       targets,
       defaultTargetId,
+      encodeDevicePack,
     );
     if (plan) plans.push(plan);
   }
@@ -589,8 +773,9 @@ export function summarizeCueOsc(
   }
   const action = library ? findOscAction(library, cueOsc.actionId) : undefined;
   const name = action?.name ?? cueOsc.actionId;
+  const pack = action?.source === "devicePack" ? " · Wing" : "";
   const armed = cueOsc.armed === false ? " · disarmed" : "";
-  return `OSC · ${name}${armed}`;
+  return `OSC · ${name}${pack}${armed}`;
 }
 
 /** Serialize personal library as a `.socdlib` pack. */
@@ -631,6 +816,17 @@ export function importOscLibraryActions(
   let imported = 0;
   const existingIds = new Set(actions.map((a) => a.id));
   for (const action of incoming.actions) {
+    // Device-pack recall: same stable id updates in place (no duplicate pack rows).
+    if (
+      action.source === "devicePack" &&
+      existingIds.has(action.id)
+    ) {
+      actions = actions.map((a) =>
+        a.id === action.id ? { ...action, updatedAt: stamp } : a,
+      );
+      imported += 1;
+      continue;
+    }
     let id = action.id;
     if (existingIds.has(id)) {
       id = idFactory();

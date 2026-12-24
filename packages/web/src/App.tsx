@@ -110,6 +110,7 @@ import {
   normalizeConsoleTarget,
   oscCompanionHelpText,
   planConsoleFiresForCrossing,
+  encodeOscLibraryDevicePackAction,
   planLibraryOscFiresForCrossing,
   removeLibraryEntry,
   renameLibraryEntry,
@@ -3842,6 +3843,7 @@ export function App() {
         oscLibraryRef.current,
         projectRef.current.oscTargets ?? [],
         projectRef.current.defaultOscTargetId,
+        encodeOscLibraryDevicePackAction,
       );
 
       if (wingPlans.length === 0 && libPlans.length === 0) return;

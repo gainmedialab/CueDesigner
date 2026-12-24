@@ -1266,11 +1266,28 @@ button.mode-toggle.edit {
   list-style: none;
   margin: 0;
   padding: 0;
-  max-height: 9rem;
+  max-height: 14rem;
   overflow: auto;
   display: flex;
   flex-direction: column;
   gap: 0.2rem;
+}
+
+.osc-lib-pack-badge {
+  display: inline-block;
+  margin-left: 0.35rem;
+  padding: 0 0.3rem;
+  font-size: 0.62rem;
+  letter-spacing: 0.02em;
+  color: var(--text-muted);
+  border: 1px solid rgba(58, 69, 88, 0.55);
+  border-radius: 3px;
+}
+
+.osc-lib-pack-params {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
 }
 
 .osc-lib-action-row {

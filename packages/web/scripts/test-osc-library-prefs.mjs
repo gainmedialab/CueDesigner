@@ -55,6 +55,18 @@ save(lib, storage);
 const loaded = load(storage);
 assert.equal(loaded.actions.length, 1);
 assert.equal(loaded.actions[0].name, "Go");
+
+const { importWingDevicePackIntoLibrary, wingLibraryActionId } = await import(
+  pathToFileURL(path.join(root, "packages/core/dist/index.js")).href
+);
+lib = importWingDevicePackIntoLibrary(lib, () => "t-pack").library;
+save(lib, storage);
+const withPack = load(storage);
+const mute = withPack.actions.find((a) => a.id === wingLibraryActionId("ch.mute"));
+assert.ok(mute);
+assert.equal(mute.source, "devicePack");
+assert.equal(mute.device, "wing");
+
 storage.removeItem(KEY);
 assert.equal(load(storage).actions.length, 0);
 

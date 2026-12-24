@@ -7,11 +7,15 @@ import {
   createOscTarget,
   deserializeOscLibraryPack,
   importOscLibraryActions,
+  importWingDevicePackIntoLibrary,
+  isWingLibraryAction,
+  libraryHasWingDevicePack,
   OSC_LIBRARY_FILE_EXTENSION,
   removeOscAction,
   searchOscActions,
   serializeOscLibraryPack,
   upsertOscAction,
+  wingPackActionCount,
   type OscAction,
   type OscArg,
   type OscLibrary,
@@ -103,6 +107,7 @@ export function OscLibraryManager({
     () => searchOscActions(library.actions, query),
     [library.actions, query],
   );
+  const wingPackLoaded = libraryHasWingDevicePack(library);
 
   const beginCreate = () => {
     setCreating(true);
@@ -113,6 +118,7 @@ export function OscLibraryManager({
   };
 
   const beginEdit = (action: OscAction) => {
+    if (isWingLibraryAction(action)) return;
     setCreating(false);
     setEditingId(action.id);
     setNameDraft(action.name);
@@ -218,7 +224,8 @@ export function OscLibraryManager({
             {desktopUserData
               ? " (desktop userData)"
               : " (this browser profile)"}
-            . Export/import {OSC_LIBRARY_FILE_EXTENSION}.
+            . Export/import {OSC_LIBRARY_FILE_EXTENSION}. Import Wing pack
+            recalls the in-app catalog into this library for every project.
           </p>
           <input
             type="search"
@@ -241,7 +248,12 @@ export function OscLibraryManager({
                     disabled={disabled}
                     onClick={() => beginEdit(a)}
                   >
-                    <span>{a.name}</span>
+                    <span>
+                      {a.name}
+                      {isWingLibraryAction(a) ? (
+                        <span className="osc-lib-pack-badge">Wing</span>
+                      ) : null}
+                    </span>
                     <span className="mono">{a.address}</span>
                   </button>
                   <button
@@ -340,6 +352,24 @@ export function OscLibraryManager({
                 onClick={() => fileRef.current?.click()}
               >
                 Import…
+              </button>
+              <button
+                type="button"
+                disabled={disabled}
+                data-testid="osc-library-import-wing-pack"
+                title="Load the in-app Wing OSC catalog into this library (available in every project)"
+                onClick={() => {
+                  if (disabled) return;
+                  const { library: next } = importWingDevicePackIntoLibrary(
+                    library,
+                  );
+                  onLibraryChange(next);
+                  setQuery("");
+                }}
+              >
+                {wingPackLoaded
+                  ? `Recall Wing pack (${wingPackActionCount()})`
+                  : "Import Wing pack"}
               </button>
               <input
                 ref={fileRef}
