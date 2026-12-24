@@ -86,6 +86,8 @@ type BridgedFileAction =
   | "timecode"
   /** Window → Audio I/O… (LTC / playback device slots). */
   | "audio-io"
+  /** Window → MIDI I/O… (library MIDI / MSC ports). */
+  | "midi-io"
   /** Window → Tempo Track (show / hide tempo lane). */
   | "tempo-track"
   /** Window → Sections Track. */
@@ -868,6 +870,11 @@ function installApplicationMenu(): Electron.Menu {
           label: "Audio I/O…",
           click: (_item, browserWindow) =>
             sendFileAction("audio-io", browserWindow),
+        },
+        {
+          label: "MIDI I/O…",
+          click: (_item, browserWindow) =>
+            sendFileAction("midi-io", browserWindow),
         },
         {
           label: "Tempo Track",

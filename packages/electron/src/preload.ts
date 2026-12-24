@@ -41,6 +41,8 @@ export type CueDesktopFileAction =
   | "timecode"
   /** Window → Audio I/O… */
   | "audio-io"
+  /** Window → MIDI I/O… */
+  | "midi-io"
   /** Window → Tempo Track (show / hide tempo lane). */
   | "tempo-track"
   /** Window → Sections Track. */
@@ -104,6 +106,7 @@ const FILE_ACTIONS = new Set<CueDesktopFileAction>([
   "export",
   "timecode",
   "audio-io",
+  "midi-io",
   "tempo-track",
   "sections-track",
   "osc-log",

@@ -120,8 +120,13 @@ import {
   planConsoleFiresForCrossing,
   encodeOscLibraryDevicePackAction,
   planLibraryOscFiresForCrossing,
+  planLibraryMidiFiresForCrossing,
   listLibraryOscSkipsForCrossing,
   libraryOscSkipLogLine,
+  createMidiTarget,
+  resolveMidiOutputPort,
+  MIDI_LIBRARY_SEND_WEB,
+  updateMidiTargets,
   cueOscArmOnlyChange,
   departmentLibraryOscArmed,
   setDepartmentOscArmed,
@@ -155,6 +160,8 @@ import {
   type CueLibraryStore,
   type FrameRateLabel,
   type GridResolution,
+  type MidiPortInfo,
+  type MidiTarget,
   type OscLibrary,
   type OscMessage,
   type OscTarget,
@@ -267,6 +274,8 @@ const SectionsTrack = lazy(() =>
 );
 import { ConsoleCueInspector } from "./ConsoleCueInspector";
 import { AudioIoPanel } from "./AudioIoPanel";
+import { MidiIoPanel } from "./MidiIoPanel";
+import { listLibraryMidiPorts, sendLibraryMidiBytes } from "./midiSend";
 import {
   loadAudioIoPrefs,
   loadAudioIoPrefsSync,
@@ -607,6 +616,20 @@ export function App() {
   );
   /** Window → Audio I/O… — four-slot desktop routing. */
   const [audioIoPanelOpen, setAudioIoPanelOpen] = useState(false);
+  /** Window → MIDI I/O… — library MIDI / MSC ports and targets. */
+  const [midiIoPanelOpen, setMidiIoPanelOpen] = useState(false);
+  const [libraryMidiInputs, setLibraryMidiInputs] = useState<MidiPortInfo[]>(
+    [],
+  );
+  const [libraryMidiOutputs, setLibraryMidiOutputs] = useState<MidiPortInfo[]>(
+    [],
+  );
+  const [libraryMidiPortsLoading, setLibraryMidiPortsLoading] = useState(false);
+  const [libraryMidiPortsIssue, setLibraryMidiPortsIssue] = useState<
+    string | null
+  >(null);
+  const libraryMidiOutputsRef = useRef(libraryMidiOutputs);
+  libraryMidiOutputsRef.current = libraryMidiOutputs;
   const [audioIoMachine, setAudioIoMachine] = useState<AudioIoMachinePrefs>(
     () => loadAudioIoPrefsSync(),
   );
@@ -724,6 +747,8 @@ export function App() {
   timecodePanelOpenRef.current = timecodePanelOpen;
   const audioIoPanelOpenRef = useRef(audioIoPanelOpen);
   audioIoPanelOpenRef.current = audioIoPanelOpen;
+  const midiIoPanelOpenRef = useRef(midiIoPanelOpen);
+  midiIoPanelOpenRef.current = midiIoPanelOpen;
   /** Same visibility rule as File — native Window menu on macOS Electron. */
   const showInAppWindowMenu = showInAppFileMenu;
   /**
@@ -735,6 +760,7 @@ export function App() {
   const openTimecodePanel = useCallback((focus: "sync" | "generate" = "sync") => {
     setTimecodeFocus(focus);
     setTimecodePanelOpen(true);
+    setMidiIoPanelOpen(false);
     setShellDrawer(null);
     setHelpOpen(false);
     setDocsHelpOpen(false);
@@ -746,6 +772,19 @@ export function App() {
   /** Window → Audio I/O… — LTC / playback device slots (desktop). */
   const openAudioIoFromMenu = useCallback(() => {
     setAudioIoPanelOpen(true);
+    setMidiIoPanelOpen(false);
+    setShellDrawer(null);
+    setHelpOpen(false);
+    setDocsHelpOpen(false);
+    setFileMenuOpen(false);
+    setWindowMenuOpen(false);
+    setHelpMenuOpen(false);
+  }, []);
+
+  /** Window → MIDI I/O… — library MIDI ports (desktop send). */
+  const openMidiIoFromMenu = useCallback(() => {
+    setMidiIoPanelOpen(true);
+    setAudioIoPanelOpen(false);
     setShellDrawer(null);
     setHelpOpen(false);
     setDocsHelpOpen(false);
@@ -2404,6 +2443,12 @@ export function App() {
           setAudioIoPanelOpen(false);
           return;
         }
+        if (midiIoPanelOpenRef.current) {
+          e.preventDefault();
+          e.stopPropagation();
+          setMidiIoPanelOpen(false);
+          return;
+        }
         if (cueLibraryOpenRef.current) {
           e.preventDefault();
           e.stopPropagation();
@@ -2562,6 +2607,7 @@ export function App() {
       "save-as",
       "timecode",
       "audio-io",
+      "midi-io",
       "tempo-track",
       "sections-track",
       "osc-log",
@@ -4104,6 +4150,39 @@ export function App() {
     [],
   );
 
+  const patchMidiTargets = useCallback(
+    (targets: MidiTarget[], defaultTargetId?: string | null) => {
+      setProject((p) => updateMidiTargets(p, targets, defaultTargetId));
+    },
+    [],
+  );
+
+  const refreshLibraryMidiPorts = useCallback(async () => {
+    if (!isDesktopShell) {
+      setLibraryMidiInputs([]);
+      setLibraryMidiOutputs([]);
+      setLibraryMidiPortsIssue(MIDI_LIBRARY_SEND_WEB);
+      return;
+    }
+    setLibraryMidiPortsLoading(true);
+    try {
+      const result = await listLibraryMidiPorts();
+      setLibraryMidiInputs(result.inputs);
+      setLibraryMidiOutputs(result.outputs);
+      setLibraryMidiPortsIssue(result.issue);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      setLibraryMidiPortsIssue(msg);
+    } finally {
+      setLibraryMidiPortsLoading(false);
+    }
+  }, [isDesktopShell]);
+
+  useEffect(() => {
+    if (!midiIoPanelOpen || !isDesktopShell) return;
+    void refreshLibraryMidiPorts();
+  }, [midiIoPanelOpen, isDesktopShell, refreshLibraryMidiPorts]);
+
   const probeLibraryOscTarget = useCallback(
     async (target: OscTarget) => {
       const desktop = window.cueDesktop;
@@ -4272,6 +4351,51 @@ export function App() {
     [dispatchOscMessagesToTarget],
   );
 
+  const dispatchLibraryMidi = useCallback(
+    async (
+      bytes: number[],
+      preview: string,
+      context: string,
+      target: MidiTarget,
+    ) => {
+      if (target.dryRun) {
+        appendOscLog(`[dry-run] ${context}: ${preview}`);
+        return;
+      }
+      if (!isDesktopShell) {
+        appendOscLog(
+          `[skip] ${context}: ${preview} (${MIDI_LIBRARY_SEND_WEB})`,
+        );
+        return;
+      }
+      let ports = libraryMidiOutputsRef.current;
+      if (ports.length === 0) {
+        const listed = await listLibraryMidiPorts();
+        ports = listed.outputs;
+        setLibraryMidiOutputs(listed.outputs);
+        setLibraryMidiInputs(listed.inputs);
+        setLibraryMidiPortsIssue(listed.issue);
+      }
+      const port = resolveMidiOutputPort(target, ports);
+      if (!port) {
+        const reason = target.portName
+          ? `MIDI output missing: ${target.portName}`
+          : "No MIDI output on this target";
+        appendOscLog(`[fail] ${context}: ${preview} — ${reason}`);
+        setStatus(`Library MIDI send failed: ${reason}`);
+        return;
+      }
+      const result = await sendLibraryMidiBytes(port.id, bytes);
+      if (!result.ok) {
+        appendOscLog(`[fail] ${context}: ${preview} — ${result.error}`);
+        setStatus(`Library MIDI send failed: ${result.error}`);
+        return;
+      }
+      appendOscLog(`[sent] ${context}: ${preview} → ${port.name}`);
+    },
+    [appendOscLog, isDesktopShell],
+  );
+
   const fireConsoleCuesCrossing = useCallback(
     (prevT: number, nextT: number) => {
       const cues = projectRef.current.cues;
@@ -4307,6 +4431,16 @@ export function App() {
         projectRef.current.departments,
         editModeRef.current,
       );
+      const midiPlans = planLibraryMidiFiresForCrossing(
+        cues,
+        prevT,
+        nextT,
+        oscLibraryRef.current,
+        projectRef.current.midiTargets ?? [],
+        projectRef.current.defaultMidiTargetId,
+        projectRef.current.departments,
+        editModeRef.current,
+      );
       const libSkips = listLibraryOscSkipsForCrossing(
         cues,
         prevT,
@@ -4318,6 +4452,7 @@ export function App() {
       if (
         wingPlans.length === 0 &&
         libPlans.length === 0 &&
+        midiPlans.length === 0 &&
         libSkips.length === 0
       ) {
         return;
@@ -4356,12 +4491,25 @@ export function App() {
             "Library OSC",
           );
         }
+        for (const plan of midiPlans) {
+          for (const w of plan.warnings) {
+            appendOscLog(`[warn] ${plan.cueLabel}: ${w}`);
+          }
+          if (plan.bytes.length === 0) continue;
+          await dispatchLibraryMidi(
+            plan.bytes,
+            plan.preview,
+            `cue ${plan.cueLabel} · ${plan.actionName}`,
+            plan.target,
+          );
+        }
       })();
     },
     [
       appendOscLog,
       dispatchConsoleOscMessages,
       dispatchOscMessagesToTarget,
+      dispatchLibraryMidi,
     ],
   );
 
@@ -4611,6 +4759,9 @@ export function App() {
         break;
       case "audio-io":
         openAudioIoFromMenu();
+        break;
+      case "midi-io":
+        openMidiIoFromMenu();
         break;
       case "tempo-track":
         openTempoTrackFromMenu();
@@ -4869,7 +5020,7 @@ export function App() {
                 aria-haspopup="menu"
                 aria-expanded={windowMenuOpen}
                 aria-controls="topbar-window-menu"
-                title="Window menu (Timecode…, Tempo / Sections tracks, Cue Library)"
+                title="Window menu (Timecode…, Audio I/O…, MIDI I/O…, Tempo / Sections tracks, Cue Library)"
                 onClick={() => {
                   setWindowMenuOpen((prev) => !prev);
                   setFileMenuOpen(false);
@@ -4914,6 +5065,19 @@ export function App() {
                       }}
                     >
                       <span>Audio I/O…</span>
+                    </button>
+                  </li>
+                  <li role="none">
+                    <button
+                      type="button"
+                      role="menuitem"
+                      title="MIDI ports and library MIDI / MSC targets"
+                      data-testid="window-midi-io"
+                      onClick={() => {
+                        openMidiIoFromMenu();
+                      }}
+                    >
+                      <span>MIDI I/O…</span>
                     </button>
                   </li>
                   <li role="none">
@@ -6468,6 +6632,37 @@ export function App() {
         onProjectLatency={onAudioIoProjectLatency}
       />
 
+      <MidiIoPanel
+        open={midiIoPanelOpen}
+        desktop={isDesktopShell}
+        focused={midiIoPanelOpen}
+        inputs={libraryMidiInputs}
+        outputs={libraryMidiOutputs}
+        loading={libraryMidiPortsLoading}
+        issue={libraryMidiPortsIssue}
+        targets={project.midiTargets ?? []}
+        defaultTargetId={project.defaultMidiTargetId}
+        disabled={editsLocked}
+        onClose={() => setMidiIoPanelOpen(false)}
+        onRefresh={() => {
+          void refreshLibraryMidiPorts();
+        }}
+        onTargetsChange={patchMidiTargets}
+        onAddTarget={() => {
+          if (editsLocked) return;
+          const first = libraryMidiOutputs[0];
+          const t = createMidiTarget({
+            id: crypto.randomUUID(),
+            name: `MIDI ${ (project.midiTargets ?? []).length + 1 }`,
+            portId: first?.id ?? "",
+            portName: first?.name ?? "",
+            dryRun: true,
+          });
+          const next = [...(project.midiTargets ?? []), t];
+          patchMidiTargets(next, project.defaultMidiTargetId ?? t.id);
+        }}
+      />
+
       {/* ── Shell drawers: Loop / Grid / OSC Wing / Companion ── */}
       {shellDrawer === "loop" ? (
       <div
@@ -7431,13 +7626,13 @@ export function App() {
                     aria-pressed={departmentLibraryOscArmed(d)}
                     aria-label={
                       departmentLibraryOscArmed(d)
-                        ? `Disarm library OSC for ${d.name}`
-                        : `Arm library OSC for ${d.name}`
+                        ? `Disarm library OSC / MIDI for ${d.name}`
+                        : `Arm library OSC / MIDI for ${d.name}`
                     }
                     title={
                       departmentLibraryOscArmed(d)
-                        ? "Library OSC armed for this department — click to disarm (Wing console unchanged)"
-                        : "Library OSC disarmed for this department — click to arm"
+                        ? "Library OSC / MIDI armed for this department — click to disarm (Wing console unchanged)"
+                        : "Library OSC / MIDI disarmed for this department — click to arm"
                     }
                     disabled={!canArmLibraryOsc(editMode)}
                     onClick={(ev) => {
@@ -8542,6 +8737,8 @@ export function App() {
                 library={oscLibrary}
                 targets={project.oscTargets ?? []}
                 defaultTargetId={project.defaultOscTargetId}
+                midiTargets={project.midiTargets ?? []}
+                defaultMidiTargetId={project.defaultMidiTargetId}
                 value={selectedCue.osc}
                 disabled={editsLocked}
                 armDisabled={!canArmLibraryOsc(editMode)}

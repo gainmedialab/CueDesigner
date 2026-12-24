@@ -34,6 +34,7 @@ type CueDesktopFileAction =
   | "export"
   | "timecode"
   | "audio-io"
+  | "midi-io"
   | "tempo-track"
   | "sections-track"
   | "osc-log"

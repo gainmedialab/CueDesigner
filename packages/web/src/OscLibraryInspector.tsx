@@ -5,23 +5,28 @@
 import {
   defaultPackParamsForLibraryAction,
   detachCueOsc,
+  cueOscBindingKind,
   encodeOscLibraryDevicePackAction,
+  findMidiTarget,
   findOscAction,
   findOscTarget,
   formatOscMessagePreview,
   isConsoleNumericDraft,
   isImportedLibraryAction,
+  isMidiLibraryAction,
   isWingLibraryAction,
   linkCueOsc,
   liveWingLibraryActionName,
   parseConsoleNumericParam,
   relinkCueOsc,
+  resolveCueMidiAction,
   resolveCueOscAction,
   searchOscActions,
   summarizeCueOsc,
   wingCatalogActionForLibrary,
   type CueOsc,
   type DeskPackParamDef,
+  type MidiTarget,
   type OscAction,
   type OscLibrary,
   type OscPackParams,
@@ -33,6 +38,8 @@ type Props = {
   library: OscLibrary;
   targets: readonly OscTarget[];
   defaultTargetId?: string;
+  midiTargets?: readonly MidiTarget[];
+  defaultMidiTargetId?: string;
   value: CueOsc | undefined;
   disabled?: boolean;
   /** Arm stays editable in Show Mode (operate / safety). */
@@ -154,6 +161,8 @@ export function OscLibraryInspector({
   library,
   targets,
   defaultTargetId,
+  midiTargets = [],
+  defaultMidiTargetId,
   value,
   disabled,
   armDisabled,
@@ -168,9 +177,13 @@ export function OscLibraryInspector({
     [library.actions, query],
   );
 
-  const resolved = value
+  const bindingKind = value ? cueOscBindingKind(value, library) : "osc";
+  const midiBinding = bindingKind === "midi";
+  const resolved = value && !midiBinding
     ? resolveCueOscAction(value, library, encodeOscLibraryDevicePackAction)
     : null;
+  const midiResolved =
+    value && midiBinding ? resolveCueMidiAction(value, library) : null;
   const linkedAction =
     value && !value.detached
       ? findOscAction(library, value.actionId)
@@ -202,8 +215,11 @@ export function OscLibraryInspector({
           if (departmentArmed === false) return `${base} · dept disarmed`;
           return base;
         })();
-  const target = value
+  const target = value && !midiBinding
     ? findOscTarget(targets, value.targetId, defaultTargetId)
+    : undefined;
+  const midiTarget = value && midiBinding
+    ? findMidiTarget(midiTargets, value.targetId, defaultMidiTargetId)
     : undefined;
   const catalog = linkedAction
     ? wingCatalogActionForLibrary(linkedAction)
@@ -220,16 +236,25 @@ export function OscLibraryInspector({
     const packParamsNext = isWingLibraryAction(action)
       ? defaultPackParamsForLibraryAction(action)
       : undefined;
+    const midiAction = isMidiLibraryAction(action);
     const next = value
       ? relinkCueOsc(value, action.id)
       : linkCueOsc({
           actionId: action.id,
-          targetId: defaultTargetId ?? targets[0]?.id,
+          targetId: midiAction
+            ? (defaultMidiTargetId ?? midiTargets[0]?.id)
+            : (defaultTargetId ?? targets[0]?.id),
           packParams: packParamsNext,
         });
-    // Preserve target / armed from prior binding when re-picking.
-    if (value?.targetId) next.targetId = value.targetId;
-    else if (!next.targetId && (defaultTargetId || targets[0]?.id)) {
+    // Preserve target / armed from prior binding when re-picking the same kind.
+    const prevKind = value ? cueOscBindingKind(value, library) : null;
+    const nextKind = midiAction ? "midi" : "osc";
+    if (value?.targetId && prevKind === nextKind) next.targetId = value.targetId;
+    else if (midiAction) {
+      const midiId = defaultMidiTargetId ?? midiTargets[0]?.id;
+      if (midiId) next.targetId = midiId;
+      else delete next.targetId;
+    } else if (!next.targetId && (defaultTargetId || targets[0]?.id)) {
       next.targetId = defaultTargetId ?? targets[0]!.id;
     }
     if (value?.armed !== undefined) next.armed = value.armed;
@@ -240,8 +265,9 @@ export function OscLibraryInspector({
     setQuery("");
   };
 
-  const preview =
-    resolved != null
+  const preview = midiResolved
+    ? midiResolved.preview
+    : resolved != null
       ? resolved.messages
           .map((m) => formatOscMessagePreview(m))
           .join(" · ")
@@ -250,7 +276,7 @@ export function OscLibraryInspector({
   return (
     <div className="osc-lib-inspector" data-testid="osc-library-inspector">
       <div className="osc-lib-inspector-head">
-        <span className="osc-lib-inspector-title">OSC library</span>
+        <span className="osc-lib-inspector-title">Library action</span>
         {summary ? (
           <span className="console-summary" title={summary}>
             {summary}
@@ -260,15 +286,15 @@ export function OscLibraryInspector({
         )}
       </div>
       <p className="console-inspector-hint">
-        Personal and Wing pack actions (this device). Linked cues follow library
-        edits; Break link freezes the address on the cue.
+        Personal OSC / MIDI and Wing pack actions (this device). Linked cues
+        follow library edits; Break link freezes the recipe on the cue.
       </p>
 
       {value ? (
         <div className="osc-lib-bound" data-testid="osc-library-bound">
           <div className="console-action-main">
             <span className="console-action-label">
-              {liveName ?? resolved?.name ?? value.actionId}
+              {liveName ?? midiResolved?.name ?? resolved?.name ?? value.actionId}
               {value.detached ? " (detached)" : ""}
             </span>
             <div className="console-action-tools">
@@ -283,10 +309,22 @@ export function OscLibraryInspector({
               <button
                 type="button"
                 disabled={disabled || Boolean(value.detached) || !linkedAction}
-                title="Freeze address/args on this cue (stop following the library)"
+                title="Freeze the recipe on this cue (stop following the library)"
                 data-testid="osc-library-break-link"
                 onClick={() => {
-                  if (disabled || !resolved) return;
+                  if (disabled) return;
+                  if (midiResolved) {
+                    const next = detachCueOsc(value, library, {
+                      name: midiResolved.name,
+                      address: midiResolved.preview,
+                      args: [],
+                      kind: "midi",
+                      midi: midiResolved.midi,
+                    });
+                    onChange(next);
+                    return;
+                  }
+                  if (!resolved) return;
                   const next = detachCueOsc(value, library, {
                     name: resolved.name,
                     address: resolved.address,
@@ -318,7 +356,7 @@ export function OscLibraryInspector({
               disabled={armDisabled ?? disabled}
               checked={value.armed !== false}
               data-testid="osc-library-armed"
-              aria-label="Cue library OSC armed"
+              aria-label="Cue library action armed"
               onChange={(e) => {
                 if (armDisabled ?? disabled) return;
                 onChange({ ...value, armed: e.target.checked });
@@ -330,13 +368,13 @@ export function OscLibraryInspector({
               className="console-inspector-hint"
               data-testid="osc-library-dept-disarmed"
             >
-              This department’s library OSC is disarmed — crossing skips this
+              This department’s library fire is disarmed — crossing skips this
               cue even if the cue is armed. Wing console fire is unchanged.
             </p>
           ) : null}
           {value.armed === false ? (
             <p className="console-inspector-hint" data-testid="osc-library-disarmed-note">
-              Cue disarmed — playhead crossing skips library OSC for this cue.
+              Cue disarmed — playhead crossing skips library OSC / MIDI for this cue.
             </p>
           ) : null}
 
@@ -363,38 +401,74 @@ export function OscLibraryInspector({
             </div>
           ) : null}
 
-          <label className="console-param">
-            Target
-            <select
-              disabled={disabled || targets.length === 0}
-              value={value.targetId ?? defaultTargetId ?? ""}
-              data-testid="osc-library-target"
-              onChange={(e) => {
-                if (disabled) return;
-                const id = e.target.value;
-                const next = { ...value };
-                if (id) next.targetId = id;
-                else delete next.targetId;
-                onChange(next);
-              }}
-            >
-              {targets.length === 0 ? (
-                <option value="">Add a target in OSC…</option>
-              ) : (
-                targets.map((t) => (
-                  <option key={t.id} value={t.id}>
-                    {t.name} ({t.host}:{t.port}
-                    {t.dryRun ? ", dry-run" : ""})
-                  </option>
-                ))
-              )}
-            </select>
-          </label>
+          {midiBinding ? (
+            <label className="console-param">
+              MIDI target
+              <select
+                disabled={disabled || midiTargets.length === 0}
+                value={value.targetId ?? defaultMidiTargetId ?? ""}
+                data-testid="osc-library-midi-target"
+                onChange={(e) => {
+                  if (disabled) return;
+                  const id = e.target.value;
+                  const next = { ...value };
+                  if (id) next.targetId = id;
+                  else delete next.targetId;
+                  onChange(next);
+                }}
+              >
+                {midiTargets.length === 0 ? (
+                  <option value="">Add a target in MIDI I/O…</option>
+                ) : (
+                  midiTargets.map((t) => (
+                    <option key={t.id} value={t.id}>
+                      {t.name} ({t.portName || "no port"}
+                      {t.dryRun ? ", dry-run" : ""})
+                    </option>
+                  ))
+                )}
+              </select>
+            </label>
+          ) : (
+            <label className="console-param">
+              Target
+              <select
+                disabled={disabled || targets.length === 0}
+                value={value.targetId ?? defaultTargetId ?? ""}
+                data-testid="osc-library-target"
+                onChange={(e) => {
+                  if (disabled) return;
+                  const id = e.target.value;
+                  const next = { ...value };
+                  if (id) next.targetId = id;
+                  else delete next.targetId;
+                  onChange(next);
+                }}
+              >
+                {targets.length === 0 ? (
+                  <option value="">Add a target in OSC…</option>
+                ) : (
+                  targets.map((t) => (
+                    <option key={t.id} value={t.id}>
+                      {t.name} ({t.host}:{t.port}
+                      {t.dryRun ? ", dry-run" : ""})
+                    </option>
+                  ))
+                )}
+              </select>
+            </label>
+          )}
 
           {preview ? (
             <p className="osc-lib-preview mono" title={preview}>
               {preview}
-              {target ? ` → ${target.host}:${target.port}` : ""}
+              {midiBinding
+                ? midiTarget
+                  ? ` → ${midiTarget.portName || midiTarget.name}`
+                  : ""
+                : target
+                  ? ` → ${target.host}:${target.port}`
+                  : ""}
             </p>
           ) : (
             <p className="console-inspector-hint">
@@ -413,7 +487,7 @@ export function OscLibraryInspector({
         >
           {library.actions.length === 0
             ? "Create actions in OSC…"
-            : "Attach OSC action…"}
+            : "Attach library action…"}
         </button>
       )}
 
@@ -446,7 +520,9 @@ export function OscLibraryInspector({
                         ? " · Wing"
                         : isImportedLibraryAction(a)
                           ? " · imported"
-                          : ""}
+                          : isMidiLibraryAction(a)
+                            ? " · MIDI"
+                            : ""}
                     </span>
                     <span className="console-picker-meta mono">{a.address}</span>
                   </button>
