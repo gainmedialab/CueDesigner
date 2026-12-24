@@ -36,6 +36,10 @@ assert.match(manager, /osc-library-new-action/);
 assert.match(manager, /OSC_LIBRARY_FILE_EXTENSION/);
 assert.match(manager, /osc-library-import-wing-pack/);
 assert.match(manager, /Import Wing pack/);
+assert.match(manager, /osc-library-import/);
+assert.match(manager, /\.csv/);
+assert.match(manager, /osc-library-import/);
+assert.match(manager, /id, name, address, args/);
 assert.match(manager, /Add target/);
 
 const prefs = read("packages/web/src/oscLibraryPrefs.ts");
@@ -51,6 +55,8 @@ const help = read("packages/web/src/helpContent.ts");
 assert.match(help, /\.socdlib/);
 assert.match(help, /Break link/);
 assert.match(help, /Import Wing pack/);
+assert.match(help, /osc-library-import/);
+assert.match(help, /id, name, address, args/);
 
 const preload = read("packages/electron/src/preload.ts");
 assert.match(preload, /cue:osc-library-get/);

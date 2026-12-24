@@ -5,9 +5,9 @@
 import {
   createOscAction,
   createOscTarget,
-  deserializeOscLibraryPack,
-  importOscLibraryActions,
+  importOscLibraryFile,
   importWingDevicePackIntoLibrary,
+  isImportedLibraryAction,
   isWingLibraryAction,
   libraryHasWingDevicePack,
   OSC_LIBRARY_FILE_EXTENSION,
@@ -102,6 +102,7 @@ export function OscLibraryManager({
   const [argsDraft, setArgsDraft] = useState("");
   const [creating, setCreating] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
+  const [importNote, setImportNote] = useState<string | null>(null);
 
   const hits = useMemo(
     () => searchOscActions(library.actions, query),
@@ -142,19 +143,16 @@ export function OscLibraryManager({
     } else if (editingId) {
       const prev = library.actions.find((a) => a.id === editingId);
       if (!prev) return;
-      onLibraryChange(
-        upsertOscAction(
-          library,
-          createOscAction({
-            id: editingId,
-            name,
-            address,
-            args,
-            category: prev.category,
-            notes: prev.notes,
-          }),
-        ),
-      );
+      const nextAction = createOscAction({
+        id: editingId,
+        name,
+        address,
+        args,
+        category: prev.category,
+        notes: prev.notes,
+      });
+      if (prev.source === "imported") nextAction.source = "imported";
+      onLibraryChange(upsertOscAction(library, nextAction));
     }
     setCreating(false);
     setEditingId(null);
@@ -201,17 +199,31 @@ export function OscLibraryManager({
   const importLib = async (file: File) => {
     if (disabled) return;
     const text = await file.text();
-    const incoming = deserializeOscLibraryPack(text, () => crypto.randomUUID());
-    const { library: next, imported } = importOscLibraryActions(
+    const result = importOscLibraryFile(
       library,
-      incoming,
+      text,
+      file.name,
       () => crypto.randomUUID(),
     );
-    onLibraryChange(next);
-    setQuery("");
-    if (imported === 0) {
-      /* keep quiet — empty pack */
+    if (result.error) {
+      setImportNote(result.error);
+      return;
     }
+    onLibraryChange(result.library);
+    setQuery("");
+    const skipped =
+      result.skipped > 0 ? ` (${result.skipped} row${result.skipped === 1 ? "" : "s"} skipped)` : "";
+    if (result.imported === 0) {
+      setImportNote(`No actions imported from ${file.name}${skipped}`);
+      return;
+    }
+    const kind =
+      result.format === "socdlib"
+        ? OSC_LIBRARY_FILE_EXTENSION
+        : result.format.toUpperCase();
+    setImportNote(
+      `Imported ${result.imported} action${result.imported === 1 ? "" : "s"} from ${kind}${skipped}`,
+    );
   };
 
   return (
@@ -224,9 +236,17 @@ export function OscLibraryManager({
             {desktopUserData
               ? " (desktop userData)"
               : " (this browser profile)"}
-            . Export/import {OSC_LIBRARY_FILE_EXTENSION}. Import Wing pack
-            recalls the in-app catalog into this library for every project.
+            . Export/import {OSC_LIBRARY_FILE_EXTENSION}. Import… also
+            accepts generic JSON (`kind: osc-library-import`) or CSV columns
+            id, name, address, args, category, notes. Re-import updates matching
+            imported ids. Import Wing pack recalls the in-app catalog into this
+            library for every project.
           </p>
+          {importNote ? (
+            <p className="console-inspector-hint" data-testid="osc-library-import-note">
+              {importNote}
+            </p>
+          ) : null}
           <input
             type="search"
             className="console-picker-search"
@@ -252,6 +272,8 @@ export function OscLibraryManager({
                       {a.name}
                       {isWingLibraryAction(a) ? (
                         <span className="osc-lib-pack-badge">Wing</span>
+                      ) : isImportedLibraryAction(a) ? (
+                        <span className="osc-lib-pack-badge">Imported</span>
                       ) : null}
                     </span>
                     <span className="mono">{a.address}</span>
@@ -360,11 +382,15 @@ export function OscLibraryManager({
                 title="Load the in-app Wing OSC catalog into this library (available in every project)"
                 onClick={() => {
                   if (disabled) return;
-                  const { library: next } = importWingDevicePackIntoLibrary(
-                    library,
-                  );
+                  const { library: next, imported, updated } =
+                    importWingDevicePackIntoLibrary(library);
                   onLibraryChange(next);
                   setQuery("");
+                  setImportNote(
+                    imported > 0
+                      ? `Imported Wing pack (${imported} actions)`
+                      : `Recalled Wing pack (${updated} actions)`,
+                  );
                 }}
               >
                 {wingPackLoaded
@@ -374,7 +400,7 @@ export function OscLibraryManager({
               <input
                 ref={fileRef}
                 type="file"
-                accept={`${OSC_LIBRARY_FILE_EXTENSION},.json,application/json`}
+                accept={`${OSC_LIBRARY_FILE_EXTENSION},.json,.csv,application/json,text/csv`}
                 hidden
                 onChange={(e) => {
                   const file = e.target.files?.[0];

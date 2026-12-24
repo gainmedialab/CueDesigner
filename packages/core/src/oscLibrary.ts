@@ -6,6 +6,7 @@
  * - Cue.osc links actionId (+ optional target / arg overrides / pack params / armed).
  * - Break-link stores a detached address+args snapshot on the cue.
  * - Device-pack actions (A6) carry source: "devicePack" and re-encode from the catalog.
+ * - Generic JSON/CSV imports (A7) carry source: "imported" and stable `imported:` ids.
  */
 
 import {
@@ -21,7 +22,7 @@ export const OSC_LIBRARY_KIND = "socdlib" as const;
 export const OSC_LIBRARY_VERSION = 1 as const;
 export const OSC_DEFAULT_TARGET_PORT = 9001;
 
-export type OscActionSource = "personal" | "devicePack";
+export type OscActionSource = "personal" | "devicePack" | "imported";
 
 /** Cue / pack parameter values for catalog-backed library actions. */
 export type OscPackParams = Record<string, string | number | boolean>;
@@ -35,7 +36,7 @@ export type OscAction = {
   category?: string;
   notes?: string;
   updatedAt: string;
-  /** Absent / "personal" = user-authored recipe. */
+  /** Absent / "personal" = user-authored recipe. "imported" = generic JSON/CSV. */
   source?: OscActionSource;
   /** Device id when source is devicePack (A6: "wing"). */
   device?: string;
@@ -250,6 +251,7 @@ export function normalizeOscAction(raw: unknown): OscAction | null {
     action.notes = o.notes;
   }
   if (o.source === "devicePack") action.source = "devicePack";
+  else if (o.source === "imported") action.source = "imported";
   else if (o.source === "personal") action.source = "personal";
   if (typeof o.device === "string" && o.device.trim()) {
     action.device = o.device.trim();
@@ -773,7 +775,12 @@ export function summarizeCueOsc(
   }
   const action = library ? findOscAction(library, cueOsc.actionId) : undefined;
   const name = action?.name ?? cueOsc.actionId;
-  const pack = action?.source === "devicePack" ? " · Wing" : "";
+  const pack =
+    action?.source === "devicePack"
+      ? " · Wing"
+      : action?.source === "imported"
+        ? " · imported"
+        : "";
   const armed = cueOsc.armed === false ? " · disarmed" : "";
   return `OSC · ${name}${pack}${armed}`;
 }
@@ -816,16 +823,23 @@ export function importOscLibraryActions(
   let imported = 0;
   const existingIds = new Set(actions.map((a) => a.id));
   for (const action of incoming.actions) {
-    // Device-pack recall: same stable id updates in place (no duplicate pack rows).
+    // Device-pack / generic-import recall: same stable id updates in place.
     if (
-      action.source === "devicePack" &&
+      (action.source === "devicePack" || action.source === "imported") &&
       existingIds.has(action.id)
     ) {
-      actions = actions.map((a) =>
-        a.id === action.id ? { ...action, updatedAt: stamp } : a,
-      );
-      imported += 1;
-      continue;
+      const existing = actions.find((a) => a.id === action.id);
+      const canReplace =
+        action.source === "devicePack"
+          ? existing?.source === "devicePack"
+          : existing?.source === "imported";
+      if (canReplace) {
+        actions = actions.map((a) =>
+          a.id === action.id ? { ...action, updatedAt: stamp } : a,
+        );
+        imported += 1;
+        continue;
+      }
     }
     let id = action.id;
     if (existingIds.has(id)) {

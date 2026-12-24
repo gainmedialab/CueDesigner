@@ -1,0 +1,22 @@
+{
+  "kind": "osc-library-import",
+  "version": 1,
+  "name": "Sample vendor OSC",
+  "actions": [
+    {
+      "id": "desk.go",
+      "name": "Desk GO",
+      "address": "/desk/go",
+      "args": [{ "type": "i", "value": 1 }],
+      "category": "Desk",
+      "notes": "Companion-style GO"
+    },
+    {
+      "id": "lx.blackout",
+      "name": "LX blackout",
+      "address": "/lx/blackout",
+      "args": ["T"],
+      "category": "Lighting"
+    }
+  ]
+}

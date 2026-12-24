@@ -10,6 +10,7 @@ import {
   findOscTarget,
   formatOscMessagePreview,
   isConsoleNumericDraft,
+  isImportedLibraryAction,
   isWingLibraryAction,
   linkCueOsc,
   liveWingLibraryActionName,
@@ -401,7 +402,11 @@ export function OscLibraryInspector({
                   >
                     <span className="console-picker-label">
                       {a.name}
-                      {isWingLibraryAction(a) ? " · Wing" : ""}
+                      {isWingLibraryAction(a)
+                        ? " · Wing"
+                        : isImportedLibraryAction(a)
+                          ? " · imported"
+                          : ""}
                     </span>
                     <span className="console-picker-meta mono">{a.address}</span>
                   </button>

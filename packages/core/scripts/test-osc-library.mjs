@@ -3,6 +3,9 @@
  *   npm run build -w @cuedesigner/core && node packages/core/scripts/test-osc-library.mjs
  */
 import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 import {
   createOscAction,
   createOscTarget,
@@ -12,7 +15,12 @@ import {
   EMPTY_OSC_LIBRARY,
   encodeOscLibraryDevicePackAction,
   importOscLibraryActions,
+  importOscLibraryFile,
   importWingDevicePackIntoLibrary,
+  importedLibraryActionId,
+  parseOscLibraryFile,
+  parseOscLibraryImportCsv,
+  parseOscLibraryImportJson,
   libraryHasWingDevicePack,
   linkCueOsc,
   normalizeCueOsc,
@@ -29,6 +37,11 @@ import {
   wingPackActionCount,
   WING_PACK_V0,
 } from "../dist/index.js";
+
+const fixturesDir = path.resolve(
+  path.dirname(fileURLToPath(import.meta.url)),
+  "../fixtures",
+);
 
 let seq = 0;
 const idFactory = () => `id_${++seq}`;
@@ -399,6 +412,144 @@ const idFactory = () => `id_${++seq}`;
   const mutePlan = plans.find((p) => p.cueId === "c_pack");
   assert.equal(mutePlan.messages[0].address, "/ch/7/mute");
   assert.equal(WING_PACK_V0.id, "wing");
+}
+
+// A7: generic JSON / CSV import (fixtures) → source imported + stable ids
+{
+  const jsonText = fs.readFileSync(
+    path.join(fixturesDir, "osc-library-import.sample.json"),
+    "utf8",
+  );
+  const csvText = fs.readFileSync(
+    path.join(fixturesDir, "osc-library-import.sample.csv"),
+    "utf8",
+  );
+
+  const jsonParsed = parseOscLibraryImportJson(jsonText, () => "json_lib", () => "t-json");
+  assert.equal(jsonParsed.error, undefined);
+  assert.equal(jsonParsed.library.actions.length, 2);
+  const go = jsonParsed.library.actions.find(
+    (a) => a.id === importedLibraryActionId("desk.go"),
+  );
+  assert.ok(go);
+  assert.equal(go.source, "imported");
+  assert.equal(go.name, "Desk GO");
+  assert.equal(go.address, "/desk/go");
+  assert.deepEqual(go.args, [{ type: "i", value: 1 }]);
+  const blackout = jsonParsed.library.actions.find(
+    (a) => a.id === importedLibraryActionId("lx.blackout"),
+  );
+  assert.ok(blackout);
+  assert.deepEqual(blackout.args, [{ type: "T" }]);
+
+  const csvParsed = parseOscLibraryImportCsv(csvText, () => "csv_lib", () => "t-csv");
+  assert.equal(csvParsed.error, undefined);
+  assert.equal(csvParsed.library.actions.length, 2);
+  const csvGo = csvParsed.library.actions.find(
+    (a) => a.id === importedLibraryActionId("desk.go"),
+  );
+  assert.ok(csvGo);
+  assert.equal(csvGo.source, "imported");
+  assert.deepEqual(csvGo.args, [{ type: "i", value: 1 }]);
+  const csvBlackout = csvParsed.library.actions.find(
+    (a) => a.id === importedLibraryActionId("lx.blackout"),
+  );
+  assert.deepEqual(csvBlackout.args, [{ type: "T" }]);
+
+  const detectedJson = parseOscLibraryFile(
+    jsonText,
+    "osc-library-import.sample.json",
+    () => "det_json",
+  );
+  assert.equal(detectedJson.format, "json");
+  const detectedCsv = parseOscLibraryFile(
+    csvText,
+    "osc-library-import.sample.csv",
+    () => "det_csv",
+  );
+  assert.equal(detectedCsv.format, "csv");
+
+  let dest = EMPTY_OSC_LIBRARY(() => "dest_import");
+  dest = upsertOscAction(
+    dest,
+    createOscAction({
+      id: "personal_go",
+      name: "Personal go",
+      address: "/go",
+      args: [],
+    }),
+  );
+  dest = importWingDevicePackIntoLibrary(dest, () => "t-pack").library;
+  const first = importOscLibraryFile(
+    dest,
+    jsonText,
+    "osc-library-import.sample.json",
+    () => "new_import_id",
+    () => "t-imp1",
+  );
+  assert.equal(first.imported, 2);
+  assert.equal(first.format, "json");
+  assert.ok(first.library.actions.some((a) => a.id === "personal_go"));
+  assert.equal(
+    first.library.actions.filter((a) => a.source === "devicePack").length,
+    wingPackActionCount(),
+    "Wing pack rows survive generic import",
+  );
+  const importedGo = first.library.actions.find(
+    (a) => a.id === importedLibraryActionId("desk.go"),
+  );
+  assert.equal(importedGo.source, "imported");
+
+  const again = importOscLibraryFile(
+    first.library,
+    csvText,
+    "osc-library-import.sample.csv",
+    () => "should_not_dup",
+    () => "t-imp2",
+  );
+  assert.equal(again.imported, 2);
+  assert.equal(
+    again.library.actions.filter((a) => a.source === "imported").length,
+    2,
+    "CSV re-import updates imported ids in place",
+  );
+  const recalled = again.library.actions.find(
+    (a) => a.id === importedLibraryActionId("lx.blackout"),
+  );
+  assert.deepEqual(recalled.args, [{ type: "T" }]);
+
+  const pack = serializeOscLibraryPack(again.library);
+  const roundTrip = deserializeOscLibraryPack(pack, () => "rt");
+  const rtGo = roundTrip.actions.find(
+    (a) => a.id === importedLibraryActionId("desk.go"),
+  );
+  assert.equal(rtGo.source, "imported");
+
+  const derived = parseOscLibraryImportJson(
+    JSON.stringify({
+      actions: [{ name: "Cue next", address: "cue/next", args: [2, 0.5, "GO"] }],
+    }),
+    () => "derived_lib",
+    () => "t-der",
+  );
+  assert.equal(derived.library.actions.length, 1);
+  assert.equal(
+    derived.library.actions[0].id,
+    importedLibraryActionId("cue-next:cue-next"),
+  );
+  assert.equal(derived.library.actions[0].address, "/cue/next");
+  assert.deepEqual(derived.library.actions[0].args, [
+    { type: "i", value: 2 },
+    { type: "f", value: 0.5 },
+    { type: "s", value: "GO" },
+  ]);
+
+  const skipped = parseOscLibraryImportCsv(
+    "name,address,args\n,/,1\nGood,/ok,\n",
+    () => "skip_lib",
+  );
+  assert.equal(skipped.library.actions.length, 1);
+  assert.equal(skipped.skipped, 1);
 }
 
 console.log("test-osc-library: ok");
