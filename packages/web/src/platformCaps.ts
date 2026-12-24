@@ -17,6 +17,11 @@ export function hasOscUdp(): boolean {
   );
 }
 
+/** Desktop UDP probe for project OSC target health. */
+export function hasOscTargetProbe(): boolean {
+  return Boolean(window.cueDesktop?.probeOscTarget);
+}
+
 /** Mic / MIDI / setSinkId need a secure context (HTTPS or localhost). */
 export function isSecureMediaContext(): boolean {
   try {

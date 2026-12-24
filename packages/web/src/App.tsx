@@ -112,6 +112,16 @@ import {
   planConsoleFiresForCrossing,
   encodeOscLibraryDevicePackAction,
   planLibraryOscFiresForCrossing,
+  listLibraryOscSkipsForCrossing,
+  libraryOscSkipLogLine,
+  cueOscArmOnlyChange,
+  departmentLibraryOscArmed,
+  setDepartmentOscArmed,
+  oscTargetHealthFromProbe,
+  oscTargetHealthFromSend,
+  webOscTargetHealth,
+  showModeAllowsLibraryOscFire,
+  canArmLibraryOsc,
   removeLibraryEntry,
   renameLibraryEntry,
   resolveOscAddress,
@@ -140,6 +150,7 @@ import {
   type OscLibrary,
   type OscMessage,
   type OscTarget,
+  type OscTargetHealth,
   type MediaRef,
   type Project,
   type ProjectView,
@@ -277,6 +288,7 @@ import { buildZipBlob, downloadBlob, readZipEntries } from "./zipDownload";
 import {
   devicePickerEmptyLabel,
   hasOscUdp,
+  hasOscTargetProbe,
   supportsAudioOutputSinkId,
 } from "./platformCaps";
 
@@ -545,6 +557,10 @@ export function App() {
   const [midiOutputsIssue, setMidiOutputsIssue] = useState<string | null>(null);
   /** UDP OSC is Electron-only; prefs still apply on web. */
   const oscUdpAvailable = hasOscUdp();
+  const oscTargetProbeAvailable = hasOscTargetProbe();
+  const [oscTargetHealth, setOscTargetHealth] = useState<
+    Record<string, OscTargetHealth>
+  >({});
   /** Session rehearsal loop — not persisted in the project file. */
   const [loopEnabled, setLoopEnabled] = useState(false);
   const [loopMode, setLoopMode] = useState<RehearsalLoopMode>("ab");
@@ -3738,6 +3754,67 @@ export function App() {
     [],
   );
 
+  const probeLibraryOscTarget = useCallback(
+    async (target: OscTarget) => {
+      const desktop = window.cueDesktop;
+      if (!oscTargetProbeAvailable || !desktop?.probeOscTarget) {
+        setOscTargetHealth((prev) => ({
+          ...prev,
+          [target.id]: webOscTargetHealth(target.id, target.host, target.port),
+        }));
+        return;
+      }
+      setOscTargetHealth((prev) => ({
+        ...prev,
+        [target.id]: {
+          targetId: target.id,
+          host: target.host,
+          port: target.port,
+          state: "checking",
+          lastError: null,
+          lastCheckedAt: prev[target.id]?.lastCheckedAt ?? null,
+          detail: "Sending UDP probe…",
+        },
+      }));
+      try {
+        const result = await desktop.probeOscTarget({
+          host: target.host,
+          port: target.port,
+        });
+        setOscTargetHealth((prev) => ({
+          ...prev,
+          [target.id]: oscTargetHealthFromProbe(
+            target.id,
+            target.host,
+            target.port,
+            result,
+          ),
+        }));
+        if (result.error) {
+          appendOscLog(
+            `[health] ${target.name}: unreachable — ${result.error}`,
+          );
+        } else {
+          appendOscLog(
+            `[health] ${target.name}: send OK — ${result.detail}`,
+          );
+        }
+      } catch (err) {
+        const reason = err instanceof Error ? err.message : String(err);
+        setOscTargetHealth((prev) => ({
+          ...prev,
+          [target.id]: oscTargetHealthFromProbe(target.id, target.host, target.port, {
+            sendAccepted: false,
+            replyReceived: false,
+            error: reason,
+            detail: reason,
+          }),
+        }));
+      }
+    },
+    [appendOscLog, oscTargetProbeAvailable],
+  );
+
   /**
    * Send (or dry-run log) OSC messages to an explicit UDP target.
    * Shared by Wing console fire and personal-library OSC fire.
@@ -3747,10 +3824,30 @@ export function App() {
     async (
       messages: OscMessage[],
       context: string,
-      target: { host: string; port: number; dryRun: boolean },
+      target: {
+        host: string;
+        port: number;
+        dryRun: boolean;
+        id?: string;
+      },
       failLabel = "OSC",
     ) => {
       const desktop = window.cueDesktop;
+      const noteHealth = (
+        send: { ok: true } | { ok: false; error: string },
+      ) => {
+        if (!target.id) return;
+        setOscTargetHealth((prev) => ({
+          ...prev,
+          [target.id!]: oscTargetHealthFromSend(
+            prev[target.id!],
+            target.id!,
+            target.host,
+            target.port,
+            send,
+          ),
+        }));
+      };
       for (const msg of messages) {
         const preview = formatOscMessagePreview(msg);
         if (target.dryRun) {
@@ -3759,6 +3856,16 @@ export function App() {
         }
         if (!oscUdpAvailable || !desktop?.sendOsc) {
           appendOscLog(`[skip] ${context}: ${preview} (UDP needs desktop)`);
+          if (target.id) {
+            setOscTargetHealth((prev) => ({
+              ...prev,
+              [target.id!]: webOscTargetHealth(
+                target.id!,
+                target.host,
+                target.port,
+              ),
+            }));
+          }
           continue;
         }
         try {
@@ -3769,6 +3876,7 @@ export function App() {
             packetBase64: uint8ArrayToBase64(packet),
           });
           if (!result.ok) {
+            noteHealth({ ok: false, error: result.error ?? "UDP send failed" });
             appendOscLog(`[fail] ${context}: ${preview} — ${result.error}`);
             const lnaDenied = /EHOSTUNREACH|Local Network/i.test(
               result.error ?? "",
@@ -3780,11 +3888,13 @@ export function App() {
             );
             continue;
           }
+          noteHealth({ ok: true });
           appendOscLog(
             `[sent] ${context}: ${preview} → ${target.host}:${target.port}`,
           );
         } catch (err) {
           const reason = err instanceof Error ? err.message : String(err);
+          noteHealth({ ok: false, error: reason });
           appendOscLog(`[fail] ${context}: ${preview} — ${reason}`);
           setStatus(`${failLabel} send failed: ${reason}`);
         }
@@ -3844,10 +3954,31 @@ export function App() {
         projectRef.current.oscTargets ?? [],
         projectRef.current.defaultOscTargetId,
         encodeOscLibraryDevicePackAction,
+        projectRef.current.departments,
+        editModeRef.current,
+      );
+      const libSkips = listLibraryOscSkipsForCrossing(
+        cues,
+        prevT,
+        nextT,
+        projectRef.current.departments,
+        editModeRef.current,
       );
 
-      if (wingPlans.length === 0 && libPlans.length === 0) return;
+      if (
+        wingPlans.length === 0 &&
+        libPlans.length === 0 &&
+        libSkips.length === 0
+      ) {
+        return;
+      }
       void (async () => {
+        if (!showModeAllowsLibraryOscFire(editModeRef.current)) {
+          appendOscLog("[skip] library OSC blocked by Show Mode gate");
+        }
+        for (const skip of libSkips) {
+          appendOscLog(libraryOscSkipLogLine(skip));
+        }
         for (const plan of wingPlans) {
           for (const w of plan.warnings) {
             appendOscLog(`[warn] ${plan.cueLabel}: ${w}`);
@@ -3870,6 +4001,7 @@ export function App() {
               host: plan.target.host,
               port: plan.target.port,
               dryRun: plan.target.dryRun,
+              id: plan.target.id || undefined,
             },
             "Library OSC",
           );
@@ -6515,8 +6647,13 @@ export function App() {
             defaultTargetId={project.defaultOscTargetId}
             disabled={editsLocked}
             desktopUserData={oscLibrarySource === "userdata"}
+            healthByTargetId={oscTargetHealth}
+            probeAvailable={oscTargetProbeAvailable}
             onLibraryChange={persistOscLibrary}
             onTargetsChange={patchOscTargets}
+            onProbeTarget={(t) => {
+              void probeLibraryOscTarget(t);
+            }}
           />
           <div className="osc-log-disclosure" data-testid="osc-dry-run-log">
             <button
@@ -6895,6 +7032,42 @@ export function App() {
                 <div className="dept-item-actions">
                   <button
                     type="button"
+                    className={`dept-osc-arm${
+                      departmentLibraryOscArmed(d) ? " armed" : " disarmed"
+                    }`}
+                    data-testid="dept-osc-arm"
+                    aria-pressed={departmentLibraryOscArmed(d)}
+                    aria-label={
+                      departmentLibraryOscArmed(d)
+                        ? `Disarm library OSC for ${d.name}`
+                        : `Arm library OSC for ${d.name}`
+                    }
+                    title={
+                      departmentLibraryOscArmed(d)
+                        ? "Library OSC armed for this department — click to disarm (Wing console unchanged)"
+                        : "Library OSC disarmed for this department — click to arm"
+                    }
+                    disabled={!canArmLibraryOsc(editMode)}
+                    onClick={(ev) => {
+                      ev.stopPropagation();
+                      if (!canArmLibraryOsc(editModeRef.current)) return;
+                      const nextArmed = !departmentLibraryOscArmed(d);
+                      setProject((p) =>
+                        touchProject({
+                          ...p,
+                          departments: setDepartmentOscArmed(
+                            p.departments,
+                            d.id,
+                            nextArmed,
+                          ),
+                        }),
+                      );
+                    }}
+                  >
+                    {departmentLibraryOscArmed(d) ? "OSC on" : "OSC off"}
+                  </button>
+                  <button
+                    type="button"
                     className="icon dept-edit"
                     data-testid="dept-edit"
                     aria-pressed={editing}
@@ -7247,6 +7420,15 @@ export function App() {
                         style={{ background: d.color }}
                       />
                       {d.name}
+                      {departmentLibraryOscArmed(d) ? null : (
+                        <span
+                          className="track-osc-disarmed"
+                          data-testid="track-osc-disarmed"
+                          title="Library OSC disarmed for this department"
+                        >
+                          OSC off
+                        </span>
+                      )}
                     </div>
                     <div
                       className="track-lane"
@@ -7268,12 +7450,18 @@ export function App() {
                         .filter((c) => c.departmentId === d.id)
                         .map((c) => {
                           const left = `${timeToLanePercent(c.tAbs, duration)}%`;
+                          const libDisarmed =
+                            Boolean(c.osc) &&
+                            (c.osc?.armed === false ||
+                              !departmentLibraryOscArmed(d));
                           return (
                             <div
                               key={c.id}
-                              className={`cue-marker${selectedCueIds.includes(c.id) ? " selected" : ""}`}
+                              className={`cue-marker${selectedCueIds.includes(c.id) ? " selected" : ""}${libDisarmed ? " osc-disarmed" : ""}`}
                               style={{ left, background: d.color }}
-                              title={`#${c.ordinalGlobal} · ${c.cueNoDept} ${c.label} · ${formatTime(c.tAbs, timeMode, project.settings)}`}
+                              title={`#${c.ordinalGlobal} · ${c.cueNoDept} ${c.label} · ${formatTime(c.tAbs, timeMode, project.settings)}${
+                                libDisarmed ? " · library OSC disarmed" : ""
+                              }`}
                               onPointerDown={(e) => onCuePointerDown(e, c)}
                             >
                               <span className="cue-marker-label" aria-hidden>
@@ -7964,8 +8152,19 @@ export function App() {
                 defaultTargetId={project.defaultOscTargetId}
                 value={selectedCue.osc}
                 disabled={editsLocked}
+                armDisabled={!canArmLibraryOsc(editMode)}
+                departmentArmed={departmentLibraryOscArmed(
+                  project.departments.find(
+                    (d) => d.id === selectedCue.departmentId,
+                  ),
+                )}
                 onChange={(next) => {
-                  if (!allowShowEdit("updateCue", "edit cue")) return;
+                  const armOnly = cueOscArmOnlyChange(selectedCue.osc, next);
+                  if (armOnly) {
+                    if (!canArmLibraryOsc(editModeRef.current)) return;
+                  } else if (!allowShowEdit("updateCue", "edit cue")) {
+                    return;
+                  }
                   setProject((p) =>
                     touchProject({
                       ...p,

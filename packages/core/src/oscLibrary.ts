@@ -7,6 +7,8 @@
  * - Break-link stores a detached address+args snapshot on the cue.
  * - Device-pack actions (A6) carry source: "devicePack" and re-encode from the catalog.
  * - Generic JSON/CSV imports (A7) carry source: "imported" and stable `imported:` ids.
+ * - B1: cue `osc.armed` and department `oscArmed` skip library OSC only.
+ *   Show Mode still allows armed library fire (same operate rule as Wing console).
  */
 
 import {
@@ -15,7 +17,12 @@ import {
   type OscArg,
   type OscMessage,
 } from "./osc.js";
-import type { Cue } from "./types.js";
+import type { Cue, Department } from "./types.js";
+import { departmentLibraryOscArmed } from "./departments.js";
+import {
+  showModeAllowsLibraryOscFire,
+  type AppEditMode,
+} from "./showMode.js";
 
 export const OSC_LIBRARY_FILE_EXTENSION = ".socdlib";
 export const OSC_LIBRARY_KIND = "socdlib" as const;
@@ -658,6 +665,67 @@ export function cueLibraryOscArmed(cue: Cue): boolean {
   return cue.osc.armed !== false;
 }
 
+export function findDepartmentForCue(
+  cue: Cue,
+  departments: readonly Department[] | undefined,
+): Department | undefined {
+  if (!departments) return undefined;
+  return departments.find((d) => d.id === cue.departmentId);
+}
+
+/** Cue armed and its department armed (absent department list = all armed). */
+export function cueLibraryOscArmedForFire(
+  cue: Cue,
+  departments?: readonly Department[],
+): boolean {
+  if (!cueLibraryOscArmed(cue)) return false;
+  if (!departments) return true;
+  return departmentLibraryOscArmed(findDepartmentForCue(cue, departments));
+}
+
+export type LibraryOscSkipReason =
+  | "cue-disarmed"
+  | "department-disarmed"
+  | "show-mode";
+
+export function libraryOscSkipReason(
+  cue: Cue,
+  departments?: readonly Department[],
+  editMode: AppEditMode = "edit",
+): LibraryOscSkipReason | null {
+  if (!cue.osc) return null;
+  if (!showModeAllowsLibraryOscFire(editMode)) return "show-mode";
+  if (cue.osc.armed === false) return "cue-disarmed";
+  if (
+    departments &&
+    !departmentLibraryOscArmed(findDepartmentForCue(cue, departments))
+  ) {
+    return "department-disarmed";
+  }
+  return null;
+}
+
+/** True when only `armed` changed on an otherwise identical library binding. */
+export function cueOscArmOnlyChange(
+  prev: CueOsc | undefined,
+  next: CueOsc | undefined,
+): boolean {
+  if (!prev || !next) return false;
+  if (prev.actionId !== next.actionId) return false;
+  if ((prev.targetId ?? "") !== (next.targetId ?? "")) return false;
+  if (Boolean(prev.detached) !== Boolean(next.detached)) return false;
+  if (JSON.stringify(prev.argOverrides ?? null) !== JSON.stringify(next.argOverrides ?? null)) {
+    return false;
+  }
+  if (JSON.stringify(prev.packParams ?? null) !== JSON.stringify(next.packParams ?? null)) {
+    return false;
+  }
+  if (JSON.stringify(prev.detached ?? null) !== JSON.stringify(next.detached ?? null)) {
+    return false;
+  }
+  return (prev.armed !== false) !== (next.armed !== false);
+}
+
 export type OscLibraryFirePlan = {
   cueId: string;
   cueLabel: string;
@@ -677,9 +745,11 @@ export function planCueLibraryOscFire(
   targets: readonly OscTarget[],
   defaultTargetId?: string,
   encodeDevicePack?: DevicePackEncoder,
+  departments?: readonly Department[],
+  editMode: AppEditMode = "edit",
 ): OscLibraryFirePlan | null {
   if (!cue.osc) return null;
-  if (cue.osc.armed === false) return null;
+  if (libraryOscSkipReason(cue, departments, editMode)) return null;
 
   const warnings: string[] = [];
   const resolved = resolveCueOscAction(cue.osc, library, encodeDevicePack);
@@ -741,6 +811,8 @@ export function planLibraryOscFiresForCrossing(
   targets: readonly OscTarget[],
   defaultTargetId?: string,
   encodeDevicePack?: DevicePackEncoder,
+  departments?: readonly Department[],
+  editMode: AppEditMode = "edit",
 ): OscLibraryFirePlan[] {
   // Local import-free crossing: keep dependency direction core → consoleFire free.
   if (!(Number.isFinite(prevT) && Number.isFinite(nextT))) return [];
@@ -759,10 +831,53 @@ export function planLibraryOscFiresForCrossing(
       targets,
       defaultTargetId,
       encodeDevicePack,
+      departments,
+      editMode,
     );
     if (plan) plans.push(plan);
   }
   return plans;
+}
+
+export type LibraryOscSkip = {
+  cueId: string;
+  cueLabel: string;
+  reason: LibraryOscSkipReason;
+};
+
+/** Crossed library-OSC cues that arm / Show Mode gate skipped. */
+export function listLibraryOscSkipsForCrossing(
+  cues: Cue[],
+  prevT: number,
+  nextT: number,
+  departments?: readonly Department[],
+  editMode: AppEditMode = "edit",
+): LibraryOscSkip[] {
+  if (!(Number.isFinite(prevT) && Number.isFinite(nextT))) return [];
+  if (!(nextT > prevT)) return [];
+  const crossed = cues
+    .filter((c) => c.tAbs > prevT && c.tAbs <= nextT && cueHasLibraryOsc(c))
+    .sort((a, b) => {
+      if (a.tAbs !== b.tAbs) return a.tAbs - b.tAbs;
+      return a.id.localeCompare(b.id);
+    });
+  const skips: LibraryOscSkip[] = [];
+  for (const cue of crossed) {
+    const reason = libraryOscSkipReason(cue, departments, editMode);
+    if (!reason) continue;
+    skips.push({ cueId: cue.id, cueLabel: cue.label, reason });
+  }
+  return skips;
+}
+
+export function libraryOscSkipLogLine(skip: LibraryOscSkip): string {
+  if (skip.reason === "cue-disarmed") {
+    return `[skip] ${skip.cueLabel}: library OSC cue disarmed`;
+  }
+  if (skip.reason === "department-disarmed") {
+    return `[skip] ${skip.cueLabel}: library OSC department disarmed`;
+  }
+  return `[skip] ${skip.cueLabel}: library OSC blocked by Show Mode gate`;
 }
 
 export function summarizeCueOsc(
@@ -783,6 +898,21 @@ export function summarizeCueOsc(
         : "";
   const armed = cueOsc.armed === false ? " · disarmed" : "";
   return `OSC · ${name}${pack}${armed}`;
+}
+
+export function summarizeCueOscArm(
+  cue: Cue,
+  departments?: readonly Department[],
+): string | null {
+  if (!cue.osc) return null;
+  if (cue.osc.armed === false) return "disarmed";
+  if (
+    departments &&
+    !departmentLibraryOscArmed(findDepartmentForCue(cue, departments))
+  ) {
+    return "dept disarmed";
+  }
+  return "armed";
 }
 
 /** Serialize personal library as a `.socdlib` pack. */

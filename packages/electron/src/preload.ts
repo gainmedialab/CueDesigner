@@ -232,6 +232,18 @@ contextBridge.exposeInMainWorld("cueDesktop", {
   }): Promise<{ ok: true } | { ok: false; error: string }> {
     return ipcRenderer.invoke("cue:osc-send", opts);
   },
+  /** UDP health probe for a project OSC target (desktop only). */
+  probeOscTarget(opts: {
+    host: string;
+    port: number;
+  }): Promise<{
+    sendAccepted: boolean;
+    replyReceived: boolean;
+    error: string | null;
+    detail: string;
+  }> {
+    return ipcRenderer.invoke("cue:osc-probe-target", opts);
+  },
   /** Personal OSC library from Electron userData (null json = empty). */
   getOscLibrary(): Promise<
     { ok: true; json: string | null } | { ok: false; error: string }

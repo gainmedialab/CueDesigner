@@ -35,6 +35,9 @@ type Props = {
   defaultTargetId?: string;
   value: CueOsc | undefined;
   disabled?: boolean;
+  /** Arm stays editable in Show Mode (operate / safety). */
+  armDisabled?: boolean;
+  departmentArmed?: boolean;
   onChange: (next: CueOsc | undefined) => void;
 };
 
@@ -153,6 +156,8 @@ export function OscLibraryInspector({
   defaultTargetId,
   value,
   disabled,
+  armDisabled,
+  departmentArmed = true,
   onChange,
 }: Props) {
   const [picking, setPicking] = useState(false);
@@ -175,10 +180,28 @@ export function OscLibraryInspector({
       ? liveWingLibraryActionName(linkedAction, value?.packParams)
       : null;
   const summary = value?.detached
-    ? summarizeCueOsc(value, library)
+    ? (() => {
+        const base = summarizeCueOsc(value, library);
+        if (!base) return null;
+        if (value.armed === false) return `${base} · disarmed`;
+        if (departmentArmed === false) return `${base} · dept disarmed`;
+        return base;
+      })()
     : liveName
-      ? `OSC · ${liveName} · Wing${value?.armed === false ? " · disarmed" : ""}`
-      : summarizeCueOsc(value, library);
+      ? `OSC · ${liveName} · Wing${
+          value?.armed === false
+            ? " · disarmed"
+            : departmentArmed === false
+              ? " · dept disarmed"
+              : ""
+        }`
+      : (() => {
+          const base = summarizeCueOsc(value, library);
+          if (!base) return null;
+          if (value?.armed === false) return base;
+          if (departmentArmed === false) return `${base} · dept disarmed`;
+          return base;
+        })();
   const target = value
     ? findOscTarget(targets, value.targetId, defaultTargetId)
     : undefined;
@@ -287,18 +310,35 @@ export function OscLibraryInspector({
           </div>
 
           <label className="console-param osc-lib-armed">
-            <span>Armed</span>
+            <span>
+              {value.armed !== false ? "Armed" : "Disarmed"}
+            </span>
             <input
               type="checkbox"
-              disabled={disabled}
+              disabled={armDisabled ?? disabled}
               checked={value.armed !== false}
               data-testid="osc-library-armed"
+              aria-label="Cue library OSC armed"
               onChange={(e) => {
-                if (disabled) return;
+                if (armDisabled ?? disabled) return;
                 onChange({ ...value, armed: e.target.checked });
               }}
             />
           </label>
+          {departmentArmed === false ? (
+            <p
+              className="console-inspector-hint"
+              data-testid="osc-library-dept-disarmed"
+            >
+              This department’s library OSC is disarmed — crossing skips this
+              cue even if the cue is armed. Wing console fire is unchanged.
+            </p>
+          ) : null}
+          {value.armed === false ? (
+            <p className="console-inspector-hint" data-testid="osc-library-disarmed-note">
+              Cue disarmed — playhead crossing skips library OSC for this cue.
+            </p>
+          ) : null}
 
           {catalog && packParams && !value.detached ? (
             <div

@@ -32,6 +32,7 @@ import {
   setOscListen,
   shutdownOscUdp,
 } from "./oscUdp";
+import { probeOscTarget } from "./oscTargetProbe";
 
 const isDev = !app.isPackaged;
 const DEV_URL = process.env.CUEDESIGNER_DEV_URL?.trim() || "";
@@ -528,6 +529,19 @@ function wireOscIpc(): void {
         host: typeof raw.host === "string" ? raw.host : "127.0.0.1",
         port: Number.isFinite(port) ? port : 9001,
         packetBase64: raw.packetBase64,
+      });
+    },
+  );
+  ipcMain.handle(
+    "cue:osc-probe-target",
+    async (_event, raw: { host?: unknown; port?: unknown }) => {
+      const port =
+        typeof raw?.port === "number"
+          ? raw.port
+          : Number.parseInt(String(raw?.port ?? ""), 10);
+      return probeOscTarget({
+        host: typeof raw?.host === "string" ? raw.host : "127.0.0.1",
+        port: Number.isFinite(port) ? port : 9001,
       });
     },
   );

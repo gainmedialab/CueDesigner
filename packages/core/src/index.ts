@@ -18,6 +18,7 @@ export * from "./rehearsal.js";
 export * from "./showMode.js";
 export * from "./osc.js";
 export * from "./oscLibrary.js";
+export * from "./oscTargetHealth.js";
 export * from "./oscLibraryImport.js";
 export * from "./oscDevicePack.js";
 export * from "./deskPack.js";

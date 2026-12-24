@@ -20,6 +20,9 @@ assert.match(app, /planLibraryOscFiresForCrossing/);
 assert.match(app, /encodeOscLibraryDevicePackAction/);
 assert.match(app, /persistOscLibrary/);
 assert.match(app, /dispatchOscMessagesToTarget/);
+assert.match(app, /dept-osc-arm/);
+assert.match(app, /listLibraryOscSkipsForCrossing/);
+assert.match(app, /probeLibraryOscTarget/);
 
 const inspector = read("packages/web/src/OscLibraryInspector.tsx");
 assert.match(inspector, /osc-library-inspector/);
@@ -41,6 +44,8 @@ assert.match(manager, /\.csv/);
 assert.match(manager, /osc-library-import/);
 assert.match(manager, /id, name, address, args/);
 assert.match(manager, /Add target/);
+assert.match(manager, /osc-target-health/);
+assert.match(manager, /Probe/);
 
 const prefs = read("packages/web/src/oscLibraryPrefs.ts");
 assert.match(prefs, /cuedesigner\.oscLibrary\.v1/);

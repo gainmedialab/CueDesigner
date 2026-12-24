@@ -56,6 +56,52 @@ export function deleteDepartment(
   return departments.filter((d) => d.id !== id);
 }
 
+/** Absent / true → department library OSC is armed. */
+export function departmentLibraryOscArmed(
+  dept: Pick<Department, "oscArmed"> | undefined,
+): boolean {
+  return dept?.oscArmed !== false;
+}
+
+export function setDepartmentOscArmed(
+  departments: Department[],
+  id: string,
+  armed: boolean,
+): Department[] {
+  return departments.map((d) => {
+    if (d.id !== id) return d;
+    if (armed) {
+      if (d.oscArmed === undefined) return d;
+      const { oscArmed: _drop, ...rest } = d;
+      return rest;
+    }
+    return { ...d, oscArmed: false };
+  });
+}
+
+/** Sanitize departments on load; keep oscArmed only when explicitly false. */
+export function normalizeDepartments(raw: unknown): Department[] {
+  if (!Array.isArray(raw)) return [];
+  const out: Department[] = [];
+  const seen = new Set<string>();
+  for (const item of raw) {
+    if (!item || typeof item !== "object") continue;
+    const d = item as Record<string, unknown>;
+    if (typeof d.id !== "string" || !d.id || seen.has(d.id)) continue;
+    seen.add(d.id);
+    const dept: Department = {
+      id: d.id,
+      name: typeof d.name === "string" && d.name.trim() ? d.name : "Untitled",
+      color: typeof d.color === "string" && d.color ? d.color : "#8b8b8b",
+    };
+    if (typeof d.shortcut === "string" && d.shortcut) dept.shortcut = d.shortcut;
+    if (d.archived === true) dept.archived = true;
+    if (d.oscArmed === false) dept.oscArmed = false;
+    out.push(dept);
+  }
+  return out;
+}
+
 /**
  * True when a department name reads as pyro / SFX (seeded "Pyro/SFX" or
  * custom names like "Pyro", "SFX Controllers"). Used for persistent safety

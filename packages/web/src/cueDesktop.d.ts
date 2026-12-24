@@ -145,6 +145,15 @@ interface CueDesktopBridge {
     port: number;
     packetBase64: string;
   }): Promise<{ ok: true } | { ok: false; error: string }>;
+  probeOscTarget?(opts: {
+    host: string;
+    port: number;
+  }): Promise<{
+    sendAccepted: boolean;
+    replyReceived: boolean;
+    error: string | null;
+    detail: string;
+  }>;
   /** Personal OSC library JSON from Electron userData (`null` = empty). */
   getOscLibrary?(): Promise<
     { ok: true; json: string | null } | { ok: false; error: string }
