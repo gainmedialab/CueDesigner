@@ -49,6 +49,13 @@ export interface Department {
   shortcut?: string;
   /** Soft-deleted departments keep cues but hide from UI */
   archived?: boolean;
+  /**
+   * Library OSC arm for this department.
+   * Absent / true → armed (library cues on this track may fire).
+   * false → skip library OSC for every cue on this department.
+   * Wing console fire is unchanged.
+   */
+  oscArmed?: boolean;
 }
 
 export interface Cue {

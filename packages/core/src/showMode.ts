@@ -91,3 +91,21 @@ export function resolveSharedOpenEditMode(
 export function editModeLabel(mode: AppEditMode): string {
   return mode === "show" ? "Show Mode" : "Edit Mode";
 }
+
+/**
+ * Library OSC live fire follows the existing Show Mode operate rule:
+ * Show Mode locks programming edits; it does not mute armed fire.
+ * Wing console fire already runs in both Edit Mode and Show Mode.
+ * Unarmed cue / department still skip library OSC.
+ */
+export function showModeAllowsLibraryOscFire(_mode: AppEditMode): boolean {
+  return true;
+}
+
+/**
+ * Cue / department library OSC arm is a safety operate control
+ * (same class as Generate Arm), so it stays editable in Show Mode.
+ */
+export function canArmLibraryOsc(_mode: AppEditMode): boolean {
+  return true;
+}

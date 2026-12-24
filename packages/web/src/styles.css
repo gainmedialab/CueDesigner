@@ -1339,6 +1339,43 @@ button.mode-toggle.edit {
   border-bottom: 1px solid rgba(58, 69, 88, 0.35);
 }
 
+.osc-lib-target-health {
+  flex: 1 1 100%;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem 0.5rem;
+  font-size: 0.72rem;
+  color: var(--text-muted);
+}
+
+.osc-lib-target-health-label {
+  font-weight: 600;
+  color: var(--text);
+}
+
+.osc-lib-target-health.state-send_ok .osc-lib-target-health-label {
+  color: #7dcea0;
+}
+
+.osc-lib-target-health.state-unreachable .osc-lib-target-health-label,
+.osc-lib-target-health-error {
+  color: #f0a0a0;
+}
+
+.osc-lib-target-health.state-web_unavailable .osc-lib-target-health-label {
+  color: #e0c36a;
+}
+
+.osc-lib-target-health-error,
+.osc-lib-target-health-detail {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 28rem;
+}
+
 .osc-lib-preview,
 .console-picker-meta.mono,
 .osc-lib-editor .mono {
@@ -2796,6 +2833,32 @@ button kbd {
   gap: 0.2rem;
 }
 
+.dept-osc-arm {
+  font-size: 0.62rem;
+  letter-spacing: 0.02em;
+  padding: 0.12rem 0.32rem;
+  border-radius: 3px;
+  border: 1px solid rgba(58, 69, 88, 0.7);
+  background: rgba(14, 18, 24, 0.55);
+  color: var(--text-muted);
+}
+
+.dept-osc-arm.armed {
+  color: #7dcea0;
+  border-color: rgba(125, 206, 160, 0.45);
+}
+
+.dept-osc-arm.disarmed {
+  color: #f0a0a0;
+  border-color: rgba(240, 160, 160, 0.5);
+}
+
+.track-osc-disarmed {
+  font-size: 0.62rem;
+  color: #f0a0a0;
+  letter-spacing: 0.02em;
+}
+
 .dept-item button.icon {
   padding: 0.15rem 0.35rem;
   font-size: 0.75rem;
@@ -3142,6 +3205,11 @@ button kbd {
   outline: 2px solid #fff;
   outline-offset: 1px;
   z-index: 3;
+}
+
+.cue-marker.osc-disarmed {
+  opacity: 0.55;
+  outline: 1px dashed rgba(240, 160, 160, 0.85);
 }
 
 .playhead {

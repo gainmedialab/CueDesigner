@@ -1,4 +1,5 @@
 import { normalizeConsoleTarget } from "./deskPack.js";
+import { normalizeDepartments } from "./departments.js";
 import {
   normalizeCueOsc,
   normalizeOscTargets,
@@ -250,7 +251,7 @@ export function migrateProjectV1ToV2(raw: Record<string, unknown>): Project {
     createdAt: String(raw.createdAt ?? new Date().toISOString()),
     updatedAt: String(raw.updatedAt ?? new Date().toISOString()),
     settings: normalizeProjectSettings(settingsRaw),
-    departments: raw.departments as Project["departments"],
+    departments: normalizeDepartments(raw.departments),
     consoleTarget: normalizeConsoleTarget(raw.consoleTarget),
     oscTargets,
     ...(defaultOscTargetId ? { defaultOscTargetId } : {}),
@@ -363,7 +364,7 @@ function normalizeProjectV2(raw: Record<string, unknown>): Project {
     createdAt: String(raw.createdAt ?? new Date().toISOString()),
     updatedAt: String(raw.updatedAt ?? new Date().toISOString()),
     settings: normalizeProjectSettings(raw.settings),
-    departments: raw.departments as Project["departments"],
+    departments: normalizeDepartments(raw.departments),
     consoleTarget: normalizeConsoleTarget(raw.consoleTarget),
     oscTargets: normalizeOscTargets(raw.oscTargets),
     ...(typeof raw.defaultOscTargetId === "string" &&

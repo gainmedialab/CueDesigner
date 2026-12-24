@@ -277,6 +277,14 @@ OSC Wing drawer → **Library** → **Import…** accepts a personal `.socdlib` 
 
 Tiny samples: [`packages/core/fixtures/osc-library-import.sample.json`](packages/core/fixtures/osc-library-import.sample.json) and [`packages/core/fixtures/osc-library-import.sample.csv`](packages/core/fixtures/osc-library-import.sample.csv).
 
+## OSC arm + target health
+
+Cue Inspector **Armed** and each department **OSC on / OSC off** skip **library** OSC only (`armed` / `oscArmed` absent means armed). Wing console fire is unchanged.
+
+Show Mode still locks programming edits. Armed library OSC still fires in Show Mode, matching Wing console operate behavior. Cue and department arm stay editable in Show Mode so an operator can disarm without exiting.
+
+OSC Wing → **Targets** → **Probe** is a desktop UDP send check. Most OSC devices never reply, so **Send OK** means the datagram left this machine, not that the desk received it. A failed send shows **Unreachable** and the last error. Web shows that the probe needs the desktop app.
+
 ## Show exports (export-only timings)
 
 Use the top-bar **Export** button. Downloads stay on the machine (browser download / Electron). Live desk GO uses the **Companion** chip above; exports remain one-way cue lists.
@@ -354,7 +362,7 @@ Floor / SM / desk use: lock destructive programming while keeping operate tools.
 | Mode | Behavior |
 |------|----------|
 | **Show Mode** | Blocks create/move/delete cues, Copy to…, department add/rename/recolour/delete, BPM/grid/FPS/TC-offset edits, New, Import audio. **N** / double-click place / cue drag blocked. Banner: **Show Mode — edits locked**. |
-| **Still allowed** | Transport, Follow, zoom, time-display mode, Sync chase, Generate arm, rehearsal loop / countdown, Click, Save / Share / Export, Open / Open shared. |
+| **Still allowed** | Transport, Follow, zoom, time-display mode, Sync chase, Generate arm, library OSC cue/department arm, rehearsal loop / countdown, Click, Save / Share / Export, Open / Open shared. Wing console fire and armed library OSC still run. |
 | **Toggle** | Top-bar **Edit Mode** / **Show Mode** button. Exit asks for confirm. Banner **Exit to Edit Mode** does the same. |
 | **Open shared** | Defaults to Show Mode. Package `preferShowMode: false` opens in Edit Mode. Local **Open** (`.socd`) stays Edit Mode. |
 

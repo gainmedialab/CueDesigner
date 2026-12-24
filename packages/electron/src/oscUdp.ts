@@ -257,17 +257,23 @@ export function sendOscPacket(opts: {
     });
 
     s.bind(0, localBind, () => {
-      s.send(bytes, port, host, (err) => {
-        if (err) {
-          const e = err as NodeJS.ErrnoException;
-          console.warn("[ShowCueDesigner] OSC send error:", e.message);
-          finish({
-            ok: false,
-            error: formatSendError(e, host, port, localBind),
-          });
-          return;
-        }
-        finish({ ok: true });
+      // Connect so ICMP port-unreachable / ECONNREFUSED can surface.
+      // OSC peers still usually stay silent; a quiet success is not a reply.
+      s.connect(port, host, () => {
+        s.send(bytes, (err) => {
+          if (err) {
+            const e = err as NodeJS.ErrnoException;
+            console.warn("[ShowCueDesigner] OSC send error:", e.message);
+            finish({
+              ok: false,
+              error: formatSendError(e, host, port, localBind),
+            });
+            return;
+          }
+          setTimeout(() => {
+            finish({ ok: true });
+          }, 180);
+        });
       });
     });
   });

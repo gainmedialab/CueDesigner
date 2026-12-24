@@ -5,6 +5,8 @@
 import {
   createOscAction,
   createOscTarget,
+  OSC_TARGET_HEALTH_UDP_NOTE,
+  OSC_TARGET_HEALTH_WEB,
   importOscLibraryFile,
   importWingDevicePackIntoLibrary,
   isImportedLibraryAction,
@@ -20,6 +22,8 @@ import {
   type OscArg,
   type OscLibrary,
   type OscTarget,
+  type OscTargetHealth,
+  oscTargetHealthLabel,
 } from "@cuedesigner/core";
 import { useMemo, useRef, useState } from "react";
 
@@ -29,11 +33,14 @@ type Props = {
   defaultTargetId?: string;
   disabled?: boolean;
   desktopUserData?: boolean;
+  healthByTargetId?: Record<string, OscTargetHealth>;
+  probeAvailable?: boolean;
   onLibraryChange: (next: OscLibrary) => void;
   onTargetsChange: (
     targets: OscTarget[],
     defaultTargetId?: string | null,
   ) => void;
+  onProbeTarget?: (target: OscTarget) => void;
 };
 
 function parseArgsDraft(raw: string): OscArg[] {
@@ -92,8 +99,11 @@ export function OscLibraryManager({
   defaultTargetId,
   disabled,
   desktopUserData,
+  healthByTargetId,
+  probeAvailable,
   onLibraryChange,
   onTargetsChange,
+  onProbeTarget,
 }: Props) {
   const [query, setQuery] = useState("");
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -418,9 +428,26 @@ export function OscLibraryManager({
         <div className="osc-group-controls">
           <p className="console-inspector-hint">
             Project UDP destinations for library actions (saved in the .socd).
+            Health is a desktop UDP send check
+            {probeAvailable
+              ? ` — ${OSC_TARGET_HEALTH_UDP_NOTE}`
+              : ` — ${OSC_TARGET_HEALTH_WEB}`}
           </p>
-          {targets.map((t) => (
-            <div key={t.id} className="osc-lib-target-row">
+          {targets.map((t) => {
+            const health = healthByTargetId?.[t.id];
+            const healthLabel = probeAvailable
+              ? oscTargetHealthLabel(health)
+              : oscTargetHealthLabel({
+                  targetId: t.id,
+                  host: t.host,
+                  port: t.port,
+                  state: "web_unavailable",
+                  lastError: OSC_TARGET_HEALTH_WEB,
+                  lastCheckedAt: null,
+                  detail: OSC_TARGET_HEALTH_WEB,
+                });
+            return (
+            <div key={t.id} className="osc-lib-target-row" data-testid={`osc-lib-target-${t.id}`}>
               <label className="grid-field">
                 Name
                 <input
@@ -486,8 +513,51 @@ export function OscLibraryManager({
               >
                 ×
               </button>
+              <div
+                className={`osc-lib-target-health state-${
+                  probeAvailable ? (health?.state ?? "unknown") : "web_unavailable"
+                }`}
+                data-testid="osc-target-health"
+              >
+                <span className="osc-lib-target-health-label">{healthLabel}</span>
+                {health?.lastError ? (
+                  <span
+                    className="osc-lib-target-health-error"
+                    data-testid="osc-target-health-error"
+                    title={health.lastError}
+                  >
+                    {health.lastError}
+                  </span>
+                ) : health?.detail && health.state !== "unknown" ? (
+                  <span className="osc-lib-target-health-detail" title={health.detail}>
+                    {health.detail}
+                  </span>
+                ) : !probeAvailable ? (
+                  <span className="osc-lib-target-health-detail">
+                    {OSC_TARGET_HEALTH_WEB}
+                  </span>
+                ) : (
+                  <span className="osc-lib-target-health-detail">
+                    Not checked yet
+                  </span>
+                )}
+                <button
+                  type="button"
+                  data-testid="osc-target-probe"
+                  disabled={!probeAvailable || health?.state === "checking"}
+                  title={
+                    probeAvailable
+                      ? "Send a UDP probe. OSC targets may not reply."
+                      : OSC_TARGET_HEALTH_WEB
+                  }
+                  onClick={() => onProbeTarget?.(t)}
+                >
+                  Probe
+                </button>
+              </div>
             </div>
-          ))}
+            );
+          })}
           <button
             type="button"
             className="console-add"
