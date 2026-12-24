@@ -258,6 +258,25 @@ Open the **Companion** chip for Listen / Record-from-GO / Desk GO send; use **OS
 
 **Web test hook:** `window.dispatchEvent(new CustomEvent('cuedesigner-osc', { detail: { address: '/cuedesigner/record' } }))`.
 
+## OSC library import (JSON / CSV)
+
+OSC Wing drawer → **Library** → **Import…** accepts a personal `.socdlib` pack, or a generic vendor file. Generic rows land as `source: imported` with stable ids (`imported:<id>`). Re-importing the same file updates those rows in place. Share or recall a full library (personal + Wing pack + imported) with **Export .socdlib**.
+
+**JSON** (`kind: "osc-library-import"`, version 1), a bare `{ "actions": [...] }`, or a top-level array:
+
+| Field | Required | Notes |
+|-------|----------|--------|
+| `id` | no | Stable key; omitted ids are derived from name + address |
+| `name` | yes | Library label |
+| `address` | yes | OSC path (`/` added if missing) |
+| `args` | no | Typed `{ "type": "i"\|"f"\|"s"\|"T"\|"F"\|"N", "value"? }`, primitives, or a space-separated editor string |
+| `category` | no | Search / grouping |
+| `notes` | no | Free text |
+
+**CSV** header (case-insensitive): `id,name,address,args,category,notes`. `name` and `address` are required. `args` uses the same tokens as the library editor (ints, floats, quoted strings, `T` / `F` / `N`).
+
+Tiny samples: [`packages/core/fixtures/osc-library-import.sample.json`](packages/core/fixtures/osc-library-import.sample.json) and [`packages/core/fixtures/osc-library-import.sample.csv`](packages/core/fixtures/osc-library-import.sample.csv).
+
 ## Show exports (export-only timings)
 
 Use the top-bar **Export** button. Downloads stay on the machine (browser download / Electron). Live desk GO uses the **Companion** chip above; exports remain one-way cue lists.

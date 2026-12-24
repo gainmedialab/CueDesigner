@@ -163,7 +163,7 @@ export const HELP_SECTIONS: HelpSection[] = [
     ],
     bullets: [
       "OSC Wing → Desk: Behringer Wing Target / Wing IP / UDP port (default 2223) / Dry-run",
-      "OSC drawer → Library: personal OSC actions (desktop userData / web localStorage); Targets: project UDP destinations saved in the .socd; Export/Import .socdlib; Import Wing pack loads the in-app Wing catalog into the library (recall on any project; point a Target at Wing IP:2223)",
+      "OSC drawer → Library: personal OSC actions (desktop userData / web localStorage); Targets: project UDP destinations saved in the .socd; Export/Import .socdlib; Import… also loads generic JSON (`kind: osc-library-import`) or CSV columns id, name, address, args, category, notes (`source: imported`, stable ids); Import Wing pack loads the in-app Wing catalog into the library (recall on any project; point a Target at Wing IP:2223)",
       "Companion chip → Listen, Port, Record from GO, path, Send, Host, Out, Desk GO",
       "OSC log ▾ lives under OSC Wing (collapsed by default; Window → OSC Log… opens it)",
       "Cue Inspector → OSC library: attach a personal or Wing pack action + target; pack params (channel, mute, …); Armed flag; Break link freezes a detached snapshot",
