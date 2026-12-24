@@ -1,5 +1,9 @@
 import { normalizeConsoleTarget } from "./deskPack.js";
 import {
+  normalizeCueOsc,
+  normalizeOscTargets,
+} from "./oscLibrary.js";
+import {
   clampBpm,
   clampMetronomeVolume,
   clampTimelineZoom,
@@ -25,6 +29,22 @@ import {
   type SongTiming,
   type TempoEvent,
 } from "./types.js";
+
+/** Sanitize cue.osc on load; leave other cue fields intact. */
+function normalizeProjectCues(raw: unknown): Cue[] {
+  if (!Array.isArray(raw)) return [];
+  return raw.map((item) => {
+    const cue = item as Cue;
+    if (!cue || typeof cue !== "object") return cue;
+    const osc = normalizeCueOsc((cue as { osc?: unknown }).osc);
+    if (osc) return { ...cue, osc };
+    if ("osc" in cue) {
+      const { osc: _drop, ...rest } = cue as Cue & { osc?: unknown };
+      return rest as Cue;
+    }
+    return cue;
+  });
+}
 
 export class PersistError extends Error {
   constructor(message: string) {
@@ -212,10 +232,17 @@ export function migrateProjectV1ToV2(raw: Record<string, unknown>): Project {
     media,
     timing: normalizeSongTiming(settingsRaw),
     timecode: { tcStartSec: finiteNonNeg(settingsRaw.showTcOffsetSec) },
-    cues: raw.cues as Cue[],
+    cues: normalizeProjectCues(raw.cues),
     sections: normalizeSections(raw.sections),
   };
   const setlist = createSetlist("Default Setlist", [song.id]);
+  const oscTargets = normalizeOscTargets(raw.oscTargets);
+  const defaultOscTargetId =
+    typeof raw.defaultOscTargetId === "string" &&
+    raw.defaultOscTargetId &&
+    oscTargets.some((t) => t.id === raw.defaultOscTargetId)
+      ? (raw.defaultOscTargetId as string)
+      : undefined;
   return {
     schemaVersion: PROJECT_SCHEMA_VERSION,
     id: raw.id as string,
@@ -225,6 +252,8 @@ export function migrateProjectV1ToV2(raw: Record<string, unknown>): Project {
     settings: normalizeProjectSettings(settingsRaw),
     departments: raw.departments as Project["departments"],
     consoleTarget: normalizeConsoleTarget(raw.consoleTarget),
+    oscTargets,
+    ...(defaultOscTargetId ? { defaultOscTargetId } : {}),
     songs: [song],
     setlists: [setlist],
     activeSetlistId: setlist.id,
@@ -246,7 +275,7 @@ function normalizeSong(raw: unknown, index: number): Song {
     media: normalizeMedia(s.media),
     timing: normalizeSongTiming(s.timing),
     timecode: { tcStartSec: finiteNonNeg(timecode.tcStartSec) },
-    cues: Array.isArray(s.cues) ? (s.cues as Cue[]) : [],
+    cues: normalizeProjectCues(s.cues),
     sections: normalizeSections(s.sections),
   };
   if (typeof s.notes === "string") song.notes = s.notes;
@@ -336,6 +365,14 @@ function normalizeProjectV2(raw: Record<string, unknown>): Project {
     settings: normalizeProjectSettings(raw.settings),
     departments: raw.departments as Project["departments"],
     consoleTarget: normalizeConsoleTarget(raw.consoleTarget),
+    oscTargets: normalizeOscTargets(raw.oscTargets),
+    ...(typeof raw.defaultOscTargetId === "string" &&
+    raw.defaultOscTargetId &&
+    normalizeOscTargets(raw.oscTargets).some(
+      (t) => t.id === raw.defaultOscTargetId,
+    )
+      ? { defaultOscTargetId: raw.defaultOscTargetId as string }
+      : {}),
     songs,
     setlists,
     activeSetlistId,

@@ -232,6 +232,18 @@ contextBridge.exposeInMainWorld("cueDesktop", {
   }): Promise<{ ok: true } | { ok: false; error: string }> {
     return ipcRenderer.invoke("cue:osc-send", opts);
   },
+  /** Personal OSC library from Electron userData (null json = empty). */
+  getOscLibrary(): Promise<
+    { ok: true; json: string | null } | { ok: false; error: string }
+  > {
+    return ipcRenderer.invoke("cue:osc-library-get");
+  },
+  /** Persist personal OSC library JSON into userData. */
+  setOscLibrary(opts: {
+    json: string;
+  }): Promise<{ ok: true } | { ok: false; error: string }> {
+    return ipcRenderer.invoke("cue:osc-library-set", opts);
+  },
   /** Re-run Sequoia Local Network consent triggers (macOS). */
   requestLocalNetworkAccess(opts?: {
     force?: boolean;

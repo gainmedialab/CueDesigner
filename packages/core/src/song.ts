@@ -374,6 +374,8 @@ export function projectViewForSong(
     sections: song.sections,
     media: song.media,
     consoleTarget: project.consoleTarget,
+    oscTargets: project.oscTargets,
+    defaultOscTargetId: project.defaultOscTargetId,
     songId: song.id,
     songName: song.name,
   };
@@ -486,6 +488,8 @@ export function applyProjectView(
     project.name === view.name &&
     project.departments === view.departments &&
     project.consoleTarget === view.consoleTarget &&
+    project.oscTargets === view.oscTargets &&
+    project.defaultOscTargetId === view.defaultOscTargetId &&
     project.updatedAt === view.updatedAt;
   if (unchanged) return project;
 
@@ -496,6 +500,8 @@ export function applyProjectView(
     settings,
     departments: view.departments,
     consoleTarget: view.consoleTarget,
+    oscTargets: view.oscTargets,
+    defaultOscTargetId: view.defaultOscTargetId,
     setlists,
     songs:
       nextSong === song

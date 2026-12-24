@@ -1,5 +1,5 @@
 import { withCopiedCueExtras } from "./deskPack.js";
-import type { Cue, CueConsole, Department } from "./types.js";
+import type { Cue, CueConsole, CueOsc, Department } from "./types.js";
 
 /** Trim + collapse whitespace for a per-department cue number. */
 export function normalizeDeptCueNumber(raw: string): string {
@@ -32,6 +32,8 @@ export function createCue(input: {
   fields?: Cue["fields"];
   /** Optional ordered console actions (Wing pack, etc.). */
   console?: CueConsole;
+  /** Optional personal-library OSC binding. */
+  osc?: CueOsc;
 }): Omit<Cue, "ordinalGlobal"> {
   return {
     id: input.id,
@@ -43,6 +45,7 @@ export function createCue(input: {
     fadeSec: input.fadeSec,
     fields: input.fields,
     console: input.console,
+    osc: input.osc,
   };
 }
 

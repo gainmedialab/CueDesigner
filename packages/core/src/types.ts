@@ -1,9 +1,10 @@
 import type { ConsoleTarget, CueConsole } from "./deskPack.js";
+import type { CueOsc, OscTarget } from "./oscLibrary.js";
 
 /** Schema version for project migrations. */
 export const PROJECT_SCHEMA_VERSION = 2 as const;
 
-export type { ConsoleTarget, CueConsole };
+export type { ConsoleTarget, CueConsole, CueOsc, OscTarget };
 
 export type FrameRate =
   | 23.976
@@ -70,6 +71,11 @@ export interface Cue {
    * Omitted on legacy cues; older builds ignore unknown keys.
    */
   console?: CueConsole;
+  /**
+   * Optional personal-library OSC binding (actionId + target / overrides).
+   * Break-link stores a detached snapshot on the cue.
+   */
+  osc?: CueOsc;
 }
 
 /** Magnetic grid resolution for cue snap / overlay. */
@@ -246,6 +252,13 @@ export interface Project {
    * Absent on legacy files — normalized to defaults on load.
    */
   consoleTarget?: ConsoleTarget;
+  /**
+   * UDP destinations for personal-library OSC actions (saved with the show).
+   * Absent on legacy files — normalized to [].
+   */
+  oscTargets?: OscTarget[];
+  /** Preferred OscTarget.id when a cue omits targetId. */
+  defaultOscTargetId?: string;
   songs: Song[];
   setlists: Setlist[];
   activeSetlistId: string;
@@ -274,6 +287,8 @@ export interface ProjectView {
   sections: Section[];
   media: MediaRef | null;
   consoleTarget?: ConsoleTarget;
+  oscTargets?: OscTarget[];
+  defaultOscTargetId?: string;
   /** Song this view projects. */
   songId: string;
   songName: string;

@@ -145,6 +145,14 @@ interface CueDesktopBridge {
     port: number;
     packetBase64: string;
   }): Promise<{ ok: true } | { ok: false; error: string }>;
+  /** Personal OSC library JSON from Electron userData (`null` = empty). */
+  getOscLibrary?(): Promise<
+    { ok: true; json: string | null } | { ok: false; error: string }
+  >;
+  /** Persist personal OSC library JSON into Electron userData. */
+  setOscLibrary?(opts: {
+    json: string;
+  }): Promise<{ ok: true } | { ok: false; error: string }>;
   /** Re-arm macOS Sequoia Local Network Allow triggers. */
   requestLocalNetworkAccess?(opts?: {
     force?: boolean;

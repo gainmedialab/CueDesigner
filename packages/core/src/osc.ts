@@ -57,11 +57,18 @@ export type OscMessage = {
 
 export type OscTransportCommand = "play" | "pause" | "stop" | "toggle";
 
-export type OscAction =
+/**
+ * Companion / desk → app command resolved from an inbound address.
+ * Distinct from library `OscAction` (reusable outbound OSC recipes).
+ */
+export type OscInboundAction =
   | { type: "recordCue"; bypassSnap: boolean }
   | { type: "transport"; command: OscTransportCommand }
   | { type: "deskGo" }
   | { type: "unknown"; address: string };
+
+/** @deprecated Use OscInboundAction — kept as alias during library rollout. */
+export type OscActionResolved = OscInboundAction;
 
 export type OscResolveOptions = {
   /**
@@ -87,7 +94,7 @@ export function normalizeOscAddress(raw: string): string {
 export function resolveOscAddress(
   address: string,
   opts: OscResolveOptions = {},
-): OscAction {
+): OscInboundAction {
   const path = normalizeOscAddress(address);
   const recordFromGo = opts.recordFromGo !== false;
 
@@ -253,7 +260,7 @@ export function decodeOscPacket(buf: Uint8Array): OscMessage | null {
 export function resolveOscPacket(
   buf: Uint8Array,
   opts: OscResolveOptions = {},
-): OscAction | null {
+): OscInboundAction | null {
   const msg = decodeOscPacket(buf);
   if (!msg) return null;
   return resolveOscAddress(msg.address, opts);

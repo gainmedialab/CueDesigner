@@ -539,6 +539,49 @@ function wireOscIpc(): void {
   ipcMain.handle("cue:open-local-network-settings", async () =>
     openLocalNetworkSettings(),
   );
+
+  // Personal OSC library — JSON file in Electron userData (hybrid storage).
+  ipcMain.handle("cue:osc-library-get", async () => {
+    try {
+      const filePath = oscLibraryUserDataPath();
+      const raw = await fsp.readFile(filePath, "utf8");
+      return { ok: true as const, json: raw };
+    } catch (err) {
+      const code =
+        err && typeof err === "object" && "code" in err
+          ? String((err as { code?: unknown }).code)
+          : "";
+      if (code === "ENOENT") {
+        return { ok: true as const, json: null };
+      }
+      const message = err instanceof Error ? err.message : String(err);
+      return { ok: false as const, error: message };
+    }
+  });
+  ipcMain.handle(
+    "cue:osc-library-set",
+    async (_event, raw: { json?: unknown }) => {
+      if (typeof raw?.json !== "string") {
+        return { ok: false as const, error: "Missing json" };
+      }
+      try {
+        // Validate JSON before writing so we never corrupt the store with garbage.
+        JSON.parse(raw.json);
+        const filePath = oscLibraryUserDataPath();
+        await fsp.mkdir(path.dirname(filePath), { recursive: true });
+        await fsp.writeFile(filePath, raw.json, "utf8");
+        return { ok: true as const };
+      } catch (err) {
+        const message = err instanceof Error ? err.message : String(err);
+        return { ok: false as const, error: message };
+      }
+    },
+  );
+}
+
+/** Durable personal OSC library path: `<userData>/osc-library.json`. */
+function oscLibraryUserDataPath(): string {
+  return path.join(app.getPath("userData"), "osc-library.json");
 }
 
 // ── Application / window menus (macOS menu bar + Win/Linux window menu) ─

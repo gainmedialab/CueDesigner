@@ -1,0 +1,448 @@
+/**
+ * OSC drawer — personal library actions + project UDP targets (A2–A3).
+ * Desktop stores the library in userData; web uses localStorage.
+ */
+import {
+  createOscAction,
+  createOscTarget,
+  deserializeOscLibraryPack,
+  importOscLibraryActions,
+  OSC_LIBRARY_FILE_EXTENSION,
+  removeOscAction,
+  searchOscActions,
+  serializeOscLibraryPack,
+  upsertOscAction,
+  type OscAction,
+  type OscArg,
+  type OscLibrary,
+  type OscTarget,
+} from "@cuedesigner/core";
+import { useMemo, useRef, useState } from "react";
+
+type Props = {
+  library: OscLibrary;
+  targets: readonly OscTarget[];
+  defaultTargetId?: string;
+  disabled?: boolean;
+  desktopUserData?: boolean;
+  onLibraryChange: (next: OscLibrary) => void;
+  onTargetsChange: (
+    targets: OscTarget[],
+    defaultTargetId?: string | null,
+  ) => void;
+};
+
+function parseArgsDraft(raw: string): OscArg[] {
+  const trimmed = raw.trim();
+  if (!trimmed) return [];
+  // Simple: space-separated tokens; ints / floats / quoted strings / T F N
+  const tokens = trimmed.match(/(?:[^\s"]+|"[^"]*")+/g) ?? [];
+  const args: OscArg[] = [];
+  for (const tok of tokens) {
+    if (tok === "T") {
+      args.push({ type: "T" });
+      continue;
+    }
+    if (tok === "F") {
+      args.push({ type: "F" });
+      continue;
+    }
+    if (tok === "N") {
+      args.push({ type: "N" });
+      continue;
+    }
+    if (
+      (tok.startsWith('"') && tok.endsWith('"')) ||
+      (tok.startsWith("'") && tok.endsWith("'"))
+    ) {
+      args.push({ type: "s", value: tok.slice(1, -1) });
+      continue;
+    }
+    if (/^[+-]?\d+$/.test(tok)) {
+      args.push({ type: "i", value: Number.parseInt(tok, 10) });
+      continue;
+    }
+    const f = Number.parseFloat(tok);
+    if (Number.isFinite(f) && /[.]/.test(tok)) {
+      args.push({ type: "f", value: f });
+      continue;
+    }
+    args.push({ type: "s", value: tok });
+  }
+  return args;
+}
+
+function formatArgsDraft(args: OscArg[]): string {
+  return args
+    .map((a) => {
+      if (a.type === "s") return JSON.stringify(a.value);
+      if (a.type === "i" || a.type === "f") return String(a.value);
+      return a.type;
+    })
+    .join(" ");
+}
+
+export function OscLibraryManager({
+  library,
+  targets,
+  defaultTargetId,
+  disabled,
+  desktopUserData,
+  onLibraryChange,
+  onTargetsChange,
+}: Props) {
+  const [query, setQuery] = useState("");
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [nameDraft, setNameDraft] = useState("");
+  const [addressDraft, setAddressDraft] = useState("/");
+  const [argsDraft, setArgsDraft] = useState("");
+  const [creating, setCreating] = useState(false);
+  const fileRef = useRef<HTMLInputElement>(null);
+
+  const hits = useMemo(
+    () => searchOscActions(library.actions, query),
+    [library.actions, query],
+  );
+
+  const beginCreate = () => {
+    setCreating(true);
+    setEditingId(null);
+    setNameDraft("New action");
+    setAddressDraft("/");
+    setArgsDraft("");
+  };
+
+  const beginEdit = (action: OscAction) => {
+    setCreating(false);
+    setEditingId(action.id);
+    setNameDraft(action.name);
+    setAddressDraft(action.address);
+    setArgsDraft(formatArgsDraft(action.args));
+  };
+
+  const commitEditor = () => {
+    if (disabled) return;
+    const name = nameDraft.trim() || "OSC action";
+    const address = addressDraft.trim() || "/";
+    const args = parseArgsDraft(argsDraft);
+    if (creating) {
+      const action = createOscAction({
+        id: crypto.randomUUID(),
+        name,
+        address,
+        args,
+      });
+      onLibraryChange(upsertOscAction(library, action));
+    } else if (editingId) {
+      const prev = library.actions.find((a) => a.id === editingId);
+      if (!prev) return;
+      onLibraryChange(
+        upsertOscAction(
+          library,
+          createOscAction({
+            id: editingId,
+            name,
+            address,
+            args,
+            category: prev.category,
+            notes: prev.notes,
+          }),
+        ),
+      );
+    }
+    setCreating(false);
+    setEditingId(null);
+  };
+
+  const addTarget = () => {
+    if (disabled) return;
+    const t = createOscTarget({
+      id: crypto.randomUUID(),
+      name: `Target ${targets.length + 1}`,
+      host: "127.0.0.1",
+      port: 9001,
+      dryRun: true,
+    });
+    const next = [...targets, t];
+    onTargetsChange(next, defaultTargetId ?? t.id);
+  };
+
+  const patchTarget = (id: string, patch: Partial<OscTarget>) => {
+    if (disabled) return;
+    const next = targets.map((t) => (t.id === id ? { ...t, ...patch } : t));
+    onTargetsChange(next, defaultTargetId);
+  };
+
+  const removeTarget = (id: string) => {
+    if (disabled) return;
+    const next = targets.filter((t) => t.id !== id);
+    const nextDefault =
+      defaultTargetId === id ? (next[0]?.id ?? null) : defaultTargetId ?? null;
+    onTargetsChange(next, nextDefault);
+  };
+
+  const exportLib = () => {
+    const json = serializeOscLibraryPack(library);
+    const blob = new Blob([json], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `${library.name.replace(/\s+/g, "-") || "osc-library"}${OSC_LIBRARY_FILE_EXTENSION}`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const importLib = async (file: File) => {
+    if (disabled) return;
+    const text = await file.text();
+    const incoming = deserializeOscLibraryPack(text, () => crypto.randomUUID());
+    const { library: next, imported } = importOscLibraryActions(
+      library,
+      incoming,
+      () => crypto.randomUUID(),
+    );
+    onLibraryChange(next);
+    setQuery("");
+    if (imported === 0) {
+      /* keep quiet — empty pack */
+    }
+  };
+
+  return (
+    <div className="osc-lib-manager" data-testid="osc-library-manager">
+      <div className="osc-group osc-group-library">
+        <span className="osc-group-label">Library</span>
+        <div className="osc-group-controls osc-lib-controls">
+          <p className="console-inspector-hint">
+            Personal OSC actions
+            {desktopUserData
+              ? " (desktop userData)"
+              : " (this browser profile)"}
+            . Export/import {OSC_LIBRARY_FILE_EXTENSION}.
+          </p>
+          <input
+            type="search"
+            className="console-picker-search"
+            placeholder="Search actions…"
+            value={query}
+            aria-label="Search personal OSC library"
+            data-testid="osc-library-search"
+            onChange={(e) => setQuery(e.target.value)}
+          />
+          <ul className="osc-lib-action-list" data-testid="osc-library-actions">
+            {hits.length === 0 ? (
+              <li className="console-picker-empty">No actions yet</li>
+            ) : (
+              hits.map((a) => (
+                <li key={a.id} className="osc-lib-action-row">
+                  <button
+                    type="button"
+                    className="osc-lib-action-select"
+                    disabled={disabled}
+                    onClick={() => beginEdit(a)}
+                  >
+                    <span>{a.name}</span>
+                    <span className="mono">{a.address}</span>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={disabled}
+                    title="Delete action"
+                    onClick={() =>
+                      onLibraryChange(removeOscAction(library, a.id))
+                    }
+                  >
+                    ×
+                  </button>
+                </li>
+              ))
+            )}
+          </ul>
+          {creating || editingId ? (
+            <div className="osc-lib-editor" data-testid="osc-library-editor">
+              <label className="console-param">
+                Name
+                <input
+                  type="text"
+                  value={nameDraft}
+                  disabled={disabled}
+                  onChange={(e) => setNameDraft(e.target.value)}
+                />
+              </label>
+              <label className="console-param">
+                Address
+                <input
+                  type="text"
+                  className="mono"
+                  value={addressDraft}
+                  disabled={disabled}
+                  spellCheck={false}
+                  onChange={(e) => setAddressDraft(e.target.value)}
+                />
+              </label>
+              <label className="console-param">
+                Args
+                <input
+                  type="text"
+                  className="mono"
+                  value={argsDraft}
+                  disabled={disabled}
+                  spellCheck={false}
+                  placeholder='e.g. 1 or "GO" or T'
+                  title="Space-separated: ints, floats, quoted strings, T/F/N"
+                  onChange={(e) => setArgsDraft(e.target.value)}
+                />
+              </label>
+              <div className="console-action-tools">
+                <button
+                  type="button"
+                  disabled={disabled}
+                  data-testid="osc-library-save-action"
+                  onClick={commitEditor}
+                >
+                  Save
+                </button>
+                <button
+                  type="button"
+                  className="console-cancel"
+                  onClick={() => {
+                    setCreating(false);
+                    setEditingId(null);
+                  }}
+                >
+                  Cancel
+                </button>
+              </div>
+            </div>
+          ) : (
+            <div className="console-action-tools">
+              <button
+                type="button"
+                className="console-add"
+                disabled={disabled}
+                data-testid="osc-library-new-action"
+                onClick={beginCreate}
+              >
+                New action…
+              </button>
+              <button
+                type="button"
+                disabled={library.actions.length === 0}
+                data-testid="osc-library-export"
+                onClick={exportLib}
+              >
+                Export{OSC_LIBRARY_FILE_EXTENSION}
+              </button>
+              <button
+                type="button"
+                disabled={disabled}
+                data-testid="osc-library-import"
+                onClick={() => fileRef.current?.click()}
+              >
+                Import…
+              </button>
+              <input
+                ref={fileRef}
+                type="file"
+                accept={`${OSC_LIBRARY_FILE_EXTENSION},.json,application/json`}
+                hidden
+                onChange={(e) => {
+                  const file = e.target.files?.[0];
+                  e.target.value = "";
+                  if (file) void importLib(file);
+                }}
+              />
+            </div>
+          )}
+        </div>
+      </div>
+
+      <div className="osc-group osc-group-targets" data-testid="osc-lib-targets">
+        <span className="osc-group-label">Targets</span>
+        <div className="osc-group-controls">
+          <p className="console-inspector-hint">
+            Project UDP destinations for library actions (saved in the .socd).
+          </p>
+          {targets.map((t) => (
+            <div key={t.id} className="osc-lib-target-row">
+              <label className="grid-field">
+                Name
+                <input
+                  type="text"
+                  value={t.name}
+                  disabled={disabled}
+                  onChange={(e) => patchTarget(t.id, { name: e.target.value })}
+                />
+              </label>
+              <label className="grid-field">
+                Host
+                <input
+                  type="text"
+                  className="osc-host-input"
+                  value={t.host}
+                  disabled={disabled}
+                  spellCheck={false}
+                  onChange={(e) => patchTarget(t.id, { host: e.target.value })}
+                />
+              </label>
+              <label className="grid-field">
+                Port
+                <input
+                  type="number"
+                  className="osc-port-input"
+                  min={1}
+                  max={65535}
+                  value={t.port}
+                  disabled={disabled}
+                  onChange={(e) =>
+                    patchTarget(t.id, {
+                      port: Number(e.target.value) || 9001,
+                    })
+                  }
+                />
+              </label>
+              <label className="grid-field osc-arm">
+                <input
+                  type="checkbox"
+                  checked={t.dryRun}
+                  disabled={disabled}
+                  onChange={(e) =>
+                    patchTarget(t.id, { dryRun: e.target.checked })
+                  }
+                />
+                Dry-run
+              </label>
+              <label className="grid-field osc-arm">
+                <input
+                  type="radio"
+                  name="osc-default-target"
+                  checked={defaultTargetId === t.id}
+                  disabled={disabled}
+                  onChange={() => onTargetsChange([...targets], t.id)}
+                />
+                Default
+              </label>
+              <button
+                type="button"
+                disabled={disabled}
+                title="Remove target"
+                onClick={() => removeTarget(t.id)}
+              >
+                ×
+              </button>
+            </div>
+          ))}
+          <button
+            type="button"
+            className="console-add"
+            disabled={disabled}
+            data-testid="osc-library-add-target"
+            onClick={addTarget}
+          >
+            Add target…
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
