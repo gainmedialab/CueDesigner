@@ -1,3 +1,4 @@
+import { normalizeAudioIoProjectOverrides } from "./audioIo.js";
 import { normalizeConsoleTarget } from "./deskPack.js";
 import { normalizeDepartments } from "./departments.js";
 import {
@@ -244,6 +245,7 @@ export function migrateProjectV1ToV2(raw: Record<string, unknown>): Project {
     oscTargets.some((t) => t.id === raw.defaultOscTargetId)
       ? (raw.defaultOscTargetId as string)
       : undefined;
+  const audioIo = normalizeAudioIoProjectOverrides(raw.audioIo);
   return {
     schemaVersion: PROJECT_SCHEMA_VERSION,
     id: raw.id as string,
@@ -255,6 +257,7 @@ export function migrateProjectV1ToV2(raw: Record<string, unknown>): Project {
     consoleTarget: normalizeConsoleTarget(raw.consoleTarget),
     oscTargets,
     ...(defaultOscTargetId ? { defaultOscTargetId } : {}),
+    ...(audioIo ? { audioIo } : {}),
     songs: [song],
     setlists: [setlist],
     activeSetlistId: setlist.id,
@@ -357,6 +360,7 @@ function normalizeProjectV2(raw: Record<string, unknown>): Project {
       )
       ? raw.activeItemId
       : undefined;
+  const audioIo = normalizeAudioIoProjectOverrides(raw.audioIo);
   return {
     schemaVersion: PROJECT_SCHEMA_VERSION,
     id: raw.id as string,
@@ -374,6 +378,7 @@ function normalizeProjectV2(raw: Record<string, unknown>): Project {
     )
       ? { defaultOscTargetId: raw.defaultOscTargetId as string }
       : {}),
+    ...(audioIo ? { audioIo } : {}),
     songs,
     setlists,
     activeSetlistId,

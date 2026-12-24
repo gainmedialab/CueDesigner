@@ -4671,3 +4671,124 @@ button kbd {
   margin-left: 0.25rem;
   padding: 0 0.3rem;
 }
+
+/* Window → Audio I/O… — four-slot desktop routing. */
+.audio-io-panel {
+  position: fixed;
+  top: 5.25rem;
+  right: calc(var(--chrome-pad-x) + 0.5rem);
+  z-index: 46;
+  width: min(44rem, calc(100vw - 2rem));
+  max-height: min(82vh, 40rem);
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+  padding: 0.65rem 0.75rem 0.8rem;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: #161c26;
+  box-shadow:
+    0 16px 36px rgba(0, 0, 0, 0.55),
+    0 0 0 1px rgba(255, 255, 255, 0.04);
+}
+
+.audio-io-panel.focused {
+  border-color: rgba(61, 139, 253, 0.45);
+}
+
+.audio-io-lead,
+.audio-io-web-note,
+.audio-io-caveat {
+  margin: 0;
+  font-size: 0.78rem;
+  line-height: 1.4;
+  color: var(--text-muted);
+}
+
+.audio-io-web-note {
+  padding: 0.55rem 0.6rem;
+  border: 1px solid rgba(42, 52, 68, 0.85);
+  border-radius: 8px;
+  background: rgba(14, 18, 24, 0.55);
+}
+
+.audio-io-toolbar {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.audio-io-slots {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.audio-io-slot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem 0.55rem;
+  padding: 0.5rem 0.6rem;
+  border: 1px solid rgba(42, 52, 68, 0.85);
+  border-radius: 8px;
+  background: rgba(14, 18, 24, 0.55);
+}
+
+.audio-io-slot.missing {
+  border-color: rgba(232, 168, 74, 0.55);
+}
+
+.audio-io-slot h3 {
+  flex: 0 0 100%;
+  margin: 0;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+.audio-io-optional {
+  font-weight: 500;
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--text-muted);
+}
+
+.audio-io-field {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-size: 0.75rem;
+  color: var(--text-muted);
+}
+
+.audio-io-field select {
+  min-width: 12rem;
+  max-width: 18rem;
+}
+
+.audio-io-latency input {
+  min-width: 4.5rem;
+}
+
+.audio-io-latency input {
+  width: 4.5rem;
+  min-width: 4.5rem;
+}
+
+.audio-io-override {
+  display: flex;
+  align-items: center;
+  gap: 0.3rem;
+  font-size: 0.75rem;
+  white-space: nowrap;
+}
+
+.audio-io-missing {
+  flex: 0 0 100%;
+  margin: 0;
+  font-size: 0.74rem;
+  color: #e8a84a;
+}

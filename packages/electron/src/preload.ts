@@ -39,6 +39,8 @@ export type CueDesktopFileAction =
   | "export"
   /** Window → Timecode… (same cue:file channel as File actions). */
   | "timecode"
+  /** Window → Audio I/O… */
+  | "audio-io"
   /** Window → Tempo Track (show / hide tempo lane). */
   | "tempo-track"
   /** Window → Sections Track. */
@@ -101,6 +103,7 @@ const FILE_ACTIONS = new Set<CueDesktopFileAction>([
   "share",
   "export",
   "timecode",
+  "audio-io",
   "tempo-track",
   "sections-track",
   "osc-log",
@@ -255,6 +258,18 @@ contextBridge.exposeInMainWorld("cueDesktop", {
     json: string;
   }): Promise<{ ok: true } | { ok: false; error: string }> {
     return ipcRenderer.invoke("cue:osc-library-set", opts);
+  },
+  /** Per-machine audio I/O prefs from Electron userData (null json = empty). */
+  getAudioIoPrefs(): Promise<
+    { ok: true; json: string | null } | { ok: false; error: string }
+  > {
+    return ipcRenderer.invoke("cue:audio-io-prefs-get");
+  },
+  /** Persist per-machine audio I/O prefs into userData. */
+  setAudioIoPrefs(opts: {
+    json: string;
+  }): Promise<{ ok: true } | { ok: false; error: string }> {
+    return ipcRenderer.invoke("cue:audio-io-prefs-set", opts);
   },
   /** Re-run Sequoia Local Network consent triggers (macOS). */
   requestLocalNetworkAccess(opts?: {
