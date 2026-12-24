@@ -10,7 +10,10 @@ import {
   deserializeOscLibraryPack,
   detachCueOsc,
   EMPTY_OSC_LIBRARY,
+  encodeOscLibraryDevicePackAction,
   importOscLibraryActions,
+  importWingDevicePackIntoLibrary,
+  libraryHasWingDevicePack,
   linkCueOsc,
   normalizeCueOsc,
   normalizeOscLibrary,
@@ -21,6 +24,10 @@ import {
   deserializeProject,
   summarizeCueOsc,
   upsertOscAction,
+  liveWingLibraryActionName,
+  wingLibraryActionId,
+  wingPackActionCount,
+  WING_PACK_V0,
 } from "../dist/index.js";
 
 let seq = 0;
@@ -249,6 +256,149 @@ const idFactory = () => `id_${++seq}`;
   assert.equal(again.imported, 1);
   assert.equal(again.library.actions.length, 2);
   assert.ok(again.library.actions.some((a) => a.id === "collision_new"));
+}
+
+// A6: Wing catalog → devicePack library actions
+{
+  let lib = EMPTY_OSC_LIBRARY(() => "lib_wing");
+  lib = upsertOscAction(
+    lib,
+    createOscAction({
+      id: "personal_go",
+      name: "Personal go",
+      address: "/go",
+      args: [],
+    }),
+  );
+  const first = importWingDevicePackIntoLibrary(lib, () => "t1");
+  assert.equal(first.imported, wingPackActionCount());
+  assert.equal(first.updated, 0);
+  assert.equal(libraryHasWingDevicePack(first.library), true);
+  assert.ok(
+    first.library.actions.some((a) => a.id === "personal_go"),
+    "personal actions survive pack import",
+  );
+  const mute = first.library.actions.find(
+    (a) => a.id === wingLibraryActionId("ch.mute"),
+  );
+  assert.ok(mute);
+  assert.equal(mute.source, "devicePack");
+  assert.equal(mute.device, "wing");
+  assert.equal(mute.packActionId, "ch.mute");
+  assert.equal(mute.address, "/ch/1/mute");
+
+  const recall = importWingDevicePackIntoLibrary(first.library, () => "t2");
+  assert.equal(recall.imported, 0);
+  assert.equal(recall.updated, wingPackActionCount());
+  assert.equal(
+    recall.library.actions.filter((a) => a.source === "devicePack").length,
+    wingPackActionCount(),
+  );
+
+  const linked = linkCueOsc({
+    actionId: wingLibraryActionId("ch.mute"),
+    targetId: "desk",
+    packParams: { ch: 7, mute: 1 },
+  });
+  const resolved = resolveCueOscAction(
+    linked,
+    recall.library,
+    encodeOscLibraryDevicePackAction,
+  );
+  assert.ok(resolved);
+  assert.equal(resolved.address, "/ch/7/mute");
+  assert.deepEqual(resolved.args, [{ type: "i", value: 1 }]);
+  assert.match(
+    liveWingLibraryActionName(mute, { ch: 7, mute: 1 }),
+    /Channel 7/,
+  );
+
+  const snap = linkCueOsc({
+    actionId: wingLibraryActionId("snap.recall"),
+    packParams: { index: 12 },
+  });
+  const snapResolved = resolveCueOscAction(
+    snap,
+    recall.library,
+    encodeOscLibraryDevicePackAction,
+  );
+  assert.equal(snapResolved.messages.length, 2);
+  assert.equal(snapResolved.messages[0].address, "/$ctl/lib/$actionidx");
+  assert.equal(snapResolved.messages[1].args[0].value, "GO");
+
+  const detached = detachCueOsc(linked, recall.library, {
+    name: resolved.name,
+    address: resolved.address,
+    args: resolved.args,
+    messages: resolved.messages,
+  });
+  assert.equal(detached.detached.address, "/ch/7/mute");
+
+  const packJson = serializeOscLibraryPack(recall.library);
+  const parsed = deserializeOscLibraryPack(packJson, () => "lib_parsed");
+  const parsedMute = parsed.actions.find(
+    (a) => a.id === wingLibraryActionId("ch.mute"),
+  );
+  assert.equal(parsedMute.source, "devicePack");
+  assert.equal(parsedMute.device, "wing");
+
+  const dest = EMPTY_OSC_LIBRARY(() => "dest_pack");
+  const merged = importOscLibraryActions(dest, parsed, () => "new_pack_id");
+  const again = importOscLibraryActions(
+    merged.library,
+    parsed,
+    () => "should_not_dup",
+  );
+  assert.equal(
+    again.library.actions.filter((a) => a.source === "devicePack").length,
+    wingPackActionCount(),
+    ".socdlib recall updates pack rows in place",
+  );
+
+  const targets = [
+    createOscTarget({
+      id: "desk",
+      name: "Wing",
+      host: "192.168.3.10",
+      port: 2223,
+      dryRun: true,
+    }),
+  ];
+  const cues = [
+    {
+      id: "c_pack",
+      tAbs: 4,
+      departmentId: "au",
+      cueNoDept: "1",
+      ordinalGlobal: 1,
+      label: "Mute 7",
+      osc: linked,
+    },
+    {
+      id: "c_snap",
+      tAbs: 4,
+      departmentId: "lx",
+      cueNoDept: "1",
+      ordinalGlobal: 2,
+      label: "Snap",
+      osc: snap,
+    },
+  ];
+  const plans = planLibraryOscFiresForCrossing(
+    cues,
+    3.9,
+    4.1,
+    recall.library,
+    targets,
+    "desk",
+    encodeOscLibraryDevicePackAction,
+  );
+  assert.equal(plans.length, 2);
+  const snapPlan = plans.find((p) => p.cueId === "c_snap");
+  assert.equal(snapPlan.messages.length, 2);
+  const mutePlan = plans.find((p) => p.cueId === "c_pack");
+  assert.equal(mutePlan.messages[0].address, "/ch/7/mute");
+  assert.equal(WING_PACK_V0.id, "wing");
 }
 
 console.log("test-osc-library: ok");

@@ -163,10 +163,10 @@ export const HELP_SECTIONS: HelpSection[] = [
     ],
     bullets: [
       "OSC Wing → Desk: Behringer Wing Target / Wing IP / UDP port (default 2223) / Dry-run",
-      "OSC drawer → Library: personal OSC actions (desktop userData / web localStorage); Targets: project UDP destinations saved in the .socd; Export/Import .socdlib",
+      "OSC drawer → Library: personal OSC actions (desktop userData / web localStorage); Targets: project UDP destinations saved in the .socd; Export/Import .socdlib; Import Wing pack loads the in-app Wing catalog into the library (recall on any project; point a Target at Wing IP:2223)",
       "Companion chip → Listen, Port, Record from GO, path, Send, Host, Out, Desk GO",
       "OSC log ▾ lives under OSC Wing (collapsed by default; Window → OSC Log… opens it)",
-      "Cue Inspector → OSC library: attach a personal action + target; Armed flag; Break link freezes a detached snapshot",
+      "Cue Inspector → OSC library: attach a personal or Wing pack action + target; pack params (channel, mute, …); Armed flag; Break link freezes a detached snapshot",
       "Cue Inspector → Console: Wing pack searchable multi-action list; Advanced OSC ▾ shows paths",
       "Cue library (Window → Cue Library…): save a selected cue’s console actions + fields to a personal device library; search and insert at playhead or apply actions onto the selection",
       "Playhead cross fires Wing console + library OSC together (multi-dept same tick); continue + log on send failure",

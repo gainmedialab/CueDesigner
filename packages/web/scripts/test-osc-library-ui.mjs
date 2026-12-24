@@ -17,6 +17,7 @@ const app = read("packages/web/src/App.tsx");
 assert.match(app, /OscLibraryInspector/);
 assert.match(app, /OscLibraryManager/);
 assert.match(app, /planLibraryOscFiresForCrossing/);
+assert.match(app, /encodeOscLibraryDevicePackAction/);
 assert.match(app, /persistOscLibrary/);
 assert.match(app, /dispatchOscMessagesToTarget/);
 
@@ -25,11 +26,16 @@ assert.match(inspector, /osc-library-inspector/);
 assert.match(inspector, /osc-library-break-link/);
 assert.match(inspector, /osc-library-armed/);
 assert.match(inspector, /Break link/);
+assert.match(inspector, /osc-library-pack-params/);
+assert.match(inspector, /encodeOscLibraryDevicePackAction/);
+assert.match(inspector, /liveWingLibraryActionName/);
 
 const manager = read("packages/web/src/OscLibraryManager.tsx");
 assert.match(manager, /osc-library-manager/);
 assert.match(manager, /osc-library-new-action/);
 assert.match(manager, /OSC_LIBRARY_FILE_EXTENSION/);
+assert.match(manager, /osc-library-import-wing-pack/);
+assert.match(manager, /Import Wing pack/);
 assert.match(manager, /Add target/);
 
 const prefs = read("packages/web/src/oscLibraryPrefs.ts");
@@ -44,6 +50,7 @@ assert.match(css, /\.osc-lib-manager/);
 const help = read("packages/web/src/helpContent.ts");
 assert.match(help, /\.socdlib/);
 assert.match(help, /Break link/);
+assert.match(help, /Import Wing pack/);
 
 const preload = read("packages/electron/src/preload.ts");
 assert.match(preload, /cue:osc-library-get/);

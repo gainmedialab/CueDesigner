@@ -1,20 +1,29 @@
 /**
- * Cue inspector — personal OSC library binding (A4).
+ * Cue inspector — personal OSC library binding (A4) plus Wing pack params (A6).
  * Pick a library action + project target; break-link freezes a detached snapshot.
  */
 import {
+  defaultPackParamsForLibraryAction,
   detachCueOsc,
+  encodeOscLibraryDevicePackAction,
   findOscAction,
   findOscTarget,
   formatOscMessagePreview,
+  isConsoleNumericDraft,
+  isWingLibraryAction,
   linkCueOsc,
+  liveWingLibraryActionName,
+  parseConsoleNumericParam,
   relinkCueOsc,
   resolveCueOscAction,
   searchOscActions,
   summarizeCueOsc,
+  wingCatalogActionForLibrary,
   type CueOsc,
+  type DeskPackParamDef,
   type OscAction,
   type OscLibrary,
+  type OscPackParams,
   type OscTarget,
 } from "@cuedesigner/core";
 import { useMemo, useState } from "react";
@@ -27,6 +36,115 @@ type Props = {
   disabled?: boolean;
   onChange: (next: CueOsc | undefined) => void;
 };
+
+function formatCommittedNumeric(value: string | number | boolean): string {
+  if (typeof value === "number" && Number.isFinite(value)) return String(value);
+  const n = Number(value);
+  return Number.isFinite(n) ? String(n) : "0";
+}
+
+function NumericParamEditor({
+  param,
+  value,
+  disabled,
+  onChange,
+}: {
+  param: DeskPackParamDef;
+  value: string | number | boolean;
+  disabled?: boolean;
+  onChange: (v: number) => void;
+}) {
+  const [draft, setDraft] = useState<string | null>(null);
+  const kind = param.kind === "float" ? "float" : "int";
+  const shown = draft ?? formatCommittedNumeric(value);
+
+  const commitDraft = () => {
+    if (draft == null) return;
+    const n = parseConsoleNumericParam(draft, param);
+    setDraft(null);
+    onChange(n);
+  };
+
+  return (
+    <label className="console-param">
+      {param.label}
+      <input
+        type="text"
+        inputMode={kind === "float" ? "decimal" : "numeric"}
+        disabled={disabled}
+        spellCheck={false}
+        autoComplete="off"
+        value={shown}
+        title="Type freely (including −); Enter or leave field to apply"
+        aria-label={param.label}
+        onFocus={(e) => {
+          e.currentTarget.select();
+        }}
+        onChange={(e) => {
+          if (disabled) return;
+          const v = e.target.value;
+          if (!isConsoleNumericDraft(v, kind)) return;
+          setDraft(v);
+        }}
+        onBlur={() => {
+          commitDraft();
+        }}
+        onKeyDown={(e) => {
+          if (e.key !== "Enter") return;
+          e.preventDefault();
+          (e.target as HTMLInputElement).blur();
+        }}
+      />
+    </label>
+  );
+}
+
+function PackParamEditor({
+  param,
+  value,
+  disabled,
+  onChange,
+}: {
+  param: DeskPackParamDef;
+  value: string | number | boolean;
+  disabled?: boolean;
+  onChange: (v: string | number | boolean) => void;
+}) {
+  if (param.kind === "enum" || param.kind === "bool") {
+    const opts = param.options ?? [
+      { value: true, label: "On" },
+      { value: false, label: "Off" },
+    ];
+    return (
+      <label className="console-param">
+        {param.label}
+        <select
+          disabled={disabled}
+          value={String(value)}
+          onChange={(e) => {
+            const raw = e.target.value;
+            const match = opts.find((o) => String(o.value) === raw);
+            onChange(match ? match.value : raw);
+          }}
+        >
+          {opts.map((o) => (
+            <option key={String(o.value)} value={String(o.value)}>
+              {o.label}
+            </option>
+          ))}
+        </select>
+      </label>
+    );
+  }
+  return (
+    <NumericParamEditor
+      param={param}
+      value={value}
+      disabled={disabled}
+      onChange={onChange}
+    />
+  );
+}
 
 export function OscLibraryInspector({
   library,
@@ -44,22 +162,46 @@ export function OscLibraryInspector({
     [library.actions, query],
   );
 
-  const resolved = value ? resolveCueOscAction(value, library) : null;
-  const summary = summarizeCueOsc(value, library);
+  const resolved = value
+    ? resolveCueOscAction(value, library, encodeOscLibraryDevicePackAction)
+    : null;
+  const linkedAction =
+    value && !value.detached
+      ? findOscAction(library, value.actionId)
+      : undefined;
+  const liveName =
+    linkedAction && isWingLibraryAction(linkedAction)
+      ? liveWingLibraryActionName(linkedAction, value?.packParams)
+      : null;
+  const summary = value?.detached
+    ? summarizeCueOsc(value, library)
+    : liveName
+      ? `OSC · ${liveName} · Wing${value?.armed === false ? " · disarmed" : ""}`
+      : summarizeCueOsc(value, library);
   const target = value
     ? findOscTarget(targets, value.targetId, defaultTargetId)
     : undefined;
-  const linkedAction = value && !value.detached
-    ? findOscAction(library, value.actionId)
+  const catalog = linkedAction
+    ? wingCatalogActionForLibrary(linkedAction)
+    : undefined;
+  const packParams: OscPackParams | undefined = linkedAction
+    ? {
+        ...(defaultPackParamsForLibraryAction(linkedAction) ?? {}),
+        ...(value?.packParams ?? {}),
+      }
     : undefined;
 
   const selectAction = (action: OscAction) => {
     if (disabled) return;
+    const packParamsNext = isWingLibraryAction(action)
+      ? defaultPackParamsForLibraryAction(action)
+      : undefined;
     const next = value
       ? relinkCueOsc(value, action.id)
       : linkCueOsc({
           actionId: action.id,
           targetId: defaultTargetId ?? targets[0]?.id,
+          packParams: packParamsNext,
         });
     // Preserve target / armed from prior binding when re-picking.
     if (value?.targetId) next.targetId = value.targetId;
@@ -67,6 +209,8 @@ export function OscLibraryInspector({
       next.targetId = defaultTargetId ?? targets[0]!.id;
     }
     if (value?.armed !== undefined) next.armed = value.armed;
+    if (packParamsNext) next.packParams = packParamsNext;
+    else delete next.packParams;
     onChange(next);
     setPicking(false);
     setQuery("");
@@ -74,10 +218,9 @@ export function OscLibraryInspector({
 
   const preview =
     resolved != null
-      ? formatOscMessagePreview({
-          address: resolved.address,
-          args: resolved.args,
-        })
+      ? resolved.messages
+          .map((m) => formatOscMessagePreview(m))
+          .join(" · ")
       : null;
 
   return (
@@ -93,15 +236,15 @@ export function OscLibraryInspector({
         )}
       </div>
       <p className="console-inspector-hint">
-        Personal actions (this device). Linked cues follow library edits;
-        Break link freezes the address on the cue.
+        Personal and Wing pack actions (this device). Linked cues follow library
+        edits; Break link freezes the address on the cue.
       </p>
 
       {value ? (
         <div className="osc-lib-bound" data-testid="osc-library-bound">
           <div className="console-action-main">
             <span className="console-action-label">
-              {resolved?.name ?? value.actionId}
+              {liveName ?? resolved?.name ?? value.actionId}
               {value.detached ? " (detached)" : ""}
             </span>
             <div className="console-action-tools">
@@ -119,8 +262,13 @@ export function OscLibraryInspector({
                 title="Freeze address/args on this cue (stop following the library)"
                 data-testid="osc-library-break-link"
                 onClick={() => {
-                  if (disabled) return;
-                  const next = detachCueOsc(value, library);
+                  if (disabled || !resolved) return;
+                  const next = detachCueOsc(value, library, {
+                    name: resolved.name,
+                    address: resolved.address,
+                    args: resolved.args,
+                    messages: resolved.messages,
+                  });
                   onChange(next);
                 }}
               >
@@ -150,6 +298,29 @@ export function OscLibraryInspector({
               }}
             />
           </label>
+
+          {catalog && packParams && !value.detached ? (
+            <div
+              className="osc-lib-pack-params"
+              data-testid="osc-library-pack-params"
+            >
+              {catalog.params.map((param) => (
+                <PackParamEditor
+                  key={param.id}
+                  param={param}
+                  value={packParams[param.id] ?? param.default}
+                  disabled={disabled}
+                  onChange={(v) => {
+                    if (disabled) return;
+                    onChange({
+                      ...value,
+                      packParams: { ...packParams, [param.id]: v },
+                    });
+                  }}
+                />
+              ))}
+            </div>
+          ) : null}
 
           <label className="console-param">
             Target
@@ -228,7 +399,10 @@ export function OscLibraryInspector({
                     disabled={disabled}
                     onClick={() => selectAction(a)}
                   >
-                    <span className="console-picker-label">{a.name}</span>
+                    <span className="console-picker-label">
+                      {a.name}
+                      {isWingLibraryAction(a) ? " · Wing" : ""}
+                    </span>
                     <span className="console-picker-meta mono">{a.address}</span>
                   </button>
                 </li>
