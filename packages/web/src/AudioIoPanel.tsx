@@ -160,9 +160,9 @@ export function AudioIoPanel({
                   : machineSlot.latencyMs;
               const rateLabel =
                 slot === "playIn" && !resolvedSlot.deviceId
-                  ? "Optional — not opened"
+                  ? "optional — not opened"
                   : sampleRateBusy
-                    ? "Reading rate…"
+                    ? "reading…"
                     : formatAudioIoSampleRateHz(sampleRates[slot] ?? null);
               return (
                 <section

@@ -175,7 +175,7 @@ assert(!legacy.audioIo, "legacy/new files omit audioIo");
 
 assert(formatAudioIoSampleRateHz(48000) === "48 kHz", "format 48k");
 assert(formatAudioIoSampleRateHz(44100) === "44.1 kHz", "format 44.1k");
-assert(formatAudioIoSampleRateHz(null) === "Rate unread", "unread rate");
+assert(formatAudioIoSampleRateHz(null) === "unread", "unread rate");
 
 assert(
   audioIoSampleRateWarnings([

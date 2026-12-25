@@ -329,12 +329,12 @@ export function normalizeAudioIoSampleRateHz(value: unknown): number | null {
   return Math.round(value);
 }
 
-/** Operator-facing rate label. 48000 → "48 kHz"; unread → "Rate unread". */
+/** Operator-facing rate label. 48000 → "48 kHz"; unread → "unread". */
 export function formatAudioIoSampleRateHz(
   hz: number | null | undefined,
 ): string {
   const rate = normalizeAudioIoSampleRateHz(hz);
-  if (rate == null) return "Rate unread";
+  if (rate == null) return "unread";
   if (rate % 1000 === 0) return `${rate / 1000} kHz`;
   const kilo = rate / 1000;
   const text = Number.isInteger(kilo * 10)
