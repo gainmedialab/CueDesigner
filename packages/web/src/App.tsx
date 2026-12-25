@@ -139,8 +139,16 @@ import {
   normalizeNetworkIoBinding,
   NETWORK_TIMECODE_WEB,
   encodeArtNetDmx,
+  encodeSacnDmx,
+  encodeOpenDmxFrame,
+  encodeEnttecProDmx,
   dmxTriggerSlots,
+  dmxOutputLabel,
+  sacnMulticastAddress,
   ARTNET_UDP_PORT,
+  SACN_UDP_PORT,
+  DMX_SEND_WEB,
+  planLibraryDmxFiresForCrossing,
   bindMa3Cues,
   planMa3TimecodeOsc,
   canRewriteMa3Directory,
@@ -303,6 +311,8 @@ import { Ma3SyncPanel } from "./Ma3SyncPanel";
 import { NetworkIoPanel } from "./NetworkIoPanel";
 import {
   hasNetworkTimecodeUdp,
+  hasUsbDmxSerial,
+  networkSessionCid,
   uint8ToBase64,
 } from "./networkIo";
 import { listLibraryMidiPorts, sendLibraryMidiBytes } from "./midiSend";
@@ -655,6 +665,10 @@ export function App() {
   const [networkIoPanelOpen, setNetworkIoPanelOpen] = useState(false);
   const [networkDmxStatus, setNetworkDmxStatus] = useState<string | null>(null);
   const networkDmxSeqRef = useRef(0);
+  const [usbDmxPorts, setUsbDmxPorts] = useState<
+    { path: string; label: string }[]
+  >([]);
+  const [usbDmxPortsIssue, setUsbDmxPortsIssue] = useState<string | null>(null);
   /** C4 — armed show refuses live directory rewrite until unlocked. */
   const [ma3ShowLocked, setMa3ShowLocked] = useState(false);
   const ma3ShowLockedRef = useRef(ma3ShowLocked);
@@ -857,9 +871,10 @@ export function App() {
     setHelpMenuOpen(false);
   }, []);
 
-  /** Window → Art-Net / sACN… — network timecode + thin Art-Net DMX. */
+  /** Window → Art-Net / sACN… — network timecode + thin DMX. */
   const openNetworkIoFromMenu = useCallback(() => {
     setNetworkIoPanelOpen(true);
+    void refreshUsbDmxPorts();
     setMa3SyncPanelOpen(false);
     setMidiIoPanelOpen(false);
     setAudioIoPanelOpen(false);
@@ -4382,47 +4397,130 @@ export function App() {
     [syncSource],
   );
 
+  const refreshUsbDmxPorts = useCallback(async () => {
+    const list = window.cueDesktop?.listUsbDmxPorts;
+    if (!list) {
+      setUsbDmxPorts([]);
+      setUsbDmxPortsIssue(DMX_SEND_WEB);
+      return;
+    }
+    try {
+      const result = await list();
+      if (!result.ok) {
+        setUsbDmxPorts([]);
+        setUsbDmxPortsIssue(result.error);
+        return;
+      }
+      setUsbDmxPorts(result.ports);
+      setUsbDmxPortsIssue(null);
+    } catch (err) {
+      setUsbDmxPorts([]);
+      setUsbDmxPortsIssue(err instanceof Error ? err.message : String(err));
+    }
+  }, []);
+
   const sendNetworkDmx = useCallback(
-    async (mode: "pulse" | "hold" | "clear") => {
+    async (
+      mode: "pulse" | "hold" | "clear",
+      override?: { channel?: number; value?: number },
+    ) => {
       const binding = networkIoBindingRef.current;
-      const value = mode === "clear" ? 0 : binding.dmxValue;
-      const packet = encodeArtNetDmx({
-        universe: binding.dmxUniverse,
-        slots: dmxTriggerSlots(binding.dmxChannel, value),
-        sequence: (networkDmxSeqRef.current = (networkDmxSeqRef.current + 1) & 0xff),
-      });
-      if (!hasNetworkTimecodeUdp()) {
-        setNetworkDmxStatus(`Planned Art-Net DMX ch ${binding.dmxChannel}=${value} (not sent).`);
-        setStatus(NETWORK_TIMECODE_WEB);
+      const channel = override?.channel ?? binding.dmxChannel;
+      const value =
+        mode === "clear" ? 0 : (override?.value ?? binding.dmxValue);
+      const slots = dmxTriggerSlots(channel, value);
+      const seq = (networkDmxSeqRef.current =
+        (networkDmxSeqRef.current + 1) & 0xff);
+      const label = dmxOutputLabel(binding.dmxOutput);
+      const planLine = `${label} ch ${channel}=${value}`;
+      const canSend =
+        binding.dmxOutput === "usb"
+          ? hasUsbDmxSerial()
+          : hasNetworkTimecodeUdp();
+      if (!canSend) {
+        setNetworkDmxStatus(`Planned ${planLine} (not sent).`);
+        setStatus(DMX_SEND_WEB);
         return;
       }
       if (binding.dmxDryRun) {
+        setNetworkDmxStatus(`Dry-run: ${planLine}`);
+        return;
+      }
+      if (binding.dmxOutput === "usb") {
+        const send = window.cueDesktop?.sendUsbDmx;
+        if (!send) {
+          setNetworkDmxStatus(DMX_SEND_WEB);
+          return;
+        }
+        const packet =
+          binding.usbDmxAdapter === "open"
+            ? encodeOpenDmxFrame(slots)
+            : encodeEnttecProDmx(slots);
+        const result = await send({
+          path: binding.usbDmxPath,
+          adapter: binding.usbDmxAdapter,
+          packetBase64: uint8ToBase64(packet),
+        });
+        if (!result.ok) {
+          setNetworkDmxStatus(result.error);
+          return;
+        }
+        setNetworkDmxStatus(planLine);
+      } else if (binding.dmxOutput === "sacn") {
+        const send = window.cueDesktop?.sendNetworkPacket;
+        if (!send) {
+          setNetworkDmxStatus(NETWORK_TIMECODE_WEB);
+          return;
+        }
+        const host =
+          binding.sacnDmxHost.trim() ||
+          sacnMulticastAddress(binding.sacnDmxUniverse);
+        const packet = encodeSacnDmx({
+          universe: binding.sacnDmxUniverse,
+          slots,
+          cid: networkSessionCid(),
+          sequence: seq,
+        });
+        const result = await send({
+          host,
+          port: SACN_UDP_PORT,
+          packetBase64: uint8ToBase64(packet),
+        });
+        if (!result.ok) {
+          setNetworkDmxStatus(result.error);
+          return;
+        }
         setNetworkDmxStatus(
-          `Dry-run: Art-Net DMX universe ${binding.dmxUniverse} ch ${binding.dmxChannel}=${value}`,
+          `sACN DMX universe ${binding.sacnDmxUniverse} ch ${channel}=${value}`,
         );
-        return;
+      } else {
+        const send = window.cueDesktop?.sendNetworkPacket;
+        if (!send) {
+          setNetworkDmxStatus(NETWORK_TIMECODE_WEB);
+          return;
+        }
+        const packet = encodeArtNetDmx({
+          universe: binding.dmxUniverse,
+          slots,
+          sequence: seq,
+        });
+        const result = await send({
+          host: binding.dmxHost,
+          port: ARTNET_UDP_PORT,
+          packetBase64: uint8ToBase64(packet),
+          broadcast: binding.dmxHost === "255.255.255.255",
+        });
+        if (!result.ok) {
+          setNetworkDmxStatus(result.error);
+          return;
+        }
+        setNetworkDmxStatus(
+          `Art-Net DMX universe ${binding.dmxUniverse} ch ${channel}=${value}`,
+        );
       }
-      const send = window.cueDesktop?.sendNetworkPacket;
-      if (!send) {
-        setNetworkDmxStatus(NETWORK_TIMECODE_WEB);
-        return;
-      }
-      const result = await send({
-        host: binding.dmxHost,
-        port: ARTNET_UDP_PORT,
-        packetBase64: uint8ToBase64(packet),
-        broadcast: binding.dmxHost === "255.255.255.255",
-      });
-      if (!result.ok) {
-        setNetworkDmxStatus(result.error);
-        return;
-      }
-      setNetworkDmxStatus(
-        `Art-Net DMX universe ${binding.dmxUniverse} ch ${binding.dmxChannel}=${value}`,
-      );
       if (mode === "pulse") {
         window.setTimeout(() => {
-          void sendNetworkDmx("clear");
+          void sendNetworkDmx("clear", { channel, value: 0 });
         }, 120);
       }
     },
@@ -4799,6 +4897,15 @@ export function App() {
         projectRef.current.departments,
         editModeRef.current,
       );
+      const dmxPlans = planLibraryDmxFiresForCrossing(
+        cues,
+        prevT,
+        nextT,
+        oscLibraryRef.current,
+        networkIoBindingRef.current,
+        projectRef.current.departments,
+        editModeRef.current,
+      );
       const libSkips = listLibraryOscSkipsForCrossing(
         cues,
         prevT,
@@ -4811,6 +4918,7 @@ export function App() {
         wingPlans.length === 0 &&
         libPlans.length === 0 &&
         midiPlans.length === 0 &&
+        dmxPlans.length === 0 &&
         libSkips.length === 0
       ) {
         return;
@@ -4861,6 +4969,37 @@ export function App() {
             plan.target,
           );
         }
+        for (const plan of dmxPlans) {
+          for (const w of plan.warnings) {
+            appendOscLog(`[warn] ${plan.cueLabel}: ${w}`);
+          }
+          if (plan.warnings.length > 0 && !plan.preview) continue;
+          const binding = networkIoBindingRef.current;
+          const context = `cue ${plan.cueLabel} · ${plan.actionName}`;
+          if (binding.dmxDryRun) {
+            appendOscLog(
+              `[dry-run] ${context}: ${plan.preview} ch ${plan.channel}=${plan.value}`,
+            );
+            continue;
+          }
+          const canSend =
+            binding.dmxOutput === "usb"
+              ? hasUsbDmxSerial()
+              : hasNetworkTimecodeUdp();
+          if (!canSend) {
+            appendOscLog(
+              `[skip] ${context}: ${plan.preview} (${DMX_SEND_WEB})`,
+            );
+            continue;
+          }
+          await sendNetworkDmx(plan.mode, {
+            channel: plan.channel,
+            value: plan.value,
+          });
+          appendOscLog(
+            `[sent] ${context}: ${plan.preview} ch ${plan.channel}=${plan.value}`,
+          );
+        }
       })();
     },
     [
@@ -4868,6 +5007,7 @@ export function App() {
       dispatchConsoleOscMessages,
       dispatchOscMessagesToTarget,
       dispatchLibraryMidi,
+      sendNetworkDmx,
     ],
   );
 
@@ -5508,7 +5648,7 @@ export function App() {
                     <button
                       type="button"
                       role="menuitem"
-                      title="Art-Net and sACN timecode, thin Art-Net DMX"
+                      title="Art-Net and sACN timecode, thin DMX send"
                       data-testid="window-network-io"
                       onClick={() => {
                         openNetworkIoFromMenu();
@@ -7252,8 +7392,13 @@ export function App() {
             : null
         }
         dmxStatus={networkDmxStatus}
+        usbPorts={usbDmxPorts}
+        usbPortsIssue={usbDmxPortsIssue}
         onClose={() => setNetworkIoPanelOpen(false)}
         onBindingChange={patchNetworkIoBinding}
+        onRefreshUsbPorts={() => {
+          void refreshUsbDmxPorts();
+        }}
         onPulseDmx={() => {
           void sendNetworkDmx("pulse");
         }}
@@ -8228,13 +8373,13 @@ export function App() {
                     aria-pressed={departmentLibraryOscArmed(d)}
                     aria-label={
                       departmentLibraryOscArmed(d)
-                        ? `Disarm library OSC / MIDI for ${d.name}`
-                        : `Arm library OSC / MIDI for ${d.name}`
+                        ? `Disarm library OSC / MIDI / DMX for ${d.name}`
+                        : `Arm library OSC / MIDI / DMX for ${d.name}`
                     }
                     title={
                       departmentLibraryOscArmed(d)
-                        ? "Library OSC / MIDI armed for this department — click to disarm (Wing console unchanged)"
-                        : "Library OSC / MIDI disarmed for this department — click to arm"
+                        ? "Library OSC / MIDI / DMX armed for this department — click to disarm (Wing console unchanged)"
+                        : "Library OSC / MIDI / DMX disarmed for this department — click to arm"
                     }
                     disabled={!canArmLibraryOsc(editMode)}
                     onClick={(ev) => {

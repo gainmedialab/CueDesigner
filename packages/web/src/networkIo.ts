@@ -1,6 +1,7 @@
 /**
- * Desktop UDP bridge for Art-Net / sACN timecode and thin Art-Net DMX.
- * Web has no UDP — callers must check hasNetworkTimecodeUdp().
+ * Desktop UDP / USB bridge for Art-Net / sACN timecode and thin DMX.
+ * Web has no UDP or USB serial — callers must check hasNetworkTimecodeUdp()
+ * and hasUsbDmxSerial().
  */
 
 export function hasNetworkTimecodeUdp(): boolean {
@@ -8,6 +9,12 @@ export function hasNetworkTimecodeUdp(): boolean {
     window.cueDesktop?.setArtNetListen &&
       window.cueDesktop?.sendNetworkPacket &&
       window.cueDesktop?.onNetworkPacket,
+  );
+}
+
+export function hasUsbDmxSerial(): boolean {
+  return Boolean(
+    window.cueDesktop?.listUsbDmxPorts && window.cueDesktop?.sendUsbDmx,
   );
 }
 

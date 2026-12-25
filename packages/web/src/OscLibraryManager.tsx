@@ -3,11 +3,17 @@
  * Desktop stores the library in userData; web uses localStorage.
  */
 import {
+  createDmxAction,
   createMidiAction,
   createOscAction,
   createOscTarget,
+  defaultDmxActionPayload,
   defaultMidiActionPayload,
+  DMX_TRIGGER_MODE_LABELS,
+  DMX_TRIGGER_MODES,
+  formatDmxActionPreview,
   formatMidiActionPreview,
+  isDmxLibraryAction,
   isMidiLibraryAction,
   MIDI_MESSAGE_KIND_LABELS,
   MIDI_MESSAGE_KINDS,
@@ -24,6 +30,8 @@ import {
   serializeOscLibraryPack,
   upsertOscAction,
   wingPackActionCount,
+  type DmxActionPayload,
+  type DmxTriggerMode,
   type MidiActionPayload,
   type MidiMessageKind,
   type OscAction,
@@ -119,9 +127,12 @@ export function OscLibraryManager({
   const [addressDraft, setAddressDraft] = useState("/");
   const [argsDraft, setArgsDraft] = useState("");
   const [creating, setCreating] = useState(false);
-  const [kindDraft, setKindDraft] = useState<"osc" | "midi">("osc");
+  const [kindDraft, setKindDraft] = useState<"osc" | "midi" | "dmx">("osc");
   const [midiDraft, setMidiDraft] = useState<MidiActionPayload>(
     defaultMidiActionPayload("noteOn"),
+  );
+  const [dmxDraft, setDmxDraft] = useState<DmxActionPayload>(
+    defaultDmxActionPayload("pulse"),
   );
   const fileRef = useRef<HTMLInputElement>(null);
   const [importNote, setImportNote] = useState<string | null>(null);
@@ -132,14 +143,21 @@ export function OscLibraryManager({
   );
   const wingPackLoaded = libraryHasWingDevicePack(library);
 
-  const beginCreate = (kind: "osc" | "midi" = "osc") => {
+  const beginCreate = (kind: "osc" | "midi" | "dmx" = "osc") => {
     setCreating(true);
     setEditingId(null);
     setKindDraft(kind);
-    setNameDraft(kind === "midi" ? "New MIDI action" : "New action");
+    setNameDraft(
+      kind === "midi"
+        ? "New MIDI action"
+        : kind === "dmx"
+          ? "New DMX action"
+          : "New action",
+    );
     setAddressDraft("/");
     setArgsDraft("");
     setMidiDraft(defaultMidiActionPayload("noteOn"));
+    setDmxDraft(defaultDmxActionPayload("pulse"));
   };
 
   const beginEdit = (action: OscAction) => {
@@ -154,6 +172,13 @@ export function OscLibraryManager({
       setArgsDraft("");
       return;
     }
+    if (isDmxLibraryAction(action)) {
+      setKindDraft("dmx");
+      setDmxDraft(action.dmx ?? defaultDmxActionPayload("pulse"));
+      setAddressDraft(action.address);
+      setArgsDraft("");
+      return;
+    }
     setKindDraft("osc");
     setAddressDraft(action.address);
     setArgsDraft(formatArgsDraft(action.args));
@@ -162,7 +187,36 @@ export function OscLibraryManager({
   const commitEditor = () => {
     if (disabled) return;
     const name =
-      nameDraft.trim() || (kindDraft === "midi" ? "MIDI action" : "OSC action");
+      nameDraft.trim() ||
+      (kindDraft === "midi"
+        ? "MIDI action"
+        : kindDraft === "dmx"
+          ? "DMX action"
+          : "OSC action");
+    if (kindDraft === "dmx") {
+      if (creating) {
+        const action = createDmxAction({
+          id: crypto.randomUUID(),
+          name,
+          dmx: dmxDraft,
+        });
+        onLibraryChange(upsertOscAction(library, action));
+      } else if (editingId) {
+        const prev = library.actions.find((a) => a.id === editingId);
+        if (!prev) return;
+        const nextAction = createDmxAction({
+          id: editingId,
+          name,
+          dmx: dmxDraft,
+          category: prev.category,
+          notes: prev.notes,
+        });
+        onLibraryChange(upsertOscAction(library, nextAction));
+      }
+      setCreating(false);
+      setEditingId(null);
+      return;
+    }
     if (kindDraft === "midi") {
       if (creating) {
         const action = createMidiAction({
@@ -299,7 +353,7 @@ export function OscLibraryManager({
         <span className="osc-group-label">Library</span>
         <div className="osc-group-controls osc-lib-controls">
           <p className="console-inspector-hint">
-            Personal OSC and MIDI actions
+            Personal OSC, MIDI, and DMX actions
             {desktopUserData
               ? " (desktop userData)"
               : " (this browser profile)"}
@@ -308,6 +362,7 @@ export function OscLibraryManager({
             id, name, address, args, category, notes. Re-import updates matching
             imported ids. Import Wing pack recalls the in-app catalog into this
             library for every project. MIDI fire uses Window → MIDI I/O…
+            DMX fire uses Window → Art-Net / sACN…
           </p>
           {importNote ? (
             <p className="console-inspector-hint" data-testid="osc-library-import-note">
@@ -343,12 +398,16 @@ export function OscLibraryManager({
                         <span className="osc-lib-pack-badge">Imported</span>
                       ) : isMidiLibraryAction(a) ? (
                         <span className="osc-lib-pack-badge">MIDI</span>
+                      ) : isDmxLibraryAction(a) ? (
+                        <span className="osc-lib-pack-badge">DMX</span>
                       ) : null}
                     </span>
                     <span className="mono">
                       {isMidiLibraryAction(a) && a.midi
                         ? formatMidiActionPreview(a.midi)
-                        : a.address}
+                        : isDmxLibraryAction(a) && a.dmx
+                          ? formatDmxActionPreview(a.dmx)
+                          : a.address}
                     </span>
                   </button>
                   <button
@@ -383,17 +442,94 @@ export function OscLibraryManager({
                   disabled={disabled || Boolean(editingId)}
                   data-testid="osc-library-kind"
                   onChange={(e) => {
-                    const next = e.target.value === "midi" ? "midi" : "osc";
+                    const raw = e.target.value;
+                    const next =
+                      raw === "midi" ? "midi" : raw === "dmx" ? "dmx" : "osc";
                     setKindDraft(next);
                     if (next === "midi") {
                       setMidiDraft(defaultMidiActionPayload("noteOn"));
+                    }
+                    if (next === "dmx") {
+                      setDmxDraft(defaultDmxActionPayload("pulse"));
                     }
                   }}
                 >
                   <option value="osc">OSC</option>
                   <option value="midi">MIDI</option>
+                  <option value="dmx">DMX</option>
                 </select>
               </label>
+              {kindDraft === "dmx" ? (
+                <div className="osc-lib-midi-fields" data-testid="osc-library-dmx-fields">
+                  <label className="console-param">
+                    Trigger
+                    <select
+                      value={dmxDraft.mode}
+                      disabled={disabled}
+                      data-testid="osc-library-dmx-mode"
+                      onChange={(e) =>
+                        setDmxDraft((prev) => ({
+                          ...prev,
+                          mode: e.target.value as DmxTriggerMode,
+                        }))
+                      }
+                    >
+                      {DMX_TRIGGER_MODES.map((mode) => (
+                        <option key={mode} value={mode}>
+                          {DMX_TRIGGER_MODE_LABELS[mode]}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <label className="console-param">
+                    Channel
+                    <input
+                      type="number"
+                      min={1}
+                      max={512}
+                      value={dmxDraft.channel ?? ""}
+                      placeholder="Project channel"
+                      disabled={disabled}
+                      onChange={(e) => {
+                        const raw = e.target.value;
+                        setDmxDraft((prev) => {
+                          const next = { ...prev };
+                          if (!raw) delete next.channel;
+                          else next.channel = Number(raw);
+                          return next;
+                        });
+                      }}
+                    />
+                  </label>
+                  {dmxDraft.mode !== "clear" ? (
+                    <label className="console-param">
+                      Value
+                      <input
+                        type="number"
+                        min={0}
+                        max={255}
+                        value={dmxDraft.value ?? ""}
+                        placeholder="Project value"
+                        disabled={disabled}
+                        onChange={(e) => {
+                          const raw = e.target.value;
+                          setDmxDraft((prev) => {
+                            const next = { ...prev };
+                            if (!raw) delete next.value;
+                            else next.value = Number(raw);
+                            return next;
+                          });
+                        }}
+                      />
+                    </label>
+                  ) : null}
+                  <p className="console-inspector-hint">
+                    Uses the one-universe output in Window → Art-Net / sACN….
+                    Empty channel / value follow that panel. Send needs the
+                    desktop app.
+                  </p>
+                </div>
+              ) : null}
               {kindDraft === "midi" ? (
                 <div className="osc-lib-midi-fields" data-testid="osc-library-midi-fields">
                   <label className="console-param">
@@ -708,6 +844,15 @@ export function OscLibraryManager({
                 onClick={() => beginCreate("midi")}
               >
                 New MIDI action…
+              </button>
+              <button
+                type="button"
+                className="console-add"
+                disabled={disabled}
+                data-testid="osc-library-new-dmx-action"
+                onClick={() => beginCreate("dmx")}
+              >
+                New DMX action…
               </button>
               <button
                 type="button"

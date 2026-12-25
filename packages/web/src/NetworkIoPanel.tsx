@@ -1,12 +1,19 @@
 /**
- * Window → Art-Net / sACN… — network timecode destinations and thin Art-Net DMX.
- * Chase / generate pickers stay in Window → Timecode….
+ * Window → Art-Net / sACN… — network timecode destinations and thin DMX
+ * (Art-Net, sACN start code 0x00, USB Enttec-class). Chase / generate stay
+ * in Window → Timecode….
  */
-import type { NetworkIoBinding } from "@cuedesigner/core";
+import type { DmxOutputKind, NetworkIoBinding, UsbDmxAdapter } from "@cuedesigner/core";
 import {
+  DMX_SEND_WEB,
   NETWORK_TIMECODE_UNCERTIFIED,
   NETWORK_TIMECODE_WEB,
 } from "@cuedesigner/core";
+
+export interface UsbDmxPortOption {
+  path: string;
+  label: string;
+}
 
 export interface NetworkIoPanelProps {
   open: boolean;
@@ -16,8 +23,11 @@ export interface NetworkIoPanelProps {
   disabled?: boolean;
   listenDetail: string | null;
   dmxStatus: string | null;
+  usbPorts: UsbDmxPortOption[];
+  usbPortsIssue: string | null;
   onClose: () => void;
   onBindingChange: (patch: Partial<NetworkIoBinding>) => void;
+  onRefreshUsbPorts: () => void;
   onPulseDmx: () => void;
   onHoldDmx: () => void;
   onClearDmx: () => void;
@@ -31,13 +41,18 @@ export function NetworkIoPanel({
   disabled,
   listenDetail,
   dmxStatus,
+  usbPorts,
+  usbPortsIssue,
   onClose,
   onBindingChange,
+  onRefreshUsbPorts,
   onPulseDmx,
   onHoldDmx,
   onClearDmx,
 }: NetworkIoPanelProps) {
   if (!open) return null;
+
+  const output = binding.dmxOutput;
 
   return (
     <div
@@ -63,8 +78,9 @@ export function NetworkIoPanel({
 
       {!desktop ? (
         <p className="network-io-web-note" data-testid="network-io-web-note">
-          {NETWORK_TIMECODE_WEB}. Destinations stay editable here; listen and
-          send stay on desktop. LTC and MTC stay in Window → Timecode…
+          {NETWORK_TIMECODE_WEB}. {DMX_SEND_WEB}. Destinations and cue actions
+          stay editable here; listen and send stay on desktop. LTC and MTC stay
+          in Window → Timecode…
         </p>
       ) : (
         <p className="network-io-lead">
@@ -147,35 +163,36 @@ export function NetworkIoPanel({
       </section>
 
       <section className="network-io-section" data-testid="network-io-dmx">
-        <h3>Art-Net DMX send</h3>
+        <h3>DMX send</h3>
         <p className="network-io-lead">
           One universe, one trigger channel. Not a lighting programmer or
-          fixture patch. sACN DMX is not in this slice.
+          fixture patch. sACN DMX uses ANSI E1.31 start code 0x00, not ETC
+          timecode 0xD5.
         </p>
+        {!desktop ? (
+          <p className="network-io-web-note" data-testid="network-io-dmx-web-note">
+            {DMX_SEND_WEB}. Program destinations and cue Pulse / Hold / Clear
+            here; live Art-Net, sACN, and USB send stay on the desktop app.
+          </p>
+        ) : null}
         <div className="network-io-fields">
           <label className="audio-io-field">
-            Host
-            <input
-              type="text"
-              value={binding.dmxHost}
+            Output
+            <select
+              value={output}
               disabled={disabled}
-              aria-label="Art-Net DMX host"
-              onChange={(e) => onBindingChange({ dmxHost: e.target.value })}
-            />
-          </label>
-          <label className="audio-io-field">
-            Universe
-            <input
-              type="number"
-              min={0}
-              max={32767}
-              value={binding.dmxUniverse}
-              disabled={disabled}
-              aria-label="Art-Net DMX universe"
+              aria-label="DMX output path"
+              data-testid="network-io-dmx-output"
               onChange={(e) =>
-                onBindingChange({ dmxUniverse: Number(e.target.value) })
+                onBindingChange({
+                  dmxOutput: e.target.value as DmxOutputKind,
+                })
               }
-            />
+            >
+              <option value="artnet">Art-Net</option>
+              <option value="sacn">sACN DMX</option>
+              <option value="usb">USB DMX</option>
+            </select>
           </label>
           <label className="audio-io-field">
             Channel
@@ -206,6 +223,135 @@ export function NetworkIoPanel({
             />
           </label>
         </div>
+
+        {output === "artnet" ? (
+          <div className="network-io-fields" data-testid="network-io-dmx-artnet">
+            <label className="audio-io-field">
+              Host
+              <input
+                type="text"
+                value={binding.dmxHost}
+                disabled={disabled}
+                aria-label="Art-Net DMX host"
+                onChange={(e) => onBindingChange({ dmxHost: e.target.value })}
+              />
+            </label>
+            <label className="audio-io-field">
+              Universe
+              <input
+                type="number"
+                min={0}
+                max={32767}
+                value={binding.dmxUniverse}
+                disabled={disabled}
+                aria-label="Art-Net DMX universe"
+                onChange={(e) =>
+                  onBindingChange({ dmxUniverse: Number(e.target.value) })
+                }
+              />
+            </label>
+          </div>
+        ) : null}
+
+        {output === "sacn" ? (
+          <div className="network-io-fields" data-testid="network-io-dmx-sacn">
+            <label className="audio-io-field">
+              Universe
+              <input
+                type="number"
+                min={1}
+                max={63999}
+                value={binding.sacnDmxUniverse}
+                disabled={disabled}
+                aria-label="sACN DMX universe"
+                onChange={(e) =>
+                  onBindingChange({ sacnDmxUniverse: Number(e.target.value) })
+                }
+              />
+            </label>
+            <label className="audio-io-field">
+              Unicast host
+              <input
+                type="text"
+                value={binding.sacnDmxHost}
+                disabled={disabled}
+                placeholder="Multicast if empty"
+                aria-label="sACN DMX unicast host"
+                onChange={(e) =>
+                  onBindingChange({ sacnDmxHost: e.target.value })
+                }
+              />
+            </label>
+          </div>
+        ) : null}
+
+        {output === "usb" ? (
+          <div className="network-io-fields" data-testid="network-io-dmx-usb">
+            <label className="audio-io-field">
+              Adapter
+              <select
+                value={binding.usbDmxAdapter}
+                disabled={disabled}
+                aria-label="USB DMX adapter"
+                data-testid="network-io-usb-adapter"
+                onChange={(e) =>
+                  onBindingChange({
+                    usbDmxAdapter: e.target.value as UsbDmxAdapter,
+                  })
+                }
+              >
+                <option value="pro">DMX USB Pro</option>
+                <option value="open">Open DMX</option>
+              </select>
+            </label>
+            <label className="audio-io-field">
+              Port
+              <select
+                value={binding.usbDmxPath}
+                disabled={disabled || !desktop}
+                aria-label="USB DMX serial port"
+                data-testid="network-io-usb-port"
+                onChange={(e) =>
+                  onBindingChange({ usbDmxPath: e.target.value })
+                }
+              >
+                <option value="">
+                  {desktop ? "Pick a serial port" : "Desktop app only"}
+                </option>
+                {usbPorts.map((p) => (
+                  <option key={p.path} value={p.path}>
+                    {p.label}
+                  </option>
+                ))}
+                {binding.usbDmxPath &&
+                !usbPorts.some((p) => p.path === binding.usbDmxPath) ? (
+                  <option value={binding.usbDmxPath}>
+                    {binding.usbDmxPath} (saved)
+                  </option>
+                ) : null}
+              </select>
+            </label>
+            {desktop ? (
+              <button
+                type="button"
+                className="network-io-usb-refresh"
+                data-testid="network-io-usb-refresh"
+                onClick={onRefreshUsbPorts}
+              >
+                Refresh ports
+              </button>
+            ) : null}
+            {usbPortsIssue ? (
+              <p className="network-io-status network-io-usb-note">{usbPortsIssue}</p>
+            ) : desktop && usbPorts.length === 0 ? (
+              <p className="network-io-status network-io-usb-note" data-testid="network-io-usb-empty">
+                No USB serial ports found. Plug in an Enttec-class adapter and
+                refresh.
+              </p>
+            ) : null}
+          </div>
+        ) : null}
+
         <label className="audio-io-field midi-io-dry">
           <input
             type="checkbox"
@@ -240,7 +386,8 @@ export function NetworkIoPanel({
           </button>
         </div>
         <p className="network-io-status" data-testid="network-io-dmx-status">
-          {dmxStatus ?? "Dry-run plans the trigger without sending UDP."}
+          {dmxStatus ??
+            "Dry-run plans the trigger without sending UDP or USB."}
         </p>
       </section>
     </div>

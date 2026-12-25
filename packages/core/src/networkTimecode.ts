@@ -1,12 +1,13 @@
 /**
- * Art-Net TimeCode + ETC sACN timecode + thin single-universe Art-Net DMX (D2).
+ * Art-Net TimeCode + ETC sACN timecode + thin single-universe DMX (D2 / D3).
  *
  * Art-Net TimeCode is the published OpTimeCode (0x9700) packet on UDP 6454.
  * Standard ANSI E1.31 has no timecode; sACN timecode here is ETC's 0xD5
  * start-code packet on UDP 5568 (Eos default universe 63999).
  *
- * Optional DMX send is one Art-Net universe for a simple trigger — not a
- * lighting programmer or fixture patch. sACN DMX is not in this slice.
+ * DMX send is one universe and one trigger channel (Pulse / Hold / Clear)
+ * over Art-Net OpDmx, ANSI E1.31 sACN (start code 0x00), or an Enttec-class
+ * USB dongle. Not a lighting programmer or fixture patch. No multi-universe desk.
  *
  * LTC / MTC chase and generate stay on the existing Timecode path.
  */
@@ -18,6 +19,9 @@ import type { SyncTimecodeFrame } from "./timecodeIo.js";
 export const NETWORK_TIMECODE_WEB =
   "Network timecode needs the desktop app";
 
+/** Web copy — USB serial and live DMX send live in the Electron shell. */
+export const DMX_SEND_WEB = "DMX send needs the desktop app";
+
 /** Honest operator copy — packet formats are implemented; desks are not certified here. */
 export const NETWORK_TIMECODE_UNCERTIFIED =
   "Not a certified live network link. Confirm Art-Net / sACN timecode on the desk before a show.";
@@ -28,12 +32,24 @@ export const ARTNET_OPCODE_DMX = 0x5000;
 export const ARTNET_OPCODE_TIMECODE = 0x9700;
 export const ARTNET_PROTOCOL_VERSION = 14;
 export const SACN_ETC_TIMECODE_START = 0xd5;
+/** ANSI E1.31 DMX512-A start code. Distinct from ETC timecode 0xD5. */
+export const SACN_DMX_START = 0x00;
 /** Eos default sACN timecode universe. */
 export const SACN_TIMECODE_UNIVERSE_DEFAULT = 63999;
+/** Default sACN DMX universe (E1.31 universes are 1–63999). */
+export const SACN_DMX_UNIVERSE_DEFAULT = 1;
 export const SACN_SOURCE_NAME = "ShowCueDesigner";
+
+export const ENTTEC_PRO_START = 0x7e;
+export const ENTTEC_PRO_END = 0xe7;
+export const ENTTEC_PRO_LABEL_SEND_DMX = 6;
+export const USB_DMX_OPEN_BAUD = 250000;
+export const USB_DMX_PRO_BAUD = 115200;
 
 export type NetworkTcProtocol = "artnet" | "sacn";
 export type ArtNetTimecodeType = 0 | 1 | 2 | 3;
+export type DmxOutputKind = "artnet" | "sacn" | "usb";
+export type UsbDmxAdapter = "open" | "pro";
 
 export interface NetworkIoBinding {
   /** Art-Net TimeCode destination (broadcast by default). */
@@ -46,11 +62,23 @@ export interface NetworkIoBinding {
    * Optional sACN unicast host. Empty = multicast for `sacnUniverse`.
    */
   sacnHost: string;
+  /** Thin DMX output path. Default Art-Net keeps the D2 send path. */
+  dmxOutput: DmxOutputKind;
   /** Art-Net DMX destination. */
   dmxHost: string;
   /** Art-Net Port-Address universe nibble / 15-bit address (0–32767). */
   dmxUniverse: number;
-  /** When true, plan and log DMX without sending UDP. */
+  /** sACN DMX universe (1–63999). Separate from ETC timecode universe. */
+  sacnDmxUniverse: number;
+  /**
+   * Optional sACN DMX unicast host. Empty = multicast for `sacnDmxUniverse`.
+   */
+  sacnDmxHost: string;
+  /** Enttec-class adapter: Open DMX (raw serial) or DMX USB Pro (framed). */
+  usbDmxAdapter: UsbDmxAdapter;
+  /** Desktop serial path for the USB dongle. Empty until the operator picks one. */
+  usbDmxPath: string;
+  /** When true, plan and log DMX without sending UDP or serial. */
   dmxDryRun: boolean;
   /** 1-based DMX channel for the thin trigger. */
   dmxChannel: number;
@@ -64,12 +92,27 @@ export function defaultNetworkIoBinding(): NetworkIoBinding {
     artnetPort: ARTNET_UDP_PORT,
     sacnUniverse: SACN_TIMECODE_UNIVERSE_DEFAULT,
     sacnHost: "",
+    dmxOutput: "artnet",
     dmxHost: "255.255.255.255",
     dmxUniverse: 0,
+    sacnDmxUniverse: SACN_DMX_UNIVERSE_DEFAULT,
+    sacnDmxHost: "",
+    usbDmxAdapter: "pro",
+    usbDmxPath: "",
     dmxDryRun: true,
     dmxChannel: 1,
     dmxValue: 255,
   };
+}
+
+function dmxOutputOf(v: unknown, fallback: DmxOutputKind): DmxOutputKind {
+  if (v === "artnet" || v === "sacn" || v === "usb") return v;
+  return fallback;
+}
+
+function usbAdapterOf(v: unknown, fallback: UsbDmxAdapter): UsbDmxAdapter {
+  if (v === "open" || v === "pro") return v;
+  return fallback;
 }
 
 function finitePort(v: unknown, fallback: number): number {
@@ -101,12 +144,28 @@ export function normalizeNetworkIoBinding(raw: unknown): NetworkIoBinding {
     artnetPort: finitePort(s.artnetPort, d.artnetPort),
     sacnUniverse: clampInt(s.sacnUniverse, 1, 63999, d.sacnUniverse),
     sacnHost: trimHost(s.sacnHost, d.sacnHost),
+    dmxOutput: dmxOutputOf(s.dmxOutput, d.dmxOutput),
     dmxHost: trimHost(s.dmxHost, d.dmxHost) || d.dmxHost,
     dmxUniverse: clampInt(s.dmxUniverse, 0, 32767, d.dmxUniverse),
+    sacnDmxUniverse: clampInt(
+      s.sacnDmxUniverse,
+      1,
+      63999,
+      d.sacnDmxUniverse,
+    ),
+    sacnDmxHost: trimHost(s.sacnDmxHost, d.sacnDmxHost),
+    usbDmxAdapter: usbAdapterOf(s.usbDmxAdapter, d.usbDmxAdapter),
+    usbDmxPath: trimHost(s.usbDmxPath, d.usbDmxPath),
     dmxDryRun: typeof s.dmxDryRun === "boolean" ? s.dmxDryRun : d.dmxDryRun,
     dmxChannel: clampInt(s.dmxChannel, 1, 512, d.dmxChannel),
     dmxValue: clampInt(s.dmxValue, 0, 255, d.dmxValue),
   };
+}
+
+export function dmxOutputLabel(kind: DmxOutputKind): string {
+  if (kind === "sacn") return "sACN DMX";
+  if (kind === "usb") return "USB DMX";
+  return "Art-Net DMX";
 }
 
 export function frameRateToArtNetType(label: FrameRateLabel): ArtNetTimecodeType {
@@ -256,26 +315,17 @@ function flagsAndLength(length: number): number {
   return 0x7000 | (length & 0x0fff);
 }
 
-/**
- * ETC sACN timecode packet (E1.31 data wrapper, start code 0xD5).
- * Property values after 0xD5: hours, minutes, seconds, frames, type.
- * Type uses the same 0–3 mapping as Art-Net TimeCode.
- */
-export function encodeSacnTimecode(
-  tc: SyncTimecodeFrame,
-  opts: {
-    universe: number;
-    cid: Uint8Array;
-    sequence: number;
-    projectFps?: FrameRateLabel;
-    sourceName?: string;
-  },
-): Uint8Array {
-  const parts = clampTc(tc);
-  const type = frameRateToArtNetType(opts.projectFps ?? tc.fpsLabel ?? "25");
-  const universe = clampInt(opts.universe, 1, 63999, SACN_TIMECODE_UNIVERSE_DEFAULT);
-  const propertyCount = 6; // start code + 5 TC bytes
-  const dmpLen = 10 + propertyCount; // flags/len … values
+/** Shared E1.31 data packet. `properties[0]` is the start code. */
+function encodeSacnDataPacket(opts: {
+  universe: number;
+  cid: Uint8Array;
+  sequence: number;
+  sourceName?: string;
+  properties: ArrayLike<number>;
+}): Uint8Array {
+  const universe = clampInt(opts.universe, 1, 63999, 1);
+  const propertyCount = opts.properties.length;
+  const dmpLen = 10 + propertyCount;
   const framingLen = 77 + dmpLen;
   const rootLen = 22 + framingLen;
   const out = new Uint8Array(16 + rootLen);
@@ -310,13 +360,44 @@ export function encodeSacnTimecode(
   writeU16(out, 119, 0x0000);
   writeU16(out, 121, 0x0001);
   writeU16(out, 123, propertyCount);
-  out[125] = SACN_ETC_TIMECODE_START;
-  out[126] = parts.hours;
-  out[127] = parts.minutes;
-  out[128] = parts.seconds;
-  out[129] = parts.frames;
-  out[130] = type;
+  for (let i = 0; i < propertyCount; i++) {
+    const v = opts.properties[i];
+    out[125 + i] = typeof v === "number" ? v & 0xff : 0;
+  }
   return out;
+}
+
+/**
+ * ETC sACN timecode packet (E1.31 data wrapper, start code 0xD5).
+ * Property values after 0xD5: hours, minutes, seconds, frames, type.
+ * Type uses the same 0–3 mapping as Art-Net TimeCode.
+ */
+export function encodeSacnTimecode(
+  tc: SyncTimecodeFrame,
+  opts: {
+    universe: number;
+    cid: Uint8Array;
+    sequence: number;
+    projectFps?: FrameRateLabel;
+    sourceName?: string;
+  },
+): Uint8Array {
+  const parts = clampTc(tc);
+  const type = frameRateToArtNetType(opts.projectFps ?? tc.fpsLabel ?? "25");
+  return encodeSacnDataPacket({
+    universe: clampInt(opts.universe, 1, 63999, SACN_TIMECODE_UNIVERSE_DEFAULT),
+    cid: opts.cid,
+    sequence: opts.sequence,
+    sourceName: opts.sourceName,
+    properties: [
+      SACN_ETC_TIMECODE_START,
+      parts.hours,
+      parts.minutes,
+      parts.seconds,
+      parts.frames,
+      type,
+    ],
+  });
 }
 
 export interface SacnTimecodeDecode {
@@ -400,5 +481,105 @@ export function dmxTriggerSlots(channel: number, value: number): Uint8Array {
   const slots = new Uint8Array(512);
   const ch = clampInt(channel, 1, 512, 1);
   slots[ch - 1] = clampInt(value, 0, 255, 0);
+  return slots;
+}
+
+function clampSlot(v: unknown): number {
+  return typeof v === "number" ? Math.max(0, Math.min(255, Math.trunc(v))) : 0;
+}
+
+/**
+ * ANSI E1.31 sACN DMX packet (start code 0x00 + 512 slots).
+ * Do not use ETC timecode start code 0xD5 here.
+ */
+export function encodeSacnDmx(opts: {
+  universe: number;
+  slots: ArrayLike<number>;
+  cid: Uint8Array;
+  sequence?: number;
+  sourceName?: string;
+}): Uint8Array {
+  const properties = new Uint8Array(513);
+  properties[0] = SACN_DMX_START;
+  for (let i = 0; i < 512; i++) properties[1 + i] = clampSlot(opts.slots[i]);
+  return encodeSacnDataPacket({
+    universe: clampInt(opts.universe, 1, 63999, SACN_DMX_UNIVERSE_DEFAULT),
+    cid: opts.cid,
+    sequence: opts.sequence ?? 0,
+    sourceName: opts.sourceName,
+    properties,
+  });
+}
+
+export interface SacnDmxDecode {
+  universe: number;
+  startCode: number;
+  slots: Uint8Array;
+}
+
+export function decodeSacnDmx(bytes: Uint8Array): SacnDmxDecode | null {
+  if (bytes.length < 126 + 512) return null;
+  if (readU16(bytes, 0) !== 0x0010) return null;
+  for (let i = 0; i < 12; i++) {
+    if (bytes[4 + i] !== ACN_PACKET_ID[i]) return null;
+  }
+  if (
+    bytes[18] !== 0x00 ||
+    bytes[19] !== 0x00 ||
+    bytes[20] !== 0x00 ||
+    bytes[21] !== 0x04
+  ) {
+    return null;
+  }
+  if (
+    bytes[40] !== 0x00 ||
+    bytes[41] !== 0x00 ||
+    bytes[42] !== 0x00 ||
+    bytes[43] !== 0x02
+  ) {
+    return null;
+  }
+  if (bytes[125] !== SACN_DMX_START) return null;
+  const universe = readU16(bytes, 113);
+  const slots = new Uint8Array(512);
+  slots.set(bytes.subarray(126, 126 + 512));
+  return { universe, startCode: SACN_DMX_START, slots };
+}
+
+/** Open DMX USB frame: start code 0x00 then 512 slots. */
+export function encodeOpenDmxFrame(slots: ArrayLike<number>): Uint8Array {
+  const out = new Uint8Array(513);
+  out[0] = SACN_DMX_START;
+  for (let i = 0; i < 512; i++) out[1 + i] = clampSlot(slots[i]);
+  return out;
+}
+
+/**
+ * Enttec DMX USB Pro "Send DMX Packet" (label 6).
+ * Payload is start code 0x00 + 512 slots.
+ */
+export function encodeEnttecProDmx(slots: ArrayLike<number>): Uint8Array {
+  const payload = encodeOpenDmxFrame(slots);
+  const out = new Uint8Array(4 + payload.length + 1);
+  out[0] = ENTTEC_PRO_START;
+  out[1] = ENTTEC_PRO_LABEL_SEND_DMX;
+  out[2] = payload.length & 0xff;
+  out[3] = (payload.length >> 8) & 0xff;
+  out.set(payload, 4);
+  out[out.length - 1] = ENTTEC_PRO_END;
+  return out;
+}
+
+export function decodeEnttecProDmx(bytes: Uint8Array): Uint8Array | null {
+  if (bytes.length < 6) return null;
+  if (bytes[0] !== ENTTEC_PRO_START) return null;
+  if (bytes[1] !== ENTTEC_PRO_LABEL_SEND_DMX) return null;
+  const len = bytes[2]! | (bytes[3]! << 8);
+  if (bytes.length < 4 + len + 1) return null;
+  if (bytes[4 + len] !== ENTTEC_PRO_END) return null;
+  if (len < 1 || bytes[4] !== SACN_DMX_START) return null;
+  const slots = new Uint8Array(512);
+  const copy = Math.min(512, len - 1);
+  slots.set(bytes.subarray(5, 5 + copy));
   return slots;
 }

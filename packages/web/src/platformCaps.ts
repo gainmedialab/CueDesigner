@@ -31,6 +31,13 @@ export function hasNetworkTimecodeUdp(): boolean {
   );
 }
 
+/** Desktop serial USB DMX (Enttec-class Open DMX / DMX USB Pro). */
+export function hasUsbDmxSerial(): boolean {
+  return Boolean(
+    window.cueDesktop?.listUsbDmxPorts && window.cueDesktop?.sendUsbDmx,
+  );
+}
+
 /** Mic / MIDI / setSinkId need a secure context (HTTPS or localhost). */
 export function isSecureMediaContext(): boolean {
   try {

@@ -127,6 +127,7 @@ Same React programmer UI in both shells. Intentional Electron-only I/O:
 | **Library MIDI / MSC** | Program actions; **MIDI send needs the desktop app** | Enumerate ports and send (Window → MIDI I/O…) |
 | **grandMA3 Timecode sync** | Bind + plan; **Live MA3 sync needs the desktop app** | OSC command send (Window → grandMA3 Sync…) |
 | **Art-Net / sACN timecode** | Destinations editable; **Network timecode needs the desktop app** | UDP listen/send (Window → Art-Net / sACN…) |
+| **Thin DMX send** | Program destinations and cue Pulse / Hold / Clear; **DMX send needs the desktop app** | Art-Net, sACN DMX start code `0x00`, or USB Enttec-class (same Window panel) |
 | **LTC / MTC** | Same Chromium Web Audio + Web MIDI; user permission + **HTTPS/localhost** | Same code; session auto-allows mic/MIDI; no background throttle |
 | **Show Mode / exports / tempo MIDI / cue #** | Shared | Shared |
 
@@ -264,7 +265,7 @@ Sync-critical shows should prefer **one interface** or a **macOS Aggregate Devic
 
 **Window → Art-Net / sACN…** holds destinations for Art-Net TimeCode (UDP 6454, opcode `0x9700`) and ETC sACN timecode (UDP 5568, start code `0xD5`, default universe 63999). Standard ANSI E1.31 has no timecode of its own. Chase and generate pickers stay in **Window → Timecode…** next to LTC and MTC. Desktop sends and receives. **Web:** Network timecode needs the desktop app.
 
-Optional **Art-Net DMX send** is one universe and one trigger channel (Pulse / Hold / Clear). Dry-run is the default. This is not a lighting programmer or fixture patch. **sACN DMX is not in this slice.**
+**Thin DMX send** is one universe and one trigger channel (Pulse / Hold / Clear). Output can be Art-Net OpDmx, sACN DMX (ANSI E1.31 start code `0x00`, not ETC timecode `0xD5`), or a desktop USB dongle (Open DMX or DMX USB Pro). Dry-run is the default. Cue library actions can fire the same trigger with the library OSC / MIDI arm gates. Show Mode still fires armed DMX cues. This is not a lighting programmer or fixture patch, and not a multi-universe desk. **Web:** destinations and cue actions stay editable; **DMX send needs the desktop app**.
 
 ### grandMA3 Timecode-event sync
 

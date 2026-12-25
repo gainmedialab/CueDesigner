@@ -13,12 +13,14 @@ import {
   formatOscMessagePreview,
   isConsoleNumericDraft,
   isImportedLibraryAction,
+  isDmxLibraryAction,
   isMidiLibraryAction,
   isWingLibraryAction,
   linkCueOsc,
   liveWingLibraryActionName,
   parseConsoleNumericParam,
   relinkCueOsc,
+  resolveCueDmxAction,
   resolveCueMidiAction,
   resolveCueOscAction,
   searchOscActions,
@@ -179,11 +181,14 @@ export function OscLibraryInspector({
 
   const bindingKind = value ? cueOscBindingKind(value, library) : "osc";
   const midiBinding = bindingKind === "midi";
-  const resolved = value && !midiBinding
+  const dmxBinding = bindingKind === "dmx";
+  const resolved = value && bindingKind === "osc"
     ? resolveCueOscAction(value, library, encodeOscLibraryDevicePackAction)
     : null;
   const midiResolved =
     value && midiBinding ? resolveCueMidiAction(value, library) : null;
+  const dmxResolved =
+    value && dmxBinding ? resolveCueDmxAction(value, library) : null;
   const linkedAction =
     value && !value.detached
       ? findOscAction(library, value.actionId)
@@ -237,23 +242,28 @@ export function OscLibraryInspector({
       ? defaultPackParamsForLibraryAction(action)
       : undefined;
     const midiAction = isMidiLibraryAction(action);
+    const dmxAction = isDmxLibraryAction(action);
     const next = value
       ? relinkCueOsc(value, action.id)
       : linkCueOsc({
           actionId: action.id,
           targetId: midiAction
             ? (defaultMidiTargetId ?? midiTargets[0]?.id)
-            : (defaultTargetId ?? targets[0]?.id),
+            : dmxAction
+              ? undefined
+              : (defaultTargetId ?? targets[0]?.id),
           packParams: packParamsNext,
         });
     // Preserve target / armed from prior binding when re-picking the same kind.
     const prevKind = value ? cueOscBindingKind(value, library) : null;
-    const nextKind = midiAction ? "midi" : "osc";
+    const nextKind = midiAction ? "midi" : dmxAction ? "dmx" : "osc";
     if (value?.targetId && prevKind === nextKind) next.targetId = value.targetId;
     else if (midiAction) {
       const midiId = defaultMidiTargetId ?? midiTargets[0]?.id;
       if (midiId) next.targetId = midiId;
       else delete next.targetId;
+    } else if (dmxAction) {
+      delete next.targetId;
     } else if (!next.targetId && (defaultTargetId || targets[0]?.id)) {
       next.targetId = defaultTargetId ?? targets[0]!.id;
     }
@@ -267,11 +277,13 @@ export function OscLibraryInspector({
 
   const preview = midiResolved
     ? midiResolved.preview
-    : resolved != null
-      ? resolved.messages
-          .map((m) => formatOscMessagePreview(m))
-          .join(" · ")
-      : null;
+    : dmxResolved
+      ? dmxResolved.preview
+      : resolved != null
+        ? resolved.messages
+            .map((m) => formatOscMessagePreview(m))
+            .join(" · ")
+        : null;
 
   return (
     <div className="osc-lib-inspector" data-testid="osc-library-inspector">
@@ -286,15 +298,19 @@ export function OscLibraryInspector({
         )}
       </div>
       <p className="console-inspector-hint">
-        Personal OSC / MIDI and Wing pack actions (this device). Linked cues
-        follow library edits; Break link freezes the recipe on the cue.
+        Personal OSC / MIDI / DMX and Wing pack actions (this device). Linked
+        cues follow library edits; Break link freezes the recipe on the cue.
       </p>
 
       {value ? (
         <div className="osc-lib-bound" data-testid="osc-library-bound">
           <div className="console-action-main">
             <span className="console-action-label">
-              {liveName ?? midiResolved?.name ?? resolved?.name ?? value.actionId}
+              {liveName ??
+                midiResolved?.name ??
+                dmxResolved?.name ??
+                resolved?.name ??
+                value.actionId}
               {value.detached ? " (detached)" : ""}
             </span>
             <div className="console-action-tools">
@@ -320,6 +336,17 @@ export function OscLibraryInspector({
                       args: [],
                       kind: "midi",
                       midi: midiResolved.midi,
+                    });
+                    onChange(next);
+                    return;
+                  }
+                  if (dmxResolved) {
+                    const next = detachCueOsc(value, library, {
+                      name: dmxResolved.name,
+                      address: dmxResolved.preview,
+                      args: [],
+                      kind: "dmx",
+                      dmx: dmxResolved.dmx,
                     });
                     onChange(next);
                     return;
@@ -374,7 +401,7 @@ export function OscLibraryInspector({
           ) : null}
           {value.armed === false ? (
             <p className="console-inspector-hint" data-testid="osc-library-disarmed-note">
-              Cue disarmed — playhead crossing skips library OSC / MIDI for this cue.
+              Cue disarmed — playhead crossing skips library OSC / MIDI / DMX for this cue.
             </p>
           ) : null}
 
@@ -401,7 +428,12 @@ export function OscLibraryInspector({
             </div>
           ) : null}
 
-          {midiBinding ? (
+          {dmxBinding ? (
+            <p className="console-inspector-hint" data-testid="osc-library-dmx-output">
+              Fires the thin DMX trigger in Window → Art-Net / sACN…. Send needs
+              the desktop app.
+            </p>
+          ) : midiBinding ? (
             <label className="console-param">
               MIDI target
               <select
@@ -462,13 +494,15 @@ export function OscLibraryInspector({
           {preview ? (
             <p className="osc-lib-preview mono" title={preview}>
               {preview}
-              {midiBinding
-                ? midiTarget
-                  ? ` → ${midiTarget.portName || midiTarget.name}`
-                  : ""
-                : target
-                  ? ` → ${target.host}:${target.port}`
-                  : ""}
+              {dmxBinding
+                ? " → DMX output"
+                : midiBinding
+                  ? midiTarget
+                    ? ` → ${midiTarget.portName || midiTarget.name}`
+                    : ""
+                  : target
+                    ? ` → ${target.host}:${target.port}`
+                    : ""}
             </p>
           ) : (
             <p className="console-inspector-hint">
@@ -522,7 +556,9 @@ export function OscLibraryInspector({
                           ? " · imported"
                           : isMidiLibraryAction(a)
                             ? " · MIDI"
-                            : ""}
+                            : isDmxLibraryAction(a)
+                              ? " · DMX"
+                              : ""}
                     </span>
                     <span className="console-picker-meta mono">{a.address}</span>
                   </button>

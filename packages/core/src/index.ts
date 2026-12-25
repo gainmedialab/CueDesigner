@@ -21,6 +21,7 @@ export * from "./showMode.js";
 export * from "./osc.js";
 export * from "./oscLibrary.js";
 export * from "./midiLibrary.js";
+export * from "./dmxLibrary.js";
 export * from "./ma3Sync.js";
 export * from "./oscTargetHealth.js";
 export * from "./oscLibraryImport.js";
