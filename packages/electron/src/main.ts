@@ -39,6 +39,11 @@ import {
   setSacnListen,
   shutdownNetworkUdp,
 } from "./networkUdp";
+import {
+  listUsbDmxPorts,
+  sendUsbDmxFrame,
+  shutdownUsbDmx,
+} from "./usbDmx";
 
 const isDev = !app.isPackaged;
 const DEV_URL = process.env.CUEDESIGNER_DEV_URL?.trim() || "";
@@ -96,7 +101,7 @@ type BridgedFileAction =
   | "midi-io"
   /** Window → grandMA3 Sync… (Timecode-event bind / push). */
   | "ma3-sync"
-  /** Window → Art-Net / sACN… (network timecode + thin Art-Net DMX). */
+  /** Window → Art-Net / sACN… (network timecode + thin DMX). */
   | "network-io"
   /** Window → Tempo Track (show / hide tempo lane). */
   | "tempo-track"
@@ -625,6 +630,25 @@ function wireOscIpc(): void {
         port: Number.isFinite(port) ? port : 6454,
         packetBase64: raw.packetBase64,
         broadcast: Boolean(raw.broadcast),
+      });
+    },
+  );
+  ipcMain.handle("cue:usb-dmx-list", async () => {
+    return { ok: true as const, ports: listUsbDmxPorts() };
+  });
+  ipcMain.handle(
+    "cue:usb-dmx-send",
+    async (
+      _event,
+      raw: { path?: unknown; adapter?: unknown; packetBase64?: unknown },
+    ) => {
+      if (typeof raw?.packetBase64 !== "string") {
+        return { ok: false as const, error: "Missing USB DMX packet" };
+      }
+      return sendUsbDmxFrame({
+        path: typeof raw.path === "string" ? raw.path : "",
+        adapter: raw.adapter === "open" ? "open" : "pro",
+        packetBase64: raw.packetBase64,
       });
     },
   );
@@ -1484,10 +1508,12 @@ app.whenReady().then(() => {
 app.on("window-all-closed", () => {
   shutdownOscUdp();
   shutdownNetworkUdp();
+  shutdownUsbDmx();
   if (process.platform !== "darwin") app.quit();
 });
 
 app.on("before-quit", () => {
   shutdownOscUdp();
   shutdownNetworkUdp();
+  shutdownUsbDmx();
 });

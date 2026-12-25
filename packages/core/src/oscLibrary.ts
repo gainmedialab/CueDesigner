@@ -7,9 +7,10 @@
  * - Break-link stores a detached address+args snapshot on the cue.
  * - Device-pack actions (A6) carry source: "devicePack" and re-encode from the catalog.
  * - Generic JSON/CSV imports (A7) carry source: "imported" and stable `imported:` ids.
- * - B1: cue `osc.armed` and department `oscArmed` skip library OSC / MIDI only.
+ * - B1: cue `osc.armed` and department `oscArmed` skip library OSC / MIDI / DMX only.
  *   Show Mode still allows armed library fire (same operate rule as Wing console).
  * - D1: action.kind osc | midi; MIDI recipes share this library and cue.osc link.
+ * - D2/D3: action.kind dmx; thin Pulse / Hold / Clear on the project DMX output.
  */
 
 import {
@@ -36,6 +37,17 @@ import {
   type MidiActionPayload,
   type MidiTarget,
 } from "./midiLibrary.js";
+import {
+  cloneDmxActionPayload,
+  defaultDmxActionPayload,
+  dmxActionSearchHaystack,
+  formatDmxActionPreview,
+  normalizeDmxActionPayload,
+  resolveDmxTrigger,
+  type DmxActionPayload,
+  type DmxTriggerMode,
+} from "./dmxLibrary.js";
+import type { NetworkIoBinding } from "./networkTimecode.js";
 
 export const OSC_LIBRARY_FILE_EXTENSION = ".socdlib";
 export const OSC_LIBRARY_KIND = "socdlib" as const;
@@ -47,7 +59,7 @@ export type OscActionSource = "personal" | "devicePack" | "imported";
 /** Cue / pack parameter values for catalog-backed library actions. */
 export type OscPackParams = Record<string, string | number | boolean>;
 
-/** Reusable outbound OSC or MIDI recipe in the personal library. */
+/** Reusable outbound OSC, MIDI, or DMX recipe in the personal library. */
 export type OscAction = {
   id: string;
   name: string;
@@ -56,10 +68,12 @@ export type OscAction = {
   category?: string;
   notes?: string;
   updatedAt: string;
-  /** Absent / "osc" = OSC recipe. "midi" = channel / MSC recipe (D1). */
+  /** Absent / "osc" = OSC recipe. "midi" = channel / MSC. "dmx" = thin trigger. */
   kind?: LibraryActionKind;
   /** MIDI / MSC payload when kind is midi. */
   midi?: MidiActionPayload;
+  /** Thin DMX trigger when kind is dmx. */
+  dmx?: DmxActionPayload;
   /** Absent / "personal" = user-authored recipe. "imported" = generic JSON/CSV. */
   source?: OscActionSource;
   /** Device id when source is devicePack (A6: "wing"). */
@@ -103,6 +117,7 @@ export type CueOscDetached = {
   messages?: OscMessage[];
   kind?: LibraryActionKind;
   midi?: MidiActionPayload;
+  dmx?: DmxActionPayload;
 };
 
 /**
@@ -193,6 +208,10 @@ export function cloneCueOsc(osc: CueOsc): CueOsc {
     if (osc.detached.midi) {
       out.detached.midi = cloneMidiActionPayload(osc.detached.midi);
     }
+    if (osc.detached.kind === "dmx") out.detached.kind = "dmx";
+    if (osc.detached.dmx) {
+      out.detached.dmx = cloneDmxActionPayload(osc.detached.dmx);
+    }
   }
   return out;
 }
@@ -200,7 +219,9 @@ export function cloneCueOsc(osc: CueOsc): CueOsc {
 export function libraryActionKind(
   action: Pick<OscAction, "kind"> | Pick<CueOscDetached, "kind"> | undefined,
 ): LibraryActionKind {
-  return action?.kind === "midi" ? "midi" : "osc";
+  if (action?.kind === "midi") return "midi";
+  if (action?.kind === "dmx") return "dmx";
+  return "osc";
 }
 
 export function isMidiLibraryAction(
@@ -209,11 +230,18 @@ export function isMidiLibraryAction(
   return libraryActionKind(action) === "midi";
 }
 
+export function isDmxLibraryAction(
+  action: OscAction | undefined,
+): boolean {
+  return libraryActionKind(action) === "dmx";
+}
+
 export function cueOscBindingKind(
   cueOsc: CueOsc,
   library: OscLibrary | null | undefined,
 ): LibraryActionKind {
   if (cueOsc.detached) {
+    if (cueOsc.detached.kind === "dmx" || cueOsc.detached.dmx) return "dmx";
     if (cueOsc.detached.kind === "midi" || cueOsc.detached.midi) return "midi";
     return "osc";
   }
@@ -291,21 +319,35 @@ export function normalizeOscAction(raw: unknown): OscAction | null {
     typeof o.updatedAt === "string" && o.updatedAt
       ? o.updatedAt
       : new Date(0).toISOString();
-  const kind: LibraryActionKind = o.kind === "midi" ? "midi" : "osc";
+  const kind: LibraryActionKind =
+    o.kind === "midi" ? "midi" : o.kind === "dmx" ? "dmx" : "osc";
   const midi =
     kind === "midi"
       ? (normalizeMidiActionPayload(o.midi) ?? defaultMidiActionPayload())
       : undefined;
+  const dmx =
+    kind === "dmx"
+      ? (normalizeDmxActionPayload(o.dmx) ?? defaultDmxActionPayload())
+      : undefined;
   const action: OscAction = {
     id: o.id,
     name,
-    address: kind === "midi" ? (addressRaw.trim() || formatMidiActionPreview(midi!)) : address,
-    args: kind === "midi" ? [] : normalizeOscArgs(o.args),
+    address:
+      kind === "midi"
+        ? addressRaw.trim() || formatMidiActionPreview(midi!)
+        : kind === "dmx"
+          ? addressRaw.trim() || formatDmxActionPreview(dmx!)
+          : address,
+    args: kind === "midi" || kind === "dmx" ? [] : normalizeOscArgs(o.args),
     updatedAt,
   };
   if (kind === "midi") {
     action.kind = "midi";
     action.midi = midi;
+  }
+  if (kind === "dmx") {
+    action.kind = "dmx";
+    action.dmx = dmx;
   }
   if (typeof o.category === "string" && o.category.trim()) {
     action.category = o.category.trim();
@@ -396,6 +438,15 @@ export function normalizeCueOsc(raw: unknown): CueOsc | undefined {
         typeof d.address === "string" && d.address.trim()
           ? d.address.trim()
           : formatMidiActionPreview(cueOsc.detached.midi);
+    }
+    if (d.kind === "dmx" || d.dmx) {
+      cueOsc.detached.kind = "dmx";
+      cueOsc.detached.dmx =
+        normalizeDmxActionPayload(d.dmx) ?? defaultDmxActionPayload();
+      cueOsc.detached.address =
+        typeof d.address === "string" && d.address.trim()
+          ? d.address.trim()
+          : formatDmxActionPreview(cueOsc.detached.dmx);
     }
   }
   return cueOsc;
@@ -506,6 +557,7 @@ export function searchOscActions(
       a.source ?? "",
       a.kind ?? "osc",
       midiActionSearchHaystack(a.midi),
+      dmxActionSearchHaystack(a.dmx),
     ]
       .join(" ")
       .toLowerCase();
@@ -530,6 +582,30 @@ export function createMidiAction(input: {
     args: [],
     kind: "midi",
     midi,
+    updatedAt: stamp,
+  };
+  if (input.category?.trim()) action.category = input.category.trim();
+  if (input.notes) action.notes = input.notes;
+  return action;
+}
+
+export function createDmxAction(input: {
+  id: string;
+  name: string;
+  dmx?: DmxActionPayload;
+  category?: string;
+  notes?: string;
+  now?: () => string;
+}): OscAction {
+  const stamp = (input.now ?? (() => new Date().toISOString()))();
+  const dmx = normalizeDmxActionPayload(input.dmx) ?? defaultDmxActionPayload();
+  const action: OscAction = {
+    id: input.id,
+    name: input.name.trim() || "DMX action",
+    address: formatDmxActionPreview(dmx),
+    args: [],
+    kind: "dmx",
+    dmx,
     updatedAt: stamp,
   };
   if (input.category?.trim()) action.category = input.category.trim();
@@ -610,7 +686,10 @@ export function detachCueOsc(
     const detached: CueOscDetached = {
       name: snapshot.name,
       address:
-        snapshot.kind === "midi" || snapshot.midi
+        snapshot.kind === "midi" ||
+        snapshot.midi ||
+        snapshot.kind === "dmx" ||
+        snapshot.dmx
           ? snapshot.address
           : normalizeOscAddress(snapshot.address),
       args: cloneOscArgs(snapshot.args),
@@ -624,6 +703,13 @@ export function detachCueOsc(
         normalizeMidiActionPayload(snapshot.midi) ?? defaultMidiActionPayload();
       detached.address =
         snapshot.address.trim() || formatMidiActionPreview(detached.midi);
+    }
+    if (snapshot.kind === "dmx" || snapshot.dmx) {
+      detached.kind = "dmx";
+      detached.dmx =
+        normalizeDmxActionPayload(snapshot.dmx) ?? defaultDmxActionPayload();
+      detached.address =
+        snapshot.address.trim() || formatDmxActionPreview(detached.dmx);
     }
     return {
       ...cloneCueOsc(osc),
@@ -640,6 +726,19 @@ export function detachCueOsc(
         args: [],
         kind: "midi",
         midi,
+      },
+    };
+  }
+  if (isDmxLibraryAction(action) && action?.dmx) {
+    const dmx = cloneDmxActionPayload(action.dmx);
+    return {
+      ...cloneCueOsc(osc),
+      detached: {
+        name: action.name,
+        address: formatDmxActionPreview(dmx),
+        args: [],
+        kind: "dmx",
+        dmx,
       },
     };
   }
@@ -707,7 +806,7 @@ export function resolveCueOscAction(
   library: OscLibrary,
   encodeDevicePack?: DevicePackEncoder,
 ): ResolvedOscAction | null {
-  if (cueOscBindingKind(cueOsc, library) === "midi") return null;
+  if (cueOscBindingKind(cueOsc, library) !== "osc") return null;
   if (cueOsc.detached) {
     const messages =
       cueOsc.detached.messages && cueOsc.detached.messages.length > 0
@@ -865,7 +964,7 @@ export function planCueLibraryOscFire(
 ): OscLibraryFirePlan | null {
   if (!cue.osc) return null;
   if (libraryOscSkipReason(cue, departments, editMode)) return null;
-  if (cueOscBindingKind(cue.osc, library) === "midi") return null;
+  if (cueOscBindingKind(cue.osc, library) !== "osc") return null;
 
   const warnings: string[] = [];
   const resolved = resolveCueOscAction(cue.osc, library, encodeDevicePack);
@@ -1002,12 +1101,14 @@ export function summarizeCueOsc(
 ): string | null {
   if (!cueOsc) return null;
   if (cueOsc.detached) {
-    const midi = cueOsc.detached.kind === "midi" || Boolean(cueOsc.detached.midi);
-    return `${midi ? "MIDI" : "OSC"} · ${cueOsc.detached.name} (detached)`;
+    const kind = cueOscBindingKind(cueOsc, library);
+    const tag = kind === "midi" ? "MIDI" : kind === "dmx" ? "DMX" : "OSC";
+    return `${tag} · ${cueOsc.detached.name} (detached)`;
   }
   const action = library ? findOscAction(library, cueOsc.actionId) : undefined;
   const name = action?.name ?? cueOsc.actionId;
-  const midi = action?.kind === "midi";
+  const kind = libraryActionKind(action);
+  const tag = kind === "midi" ? "MIDI" : kind === "dmx" ? "DMX" : "OSC";
   const pack =
     action?.source === "devicePack"
       ? " · Wing"
@@ -1015,7 +1116,7 @@ export function summarizeCueOsc(
         ? " · imported"
         : "";
   const armed = cueOsc.armed === false ? " · disarmed" : "";
-  return `${midi ? "MIDI" : "OSC"} · ${name}${pack}${armed}`;
+  return `${tag} · ${name}${pack}${armed}`;
 }
 
 export function summarizeCueOscArm(
@@ -1240,6 +1341,121 @@ export function planLibraryMidiFiresForCrossing(
       library,
       targets,
       defaultTargetId,
+      departments,
+      editMode,
+    );
+    if (plan) plans.push(plan);
+  }
+  return plans;
+}
+
+export type ResolvedDmxAction = {
+  name: string;
+  dmx: DmxActionPayload;
+  preview: string;
+  linked: boolean;
+};
+
+export function resolveCueDmxAction(
+  cueOsc: CueOsc,
+  library: OscLibrary,
+): ResolvedDmxAction | null {
+  if (cueOscBindingKind(cueOsc, library) !== "dmx") return null;
+  if (cueOsc.detached) {
+    const dmx =
+      normalizeDmxActionPayload(cueOsc.detached.dmx) ?? defaultDmxActionPayload();
+    return {
+      name: cueOsc.detached.name,
+      dmx,
+      preview: formatDmxActionPreview(dmx),
+      linked: false,
+    };
+  }
+  const action = findOscAction(library, cueOsc.actionId);
+  if (!action || !isDmxLibraryAction(action)) return null;
+  const dmx =
+    normalizeDmxActionPayload(action.dmx) ?? defaultDmxActionPayload();
+  return {
+    name: action.name,
+    dmx,
+    preview: formatDmxActionPreview(dmx),
+    linked: true,
+  };
+}
+
+export type DmxLibraryFirePlan = {
+  cueId: string;
+  cueLabel: string;
+  actionName: string;
+  mode: DmxTriggerMode;
+  channel: number;
+  value: number;
+  preview: string;
+  warnings: string[];
+};
+
+/** Plan library DMX for one cue. Skips OSC/MIDI bindings and unarmed cues. */
+export function planCueLibraryDmxFire(
+  cue: Cue,
+  library: OscLibrary,
+  binding: Pick<NetworkIoBinding, "dmxChannel" | "dmxValue">,
+  departments?: readonly Department[],
+  editMode: AppEditMode = "edit",
+): DmxLibraryFirePlan | null {
+  if (!cue.osc) return null;
+  if (libraryOscSkipReason(cue, departments, editMode)) return null;
+  if (cueOscBindingKind(cue.osc, library) !== "dmx") return null;
+
+  const resolved = resolveCueDmxAction(cue.osc, library);
+  if (!resolved) {
+    return {
+      cueId: cue.id,
+      cueLabel: cue.label,
+      actionName: cue.osc.actionId,
+      mode: "pulse",
+      channel: binding.dmxChannel,
+      value: binding.dmxValue,
+      preview: "",
+      warnings: [`Unknown DMX action “${cue.osc.actionId}”`],
+    };
+  }
+
+  const trigger = resolveDmxTrigger(resolved.dmx, binding);
+  return {
+    cueId: cue.id,
+    cueLabel: cue.label,
+    actionName: resolved.name,
+    mode: trigger.mode,
+    channel: trigger.channel,
+    value: trigger.value,
+    preview: resolved.preview,
+    warnings: [],
+  };
+}
+
+export function planLibraryDmxFiresForCrossing(
+  cues: Cue[],
+  prevT: number,
+  nextT: number,
+  library: OscLibrary,
+  binding: Pick<NetworkIoBinding, "dmxChannel" | "dmxValue">,
+  departments?: readonly Department[],
+  editMode: AppEditMode = "edit",
+): DmxLibraryFirePlan[] {
+  if (!(Number.isFinite(prevT) && Number.isFinite(nextT))) return [];
+  if (!(nextT > prevT)) return [];
+  const crossed = cues
+    .filter((c) => c.tAbs > prevT && c.tAbs <= nextT && cueHasLibraryOsc(c))
+    .sort((a, b) => {
+      if (a.tAbs !== b.tAbs) return a.tAbs - b.tAbs;
+      return a.id.localeCompare(b.id);
+    });
+  const plans: DmxLibraryFirePlan[] = [];
+  for (const cue of crossed) {
+    const plan = planCueLibraryDmxFire(
+      cue,
+      library,
+      binding,
       departments,
       editMode,
     );

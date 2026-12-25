@@ -1,7 +1,7 @@
 /**
  * Library MIDI / MSC recipes (Phase D1).
  *
- * Same personal library + cue-link pattern as OSC: `action.kind` is `osc` | `midi`.
+ * Same personal library + cue-link pattern as OSC: `action.kind` is `osc` | `midi` | `dmx`.
  * Channel messages and MSC Go/Load encode to MIDI bytes. Project `MidiTarget`
  * binds a MIDI output port + dry-run (saved in the .socd).
  *
@@ -12,7 +12,7 @@
 export const MIDI_LIBRARY_SEND_WEB =
   "MIDI send needs the desktop app";
 
-export type LibraryActionKind = "osc" | "midi";
+export type LibraryActionKind = "osc" | "midi" | "dmx";
 
 export type MidiMessageKind =
   | "noteOn"

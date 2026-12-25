@@ -318,6 +318,19 @@ contextBridge.exposeInMainWorld("cueDesktop", {
   }): Promise<{ ok: true } | { ok: false; error: string }> {
     return ipcRenderer.invoke("cue:network-send", opts);
   },
+  listUsbDmxPorts(): Promise<
+    | { ok: true; ports: { path: string; label: string }[] }
+    | { ok: false; error: string }
+  > {
+    return ipcRenderer.invoke("cue:usb-dmx-list");
+  },
+  sendUsbDmx(opts: {
+    path: string;
+    adapter: "open" | "pro";
+    packetBase64: string;
+  }): Promise<{ ok: true } | { ok: false; error: string }> {
+    return ipcRenderer.invoke("cue:usb-dmx-send", opts);
+  },
   onNetworkPacket(cb: (packet: CueDesktopNetworkPacket) => void): () => void {
     const listener = (_event: unknown, payload: unknown) => {
       if (!payload || typeof payload !== "object") return;

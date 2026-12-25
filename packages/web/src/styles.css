@@ -5188,7 +5188,8 @@ button kbd {
 }
 
 .network-io-section .audio-io-field input[type="text"],
-.network-io-section .audio-io-field input[type="number"] {
+.network-io-section .audio-io-field input[type="number"],
+.network-io-section .audio-io-field select {
   width: 100%;
 }
 
@@ -5196,6 +5197,15 @@ button kbd {
   display: flex;
   gap: 0.4rem;
   margin-top: 0.4rem;
+}
+
+.network-io-usb-refresh,
+.network-io-usb-note {
+  grid-column: 1 / -1;
+}
+
+.network-io-usb-refresh {
+  justify-self: start;
 }
 
 @media (max-width: 720px) {

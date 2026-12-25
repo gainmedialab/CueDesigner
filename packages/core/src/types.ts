@@ -63,9 +63,9 @@ export interface Department {
   /** Soft-deleted departments keep cues but hide from UI */
   archived?: boolean;
   /**
-   * Library OSC / MIDI arm for this department.
+   * Library OSC / MIDI / DMX arm for this department.
    * Absent / true → armed (library cues on this track may fire).
-   * false → skip library OSC and MIDI for every cue on this department.
+   * false → skip library OSC, MIDI, and DMX for every cue on this department.
    * Wing console fire is unchanged.
    */
   oscArmed?: boolean;
@@ -92,7 +92,7 @@ export interface Cue {
    */
   console?: CueConsole;
   /**
-   * Optional personal-library OSC / MIDI binding (actionId + target / overrides).
+   * Optional personal-library OSC / MIDI / DMX binding (actionId + target / overrides).
    * Break-link stores a detached snapshot on the cue.
    */
   osc?: CueOsc;
@@ -292,7 +292,8 @@ export interface Project {
    */
   ma3Binding?: Ma3Binding;
   /**
-   * Art-Net / sACN timecode destinations + thin Art-Net DMX trigger.
+   * Art-Net / sACN timecode destinations + thin one-universe DMX trigger
+   * (Art-Net, sACN start code 0x00, or USB dongle).
    * Absent on legacy files — normalized to defaults on load.
    */
   networkIo?: NetworkIoBinding;

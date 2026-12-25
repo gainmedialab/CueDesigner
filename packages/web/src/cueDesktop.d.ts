@@ -196,6 +196,15 @@ interface CueDesktopBridge {
     packetBase64: string;
     broadcast?: boolean;
   }): Promise<{ ok: true } | { ok: false; error: string }>;
+  listUsbDmxPorts?(): Promise<
+    | { ok: true; ports: { path: string; label: string }[] }
+    | { ok: false; error: string }
+  >;
+  sendUsbDmx?(opts: {
+    path: string;
+    adapter: "open" | "pro";
+    packetBase64: string;
+  }): Promise<{ ok: true } | { ok: false; error: string }>;
   onNetworkPacket?(cb: (packet: {
     kind: "artnet" | "sacn";
     packetBase64: string;

@@ -6,17 +6,30 @@ import assert from "node:assert/strict";
 import dgram from "node:dgram";
 import {
   ARTNET_OPCODE_TIMECODE,
+  SACN_DMX_START,
   SACN_ETC_TIMECODE_START,
   SACN_TIMECODE_UNIVERSE_DEFAULT,
+  createDmxAction,
   createProject,
   decodeArtNetTimecode,
+  decodeEnttecProDmx,
+  decodeSacnDmx,
   decodeSacnTimecode,
   defaultNetworkIoBinding,
   deserializeProject,
   dmxTriggerSlots,
   encodeArtNetDmx,
   encodeArtNetTimecode,
+  encodeEnttecProDmx,
+  encodeOpenDmxFrame,
+  encodeSacnDmx,
   encodeSacnTimecode,
+  EMPTY_OSC_LIBRARY,
+  linkCueOsc,
+  planLibraryDmxFiresForCrossing,
+  planLibraryOscFiresForCrossing,
+  setDepartmentOscArmed,
+  upsertOscAction,
   isChaseClockSource,
   normalizeNetworkIoBinding,
   sacnMulticastAddress,
@@ -100,6 +113,55 @@ const tc = {
 }
 
 {
+  const slots = dmxTriggerSlots(12, 200);
+  const cid = new Uint8Array(16);
+  cid[1] = 0x22;
+  const packet = encodeSacnDmx({
+    universe: 1,
+    slots,
+    cid,
+    sequence: 3,
+  });
+  assert.equal(packet[125], SACN_DMX_START);
+  assert.notEqual(packet[125], SACN_ETC_TIMECODE_START);
+  assert.equal(packet[126 + 11], 200);
+  assert.equal(packet.length, 638);
+  const decoded = decodeSacnDmx(packet);
+  assert.ok(decoded);
+  assert.equal(decoded.universe, 1);
+  assert.equal(decoded.startCode, 0x00);
+  assert.equal(decoded.slots[11], 200);
+  const tc = encodeSacnTimecode(
+    {
+      hours: 1,
+      minutes: 2,
+      seconds: 3,
+      frames: 4,
+      fpsLabel: "25",
+      dropFrame: false,
+    },
+    { universe: 63999, cid, sequence: 1, projectFps: "25" },
+  );
+  assert.equal(decodeSacnDmx(tc), null);
+  assert.equal(decodeSacnTimecode(packet), null);
+}
+
+{
+  const slots = dmxTriggerSlots(1, 255);
+  const open = encodeOpenDmxFrame(slots);
+  assert.equal(open.length, 513);
+  assert.equal(open[0], 0x00);
+  assert.equal(open[1], 255);
+  const pro = encodeEnttecProDmx(slots);
+  assert.equal(pro[0], 0x7e);
+  assert.equal(pro[1], 6);
+  assert.equal(pro[pro.length - 1], 0xe7);
+  const decoded = decodeEnttecProDmx(pro);
+  assert.ok(decoded);
+  assert.equal(decoded[0], 255);
+}
+
+{
   assert.equal(isChaseClockSource("internal"), false);
   assert.equal(isChaseClockSource("ltc"), true);
   assert.equal(isChaseClockSource("mtc"), true);
@@ -110,20 +172,107 @@ const tc = {
 {
   const d = defaultNetworkIoBinding();
   assert.equal(d.dmxDryRun, true);
+  assert.equal(d.dmxOutput, "artnet");
   assert.equal(d.sacnUniverse, 63999);
-  const n = normalizeNetworkIoBinding({ sacnUniverse: 0, dmxChannel: 999 });
+  assert.equal(d.sacnDmxUniverse, 1);
+  const n = normalizeNetworkIoBinding({
+    sacnUniverse: 0,
+    dmxChannel: 999,
+    dmxOutput: "sacn",
+    sacnDmxUniverse: 0,
+    usbDmxAdapter: "open",
+  });
   assert.equal(n.sacnUniverse, 1);
   assert.equal(n.dmxChannel, 512);
+  assert.equal(n.dmxOutput, "sacn");
+  assert.equal(n.sacnDmxUniverse, 1);
+  assert.equal(n.usbDmxAdapter, "open");
 }
 
 {
   let project = createProject("Net TC");
   assert.equal(project.networkIo?.artnetPort, 6454);
-  project = updateNetworkIoBinding(project, { artnetHost: "10.0.0.8", dmxDryRun: false });
+  project = updateNetworkIoBinding(project, {
+    artnetHost: "10.0.0.8",
+    dmxDryRun: false,
+    dmxOutput: "usb",
+    usbDmxPath: "/dev/ttyUSB0",
+  });
   assert.equal(project.networkIo?.artnetHost, "10.0.0.8");
   const round = deserializeProject(serializeProject(project)).project;
   assert.equal(round.networkIo?.artnetHost, "10.0.0.8");
   assert.equal(round.networkIo?.dmxDryRun, false);
+  assert.equal(round.networkIo?.dmxOutput, "usb");
+  assert.equal(round.networkIo?.usbDmxPath, "/dev/ttyUSB0");
+}
+
+{
+  const project = createProject("DMX cues");
+  const lx = project.departments[0];
+  let lib = EMPTY_OSC_LIBRARY(() => "lib-dmx");
+  lib = upsertOscAction(
+    lib,
+    createDmxAction({ id: "dmx1", name: "House pulse", dmx: { mode: "pulse" } }),
+  );
+  const cue = {
+    id: "c_dmx",
+    tAbs: 5,
+    departmentId: lx.id,
+    cueNoDept: "1",
+    ordinalGlobal: 1,
+    label: "House",
+    osc: linkCueOsc({ actionId: "dmx1" }),
+  };
+  const plans = planLibraryDmxFiresForCrossing(
+    [cue],
+    4.9,
+    5.1,
+    lib,
+    project.networkIo,
+    project.departments,
+    "show",
+  );
+  assert.equal(plans.length, 1, "Show Mode still fires armed library DMX");
+  assert.equal(plans[0].mode, "pulse");
+  const oscPlans = planLibraryOscFiresForCrossing(
+    [cue],
+    4.9,
+    5.1,
+    lib,
+    [],
+    undefined,
+    undefined,
+    project.departments,
+    "edit",
+  );
+  assert.equal(oscPlans.length, 0);
+
+  const disarmedCue = { ...cue, osc: { ...cue.osc, armed: false } };
+  assert.equal(
+    planLibraryDmxFiresForCrossing(
+      [disarmedCue],
+      4.9,
+      5.1,
+      lib,
+      project.networkIo,
+      project.departments,
+      "edit",
+    ).length,
+    0,
+  );
+  const deptOff = setDepartmentOscArmed(project.departments, lx.id, false);
+  assert.equal(
+    planLibraryDmxFiresForCrossing(
+      [cue],
+      4.9,
+      5.1,
+      lib,
+      project.networkIo,
+      deptOff,
+      "edit",
+    ).length,
+    0,
+  );
 }
 
 {
@@ -225,6 +374,22 @@ await udpRoundTrip(
   (bytes) => {
     assert.equal(bytes.length, 530);
     assert.equal(bytes[18], 255);
+  },
+);
+
+await udpRoundTrip(
+  encodeSacnDmx({
+    universe: 1,
+    slots: dmxTriggerSlots(1, 255),
+    cid: new Uint8Array(16),
+    sequence: 2,
+  }),
+  (bytes) => {
+    const decoded = decodeSacnDmx(bytes);
+    assert.ok(decoded);
+    assert.equal(decoded.universe, 1);
+    assert.equal(decoded.slots[0], 255);
+    assert.equal(bytes[125], 0x00);
   },
 );
 
