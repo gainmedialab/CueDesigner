@@ -248,7 +248,13 @@ Open the **Gen** drawer (chip shows Disarmed / Armed / Generating). **Generate**
 
 ### Audio I/O (desktop device split)
 
-**Window → Audio I/O…** sets four slots on the desktop app: **LTC in**, **LTC out**, **Play out**, and optional **Play in**. Unset slots keep the previous single-device / system-default path. Machine device IDs live in app prefs; a `.socd` may carry project overrides that fall back to this machine when a saved device is missing (the panel shows that missing-device state). Per-path **latency (ms)** compensates LTC chase and playback timing. This is not sample-accurate multi-device sync. **Web:** the split needs the desktop app; the browser keeps the existing Timecode device pickers.
+**Window → Audio I/O…** sets four slots on the desktop app: **LTC in**, **LTC out**, **Play out**, and optional **Play in**. Unset slots keep the previous single-device / system-default path. Machine device IDs live in app prefs; a `.socd` may carry project overrides that fall back to this machine when a saved device is missing (the panel shows that missing-device state). Per-path **latency (ms)** compensates LTC chase and playback timing.
+
+The panel probes assigned paths and warns when known sample rates differ. Lock every interface to the same rate before the show. Device switches are refused in **Show Mode** and while the show is playing, chasing timecode, or generate-armed.
+
+Sync-critical shows should prefer **one interface** or a **macOS Aggregate Device**. ShowCueDesigner does not provide sample-accurate multi-device sync.
+
+**Web:** the four-slot split needs the desktop app; the browser keeps the existing Timecode device pickers. Chromium `setSinkId` (playback or LTC out) is not a four-slot split, is not available in every browser, and is not desktop parity.
 
 ### MIDI I/O + library MIDI / MSC
 

@@ -206,7 +206,7 @@ Same Chromium Web Audio + Web MIDI stack on both desktops. Documented difference
 | Mic / MIDI OS prompts | Entitlements + TCC | Chromium permission prompts (no separate plist) |
 | About panel | Native About (includes pyro/SFX planning-only credits) | Use File → Quit / app version in title; no `setAboutPanelOptions` |
 | Free-place modifier | **Option** (Alt) | **Alt** |
-| LTC `setSinkId` / device enum | Works with aggregate / BlackHole / Dante | Works with WASAPI devices; prefer a dedicated TC interface, never FOH |
+| LTC `setSinkId` / device enum | Works with aggregate / BlackHole / Dante. Sync-critical shows: prefer one interface or a macOS Aggregate Device | Works with WASAPI devices; prefer a dedicated TC interface, never FOH. Not sample-accurate multi-device sync |
 | MTC Web MIDI | IAC / USB | USB MIDI / loopMIDI / similar virtual ports |
 | Code signing | Developer ID + notarize | Authenticode (`CSC_LINK`) |
 | Menu bar | System menu bar | In-window menu bar always visible (File/Edit/View) |

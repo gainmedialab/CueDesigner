@@ -141,7 +141,10 @@ export const HELP_SECTIONS: HelpSection[] = [
       "Hold Current Song stops following TC; Resume TC Auto re-enables it. A manual song switch while chasing also holds",
       "Window → Audio I/O… — desktop slots for LTC in, LTC out, Play out, and optional Play in. Unset slots keep the existing single-device path. Machine defaults live in app prefs; project overrides travel with the .socd and fall back to this machine when a saved device is missing",
       "Per-path latency (ms) compensates LTC chase and playback timing. It is not sample-accurate multi-device sync",
-      "Web: independent LTC / playback devices need the desktop app",
+      "Sample-rate lock — the panel warns when assigned paths report different known rates. Lock every interface to the same sample rate before the show",
+      "Device switches lock in Show Mode and while the show is playing, chasing timecode, or generate-armed. Latency trim stays available",
+      "Sync-critical shows should prefer one interface or a macOS Aggregate Device. ShowCueDesigner does not provide sample-accurate multi-device sync",
+      "Web: independent LTC / playback devices need the desktop app. Chromium setSinkId is not a four-slot split and is not desktop parity",
       "Window → MIDI I/O… — library MIDI / MSC ports and project targets. MTC chase and generate stay in this Timecode panel",
       "Window → Art-Net / sACN… — Art-Net TimeCode and ETC sACN 0xD5 destinations. Chase and generate pickers stay in this Timecode panel. Optional thin Art-Net DMX send: one universe, one trigger channel. sACN DMX is not in this slice. Web: Network timecode needs the desktop app",
     ],
@@ -213,6 +216,7 @@ export const HELP_SECTIONS: HelpSection[] = [
     bullets: [
       "Blocks create/move/delete cues, dept edits, BPM/grid/FPS/TC edits, New, Import audio",
       "Still allowed: transport, Follow, zoom, time mode, Timecode, Loop, Click, Save / Share / Export, Open",
+      "Audio device switches stay locked in Show Mode; exit Show Mode to change LTC / playback devices",
       "Toggle Edit Mode / Show Mode in the top bar; exit asks for confirm",
       "Open Shared defaults to Show Mode",
     ],
@@ -254,6 +258,7 @@ export const HELP_SECTIONS: HelpSection[] = [
     bullets: [
       "Install: open DMG → drag to Applications → right-click Open (or xattr -cr once)",
       "Known limits: no auto-update; web has no UDP OSC; TC needs real/virtual devices; licensing not in alpha",
+      "Audio: sync-critical shows should prefer one interface or a macOS Aggregate Device. Web setSinkId is not desktop multi-device I/O",
       "Report bugs with macOS version, app version (About), repro steps, Sync mode, Show Mode on/off",
     ],
   },

@@ -52,6 +52,9 @@ import {
   applyGenerateLatencySec,
   applyInputLatencySec,
   applyOutputLatencySec,
+  AUDIO_IO_SLOTS,
+  audioIoDeviceSwitchLock,
+  audioIoSampleRateWarnings,
   clampAudioIoLatencyMs,
   normalizeAudioIoProjectOverrides,
   resolveAudioIo,
@@ -303,6 +306,7 @@ import {
   uint8ToBase64,
 } from "./networkIo";
 import { listLibraryMidiPorts, sendLibraryMidiBytes } from "./midiSend";
+import { probeResolvedAudioIoSampleRates } from "./audioIoSampleRate";
 import {
   loadAudioIoPrefs,
   loadAudioIoPrefsSync,
@@ -683,6 +687,16 @@ export function App() {
   });
   const playInStreamRef = useRef<MediaStream | null>(null);
   const playOutBoundRef = useRef<string>("");
+  const [audioIoSampleRates, setAudioIoSampleRates] = useState<
+    Partial<Record<AudioIoSlotId, number | null>>
+  >({});
+  const [audioIoSampleRateBusy, setAudioIoSampleRateBusy] = useState(false);
+  const audioIoSwitchStateRef = useRef({
+    showMode: false,
+    playing: false,
+    generateArmed: false,
+    chaseActive: false,
+  });
   /** Live OSC desk GO / record — prefs persist; UDP listen is desktop-only. */
   const [oscPrefs, setOscPrefs] = useState<OscPrefs>(() => loadOscPrefs());
   const [oscListening, setOscListening] = useState(false);
@@ -1600,6 +1614,76 @@ export function App() {
     ltcOutDevices,
   ]);
 
+  audioIoSwitchStateRef.current = {
+    showMode: editsLocked,
+    playing,
+    generateArmed,
+    chaseActive: isChaseClockSource(syncSource),
+  };
+
+  const refuseAudioIoDeviceSwitch = useCallback((): boolean => {
+    const lock = audioIoDeviceSwitchLock(audioIoSwitchStateRef.current);
+    if (!lock.locked) return false;
+    setStatus(lock.message ?? "Audio device switches are locked.");
+    return true;
+  }, []);
+
+  const audioIoSwitchLock = useMemo(
+    () =>
+      audioIoDeviceSwitchLock({
+        showMode: editsLocked,
+        playing,
+        generateArmed,
+        chaseActive: isChaseClockSource(syncSource),
+      }),
+    [editsLocked, playing, generateArmed, syncSource],
+  );
+
+  const audioIoRateReadings = useMemo(
+    () =>
+      AUDIO_IO_SLOTS.map((slot) => ({
+        slot,
+        deviceId: audioIoResolved[slot].deviceId,
+        sampleRateHz: audioIoSampleRates[slot] ?? null,
+      })),
+    [audioIoResolved, audioIoSampleRates],
+  );
+
+  const audioIoRateWarnings = useMemo(
+    () => audioIoSampleRateWarnings(audioIoRateReadings),
+    [audioIoRateReadings],
+  );
+
+  useEffect(() => {
+    if (!audioIoPanelOpen || !isDesktopShell) return;
+    if (audioIoSwitchLock.locked) return;
+    let cancelled = false;
+    setAudioIoSampleRateBusy(true);
+    void probeResolvedAudioIoSampleRates(
+      audioIoResolved,
+      playInStreamRef.current,
+    )
+      .then((readings) => {
+        if (cancelled) return;
+        const next: Partial<Record<AudioIoSlotId, number | null>> = {};
+        for (const reading of readings) next[reading.slot] = reading.sampleRateHz;
+        setAudioIoSampleRates(next);
+      })
+      .finally(() => {
+        if (!cancelled) setAudioIoSampleRateBusy(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    audioIoPanelOpen,
+    isDesktopShell,
+    audioIoSwitchLock.locked,
+    audioIoResolved,
+    ltcDevices,
+    ltcOutDevices,
+  ]);
+
   const persistAudioIoMachine = useCallback((next: AudioIoMachinePrefs) => {
     setAudioIoMachine(next);
     void saveAudioIoPrefs(next);
@@ -1612,6 +1696,13 @@ export function App() {
     ) => {
       const prev = audioIoMachineRef.current;
       const current = prev.slots[slot];
+      if (
+        patch.deviceId != null &&
+        patch.deviceId !== current.deviceId &&
+        refuseAudioIoDeviceSwitch()
+      ) {
+        return;
+      }
       const nextSlot = {
         ...current,
         ...(patch.deviceId != null ? { deviceId: patch.deviceId } : {}),
@@ -1632,7 +1723,7 @@ export function App() {
         slots: { ...prev.slots, [slot]: nextSlot },
       });
     },
-    [persistAudioIoMachine],
+    [persistAudioIoMachine, refuseAudioIoDeviceSwitch],
   );
 
   const onAudioIoProjectOverride = useCallback(
@@ -1642,6 +1733,7 @@ export function App() {
       deviceId?: string,
       label?: string,
     ) => {
+      if (refuseAudioIoDeviceSwitch()) return;
       setDoc((d) => {
         const slots = { ...(d.audioIo?.slots ?? {}) };
         if (!enabled) {
@@ -1660,7 +1752,7 @@ export function App() {
         return next;
       });
     },
-    [],
+    [refuseAudioIoDeviceSwitch],
   );
 
   const onAudioIoProjectLatency = useCallback(
@@ -6243,11 +6335,25 @@ export function App() {
                 Device
                 <select
                   value={ltcDeviceId}
-                  disabled={ltcDevicesLoading || ltcDevices.length === 0}
-                  title="Audio input for LTC (includes multichannel Wing / Dante / SoundGrid)"
+                  disabled={
+                    ltcDevicesLoading ||
+                    ltcDevices.length === 0 ||
+                    audioIoSwitchLock.locked
+                  }
+                  title={
+                    audioIoSwitchLock.locked && audioIoSwitchLock.message
+                      ? audioIoSwitchLock.message
+                      : "Audio input for LTC (includes multichannel Wing / Dante / SoundGrid)"
+                  }
                   aria-label="LTC audio input device"
                   onChange={(e) => {
                     const id = e.target.value;
+                    if (
+                      id !== ltcDeviceId &&
+                      refuseAudioIoDeviceSwitch()
+                    ) {
+                      return;
+                    }
                     const info = ltcDevices.find((d) => d.deviceId === id);
                     const max = Math.max(1, info?.channelCount ?? 1);
                     const ch = Math.min(ltcChannelIndex, max - 1);
@@ -6719,11 +6825,25 @@ export function App() {
                 Out
                 <select
                   value={ltcOutDeviceId}
-                  disabled={ltcOutDevicesLoading || ltcOutDevices.length === 0}
-                  title="Audio output for LTC — use a dedicated TC feed (BlackHole / Dante / interface), not FOH or monitors"
+                  disabled={
+                    ltcOutDevicesLoading ||
+                    ltcOutDevices.length === 0 ||
+                    audioIoSwitchLock.locked
+                  }
+                  title={
+                    audioIoSwitchLock.locked && audioIoSwitchLock.message
+                      ? audioIoSwitchLock.message
+                      : "Audio output for LTC — use a dedicated TC feed (BlackHole / Dante / interface), not FOH or monitors"
+                  }
                   aria-label="LTC audio output device"
                   onChange={(e) => {
                     const id = e.target.value;
+                    if (
+                      id !== ltcOutDeviceId &&
+                      refuseAudioIoDeviceSwitch()
+                    ) {
+                      return;
+                    }
                     const info = ltcOutDevices.find((d) => d.deviceId === id);
                     const max = Math.max(1, info?.channelCount ?? 1);
                     const ch = Math.min(ltcOutChannelIndex, max - 1);
@@ -7053,6 +7173,11 @@ export function App() {
           label: `${d.label} (${d.channelCount} ch)`,
         }))}
         loading={ltcDevicesLoading || ltcOutDevicesLoading}
+        devicesLocked={audioIoSwitchLock.locked}
+        switchLockMessage={audioIoSwitchLock.message}
+        sampleRates={audioIoSampleRates}
+        sampleRateWarnings={audioIoRateWarnings}
+        sampleRateBusy={audioIoSampleRateBusy}
         onClose={() => setAudioIoPanelOpen(false)}
         onRefresh={() => {
           void refreshLtcDevices();
