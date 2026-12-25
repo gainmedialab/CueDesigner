@@ -126,6 +126,7 @@ Same React programmer UI in both shells. Intentional Electron-only I/O:
 | **Live OSC UDP** | Prefs + Record-from-GO + `cuedesigner-osc` CustomEvent test; **no** UDP bind | Node `dgram` listen/send (`setOscListen` / `sendOsc`) |
 | **Library MIDI / MSC** | Program actions; **MIDI send needs the desktop app** | Enumerate ports and send (Window → MIDI I/O…) |
 | **grandMA3 Timecode sync** | Bind + plan; **Live MA3 sync needs the desktop app** | OSC command send (Window → grandMA3 Sync…) |
+| **Art-Net / sACN timecode** | Destinations editable; **Network timecode needs the desktop app** | UDP listen/send (Window → Art-Net / sACN…) |
 | **LTC / MTC** | Same Chromium Web Audio + Web MIDI; user permission + **HTTPS/localhost** | Same code; session auto-allows mic/MIDI; no background throttle |
 | **Show Mode / exports / tempo MIDI / cue #** | Shared | Shared |
 
@@ -217,6 +218,8 @@ Open the **Sync** drawer (trailing chip shows lock state when collapsed). **Sync
 | **Internal** | HTMLMediaElement file clock | Default. Smooth Play/Pause/Space/scrub; Click metronome unchanged. |
 | **LTC** | Web Audio `getUserMedia` / `enumerateDevices` → bi-phase LTC decode | **Chase-only.** Pick **Device** + **Ch** (probes channel counts for multichannel Wing / Dante / SoundGrid / aggregates). LTC is not monitored to speakers. |
 | **MTC** | Web MIDI quarter-frame + full-frame SysEx | **Chase-only.** Pick **MIDI** input port (IAC / USB / desk); **↻** re-scans. |
+| **Art-Net** | ArtTimeCode opcode `0x9700` on UDP 6454 | **Chase-only.** Desktop UDP. Destinations in **Window → Art-Net / sACN…**. |
+| **sACN** | ETC timecode start code `0xD5` on UDP 5568 | **Chase-only.** Standard E1.31 has no timecode. Default universe **63999**. Desktop UDP. |
 
 **Chase-only rules (LTC/MTC):** switching away from Internal **pauses** file audio immediately. **Play / Pause / Space** (and scrub / home) are disabled — the playhead follows decoded show TC minus **TC offset** when **Locked** (or **Freewheel** over short dropouts — ~8 frame periods, then unlock after ~40). Freewheel keeps the Sync TC readout advancing; signal return re-locks without a full re-lock countdown. Unlocked external sources hold the last playhead (no file transport). Soft-seek keeps paused media aligned so returning to Internal resumes at the chase position. **FPS≠** warns on stream vs project rate (including LTC DF bit vs project DF, and MTC 23.976↔24 / 29.97 NDF↔30 caveats).
 
@@ -234,6 +237,8 @@ Open the **Gen** drawer (chip shows Disarmed / Armed / Generating). **Generate**
 |---------|------|--------|
 | **LTC out** | Dedicated Web Audio `AudioContext` + `setSinkId` + `ChannelMerger` | Transport-locked: emits only while **Internal** transport is **playing** and **Arm** is on. Pick **Out** device + **Ch**. Uses project **FPS** + **TC offset**. |
 | **MTC out** | Web MIDI `MIDIOutput.send` quarter-frames (`0xF1`) | Same transport-locked arm model. Pick **MIDI** output port (IAC / USB / desk). Switching flavour disarms the previous backend so only one outgoing clock is live. Status notes when project FPS has no exact MTC rate (23.976→24, 29.97 NDF→30). |
+| **Art-Net out** | ArtTimeCode UDP to the Art-Net / sACN host | Same transport-locked arm model. Desktop only. |
+| **sACN out** | ETC 0xD5 sACN timecode to the configured universe | Same transport-locked arm model. Desktop only. Empty unicast host uses multicast. |
 
 **Arm / status:** **Window → Timecode…** (or Sync/Gen chips) opens the Timecode panel — Gen **Arm** / **Disarm** toggle (not a silent checkbox). Status chips: **Armed** / **Generating** while Internal plays; pause keeps Armed without emitting. Sync chip mirrors **Locked** / **Freewheel** / **Locking** / **Unlocked** and appends **FPS≠** on mismatch.
 
@@ -248,6 +253,12 @@ Open the **Gen** drawer (chip shows Disarmed / Armed / Generating). **Generate**
 ### MIDI I/O + library MIDI / MSC
 
 **Window → MIDI I/O…** lists MIDI inputs and outputs on the desktop app and holds project MIDI targets (port + dry-run) saved in the `.socd`. Personal library actions can be OSC or MIDI (`action.kind`). MIDI recipes cover note on/off, control change, program change, generic channel messages, **MSC Go**, and **MSC Load**. Cue attach, Break link, and the same **Armed** / department **OSC on** gates as library OSC apply. Show Mode still fires armed library MIDI. MTC chase and generate stay in **Window → Timecode…**. **Web:** MIDI send needs the desktop app; the browser can still program MIDI actions.
+
+### Art-Net / sACN timecode
+
+**Window → Art-Net / sACN…** holds destinations for Art-Net TimeCode (UDP 6454, opcode `0x9700`) and ETC sACN timecode (UDP 5568, start code `0xD5`, default universe 63999). Standard ANSI E1.31 has no timecode of its own. Chase and generate pickers stay in **Window → Timecode…** next to LTC and MTC. Desktop sends and receives. **Web:** Network timecode needs the desktop app.
+
+Optional **Art-Net DMX send** is one universe and one trigger channel (Pulse / Hold / Clear). Dry-run is the default. This is not a lighting programmer or fixture patch. **sACN DMX is not in this slice.**
 
 ### grandMA3 Timecode-event sync
 

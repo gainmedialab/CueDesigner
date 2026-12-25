@@ -15,13 +15,20 @@ import {
 } from "./time.js";
 
 /** Session clock source — not persisted (hardware availability is ephemeral). */
-export type SyncClockSource = "internal" | "ltc" | "mtc";
+export type SyncClockSource = "internal" | "ltc" | "mtc" | "artnet" | "sacn";
 
 export const SYNC_CLOCK_SOURCES: readonly SyncClockSource[] = [
   "internal",
   "ltc",
   "mtc",
+  "artnet",
+  "sacn",
 ] as const;
+
+/** LTC / MTC / Art-Net / sACN chase — Play/Space disabled. */
+export function isChaseClockSource(source: SyncClockSource): boolean {
+  return source !== "internal";
+}
 
 export type SyncLockState = "unlocked" | "locking" | "locked" | "freewheel";
 

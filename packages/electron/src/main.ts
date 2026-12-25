@@ -33,6 +33,12 @@ import {
   shutdownOscUdp,
 } from "./oscUdp";
 import { probeOscTarget } from "./oscTargetProbe";
+import {
+  sendNetworkPacket,
+  setArtNetListen,
+  setSacnListen,
+  shutdownNetworkUdp,
+} from "./networkUdp";
 
 const isDev = !app.isPackaged;
 const DEV_URL = process.env.CUEDESIGNER_DEV_URL?.trim() || "";
@@ -90,6 +96,8 @@ type BridgedFileAction =
   | "midi-io"
   /** Window → grandMA3 Sync… (Timecode-event bind / push). */
   | "ma3-sync"
+  /** Window → Art-Net / sACN… (network timecode + thin Art-Net DMX). */
+  | "network-io"
   /** Window → Tempo Track (show / hide tempo lane). */
   | "tempo-track"
   /** Window → Sections Track. */
@@ -560,6 +568,67 @@ function wireOscIpc(): void {
     openLocalNetworkSettings(),
   );
 
+  ipcMain.handle(
+    "cue:artnet-set-listen",
+    async (_event, raw: { enabled?: unknown; port?: unknown }) => {
+      const port =
+        typeof raw?.port === "number"
+          ? raw.port
+          : Number.parseInt(String(raw?.port ?? ""), 10);
+      return setArtNetListen({
+        enabled: Boolean(raw?.enabled),
+        port: Number.isFinite(port) ? port : 6454,
+      });
+    },
+  );
+  ipcMain.handle(
+    "cue:sacn-set-listen",
+    async (
+      _event,
+      raw: { enabled?: unknown; port?: unknown; universe?: unknown },
+    ) => {
+      const port =
+        typeof raw?.port === "number"
+          ? raw.port
+          : Number.parseInt(String(raw?.port ?? ""), 10);
+      const universe =
+        typeof raw?.universe === "number"
+          ? raw.universe
+          : Number.parseInt(String(raw?.universe ?? ""), 10);
+      return setSacnListen({
+        enabled: Boolean(raw?.enabled),
+        port: Number.isFinite(port) ? port : 5568,
+        universe: Number.isFinite(universe) ? universe : 63999,
+      });
+    },
+  );
+  ipcMain.handle(
+    "cue:network-send",
+    async (
+      _event,
+      raw: {
+        host?: unknown;
+        port?: unknown;
+        packetBase64?: unknown;
+        broadcast?: unknown;
+      },
+    ) => {
+      if (typeof raw?.packetBase64 !== "string") {
+        return { ok: false as const, error: "Missing packet" };
+      }
+      const port =
+        typeof raw.port === "number"
+          ? raw.port
+          : Number.parseInt(String(raw.port ?? ""), 10);
+      return sendNetworkPacket({
+        host: typeof raw.host === "string" ? raw.host : "255.255.255.255",
+        port: Number.isFinite(port) ? port : 6454,
+        packetBase64: raw.packetBase64,
+        broadcast: Boolean(raw.broadcast),
+      });
+    },
+  );
+
   // Personal OSC library — JSON file in Electron userData (hybrid storage).
   ipcMain.handle("cue:osc-library-get", async () => {
     try {
@@ -882,6 +951,11 @@ function installApplicationMenu(): Electron.Menu {
           label: "grandMA3 Sync…",
           click: (_item, browserWindow) =>
             sendFileAction("ma3-sync", browserWindow),
+        },
+        {
+          label: "Art-Net / sACN…",
+          click: (_item, browserWindow) =>
+            sendFileAction("network-io", browserWindow),
         },
         {
           label: "Tempo Track",
@@ -1409,9 +1483,11 @@ app.whenReady().then(() => {
 
 app.on("window-all-closed", () => {
   shutdownOscUdp();
+  shutdownNetworkUdp();
   if (process.platform !== "darwin") app.quit();
 });
 
 app.on("before-quit", () => {
   shutdownOscUdp();
+  shutdownNetworkUdp();
 });

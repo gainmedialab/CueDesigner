@@ -108,6 +108,7 @@ import {
   showModeBlockedStatus,
   snapToGrid,
   SYNC_CLOCK_SOURCES,
+  isChaseClockSource,
   OSC_PATHS,
   WING_OSC_DEFAULT_PORT,
   clampOscPort,
@@ -130,6 +131,13 @@ import {
   updateMa3Binding,
   defaultMa3Binding,
   normalizeMa3Binding,
+  updateNetworkIoBinding,
+  defaultNetworkIoBinding,
+  normalizeNetworkIoBinding,
+  NETWORK_TIMECODE_WEB,
+  encodeArtNetDmx,
+  dmxTriggerSlots,
+  ARTNET_UDP_PORT,
   bindMa3Cues,
   planMa3TimecodeOsc,
   canRewriteMa3Directory,
@@ -289,6 +297,11 @@ import { ConsoleCueInspector } from "./ConsoleCueInspector";
 import { AudioIoPanel } from "./AudioIoPanel";
 import { MidiIoPanel } from "./MidiIoPanel";
 import { Ma3SyncPanel } from "./Ma3SyncPanel";
+import { NetworkIoPanel } from "./NetworkIoPanel";
+import {
+  hasNetworkTimecodeUdp,
+  uint8ToBase64,
+} from "./networkIo";
 import { listLibraryMidiPorts, sendLibraryMidiBytes } from "./midiSend";
 import {
   loadAudioIoPrefs,
@@ -634,6 +647,10 @@ export function App() {
   const [midiIoPanelOpen, setMidiIoPanelOpen] = useState(false);
   /** Window → grandMA3 Sync… — Timecode-event bind / push / show-lock. */
   const [ma3SyncPanelOpen, setMa3SyncPanelOpen] = useState(false);
+  /** Window → Art-Net / sACN… — network timecode destinations + thin DMX. */
+  const [networkIoPanelOpen, setNetworkIoPanelOpen] = useState(false);
+  const [networkDmxStatus, setNetworkDmxStatus] = useState<string | null>(null);
+  const networkDmxSeqRef = useRef(0);
   /** C4 — armed show refuses live directory rewrite until unlocked. */
   const [ma3ShowLocked, setMa3ShowLocked] = useState(false);
   const ma3ShowLockedRef = useRef(ma3ShowLocked);
@@ -774,6 +791,8 @@ export function App() {
   midiIoPanelOpenRef.current = midiIoPanelOpen;
   const ma3SyncPanelOpenRef = useRef(ma3SyncPanelOpen);
   ma3SyncPanelOpenRef.current = ma3SyncPanelOpen;
+  const networkIoPanelOpenRef = useRef(networkIoPanelOpen);
+  networkIoPanelOpenRef.current = networkIoPanelOpen;
   /** Same visibility rule as File — native Window menu on macOS Electron. */
   const showInAppWindowMenu = showInAppFileMenu;
   /**
@@ -787,6 +806,7 @@ export function App() {
     setTimecodePanelOpen(true);
     setMidiIoPanelOpen(false);
     setMa3SyncPanelOpen(false);
+    setNetworkIoPanelOpen(false);
     setShellDrawer(null);
     setHelpOpen(false);
     setDocsHelpOpen(false);
@@ -800,6 +820,7 @@ export function App() {
     setAudioIoPanelOpen(true);
     setMidiIoPanelOpen(false);
     setMa3SyncPanelOpen(false);
+    setNetworkIoPanelOpen(false);
     setShellDrawer(null);
     setHelpOpen(false);
     setDocsHelpOpen(false);
@@ -813,6 +834,22 @@ export function App() {
     setMidiIoPanelOpen(true);
     setAudioIoPanelOpen(false);
     setMa3SyncPanelOpen(false);
+    setNetworkIoPanelOpen(false);
+    setShellDrawer(null);
+    setHelpOpen(false);
+    setDocsHelpOpen(false);
+    setFileMenuOpen(false);
+    setWindowMenuOpen(false);
+    setHelpMenuOpen(false);
+  }, []);
+
+  /** Window → Art-Net / sACN… — network timecode + thin Art-Net DMX. */
+  const openNetworkIoFromMenu = useCallback(() => {
+    setNetworkIoPanelOpen(true);
+    setMa3SyncPanelOpen(false);
+    setMidiIoPanelOpen(false);
+    setAudioIoPanelOpen(false);
+    setTimecodePanelOpen(false);
     setShellDrawer(null);
     setHelpOpen(false);
     setDocsHelpOpen(false);
@@ -824,6 +861,7 @@ export function App() {
   /** Window → grandMA3 Sync… — Timecode-event bind / push. */
   const openMa3SyncFromMenu = useCallback(() => {
     setMa3SyncPanelOpen(true);
+    setNetworkIoPanelOpen(false);
     setMidiIoPanelOpen(false);
     setAudioIoPanelOpen(false);
     setTimecodePanelOpen(false);
@@ -1003,6 +1041,7 @@ export function App() {
   midiOutRouteRef.current = {
     outputId: midiOutputId,
   };
+  const networkIoBindingRef = useRef(defaultNetworkIoBinding());
   const audioInputRef = useRef<HTMLInputElement>(null);
   const projectInputRef = useRef<HTMLInputElement>(null);
   const sharePackageInputRef = useRef<HTMLInputElement>(null);
@@ -1200,6 +1239,7 @@ export function App() {
       getMidiInputId: () => midiRouteRef.current.inputId || null,
       getLtcDeviceId: () => ltcRouteRef.current.deviceId || null,
       getLtcChannelIndex: () => ltcRouteRef.current.channelIndex,
+      getNetworkBinding: () => networkIoBindingRef.current,
     });
     syncRef.current = sync;
     sync.onStatus((s) => setSyncStatus(s));
@@ -1222,6 +1262,12 @@ export function App() {
         getShowTcOffsetSec: () => projectClockRef.current.showTcOffsetSec,
         getMediaTime: () => audioRef.current?.currentTime ?? 0,
         getMidiOutputId: () => midiOutRouteRef.current.outputId || null,
+      },
+      network: {
+        getProjectFps: () => projectClockRef.current.fps,
+        getShowTcOffsetSec: () => projectClockRef.current.showTcOffsetSec,
+        getMediaTime: () => audioRef.current?.currentTime ?? 0,
+        getBinding: () => networkIoBindingRef.current,
       },
     });
     generateRef.current = generate;
@@ -1377,7 +1423,7 @@ export function App() {
   useEffect(() => {
     if (!timecodePanelOpen) return;
     if (generateFlavour === "ltc") void refreshLtcOutDevices();
-    else void refreshMidiOutputs();
+    else if (generateFlavour === "mtc") void refreshMidiOutputs();
   }, [
     timecodePanelOpen,
     generateFlavour,
@@ -1642,7 +1688,7 @@ export function App() {
   useEffect(() => {
     const sync = syncRef.current;
     if (!sync) return;
-    if (syncSource === "ltc" || syncSource === "mtc") {
+    if (isChaseClockSource(syncSource)) {
       const audio = audioRef.current;
       if (audio) audio.pause();
       setPlaying(false);
@@ -1782,7 +1828,7 @@ export function App() {
   // Follow auto-scroll uses direct scrollLeft here (not a currentTime layout
   // effect) so we do not re-render the waveform every frame.
   useEffect(() => {
-    const external = syncSource === "ltc" || syncSource === "mtc";
+    const external = isChaseClockSource(syncSource);
     const stopFollowTransport = () => {
       followTransportActiveRef.current = false;
       suppressScrollFollowPauseRef.current = false;
@@ -2060,7 +2106,7 @@ export function App() {
     generateRef.current?.resync();
   }, [duration]);
 
-  const chaseOnly = syncSource === "ltc" || syncSource === "mtc";
+  const chaseOnly = isChaseClockSource(syncSource);
 
   const setLoopInAtPlayhead = useCallback(() => {
     const t = currentTimeRef.current;
@@ -2498,6 +2544,12 @@ export function App() {
           setMa3SyncPanelOpen(false);
           return;
         }
+        if (networkIoPanelOpenRef.current) {
+          e.preventDefault();
+          e.stopPropagation();
+          setNetworkIoPanelOpen(false);
+          return;
+        }
         if (cueLibraryOpenRef.current) {
           e.preventDefault();
           e.stopPropagation();
@@ -2658,6 +2710,7 @@ export function App() {
       "audio-io",
       "midi-io",
       "ma3-sync",
+      "network-io",
       "tempo-track",
       "sections-track",
       "osc-log",
@@ -4217,6 +4270,73 @@ export function App() {
     ma3LastBindingsRef.current,
   );
 
+  const networkIoBinding = normalizeNetworkIoBinding(
+    project.networkIo ?? defaultNetworkIoBinding(),
+  );
+  networkIoBindingRef.current = networkIoBinding;
+
+  const patchNetworkIoBinding = useCallback(
+    (patch: Partial<typeof networkIoBinding>) => {
+      if (editModeRef.current === "show") {
+        setStatus(showModeBlockedStatus("Art-Net / sACN binding"));
+        return;
+      }
+      setProject((p) => updateNetworkIoBinding(p, patch));
+      if (syncSource === "artnet" || syncSource === "sacn") {
+        void syncRef.current?.applyNetworkRoute();
+      }
+      void generateRef.current?.applyRoute();
+    },
+    [syncSource],
+  );
+
+  const sendNetworkDmx = useCallback(
+    async (mode: "pulse" | "hold" | "clear") => {
+      const binding = networkIoBindingRef.current;
+      const value = mode === "clear" ? 0 : binding.dmxValue;
+      const packet = encodeArtNetDmx({
+        universe: binding.dmxUniverse,
+        slots: dmxTriggerSlots(binding.dmxChannel, value),
+        sequence: (networkDmxSeqRef.current = (networkDmxSeqRef.current + 1) & 0xff),
+      });
+      if (!hasNetworkTimecodeUdp()) {
+        setNetworkDmxStatus(`Planned Art-Net DMX ch ${binding.dmxChannel}=${value} (not sent).`);
+        setStatus(NETWORK_TIMECODE_WEB);
+        return;
+      }
+      if (binding.dmxDryRun) {
+        setNetworkDmxStatus(
+          `Dry-run: Art-Net DMX universe ${binding.dmxUniverse} ch ${binding.dmxChannel}=${value}`,
+        );
+        return;
+      }
+      const send = window.cueDesktop?.sendNetworkPacket;
+      if (!send) {
+        setNetworkDmxStatus(NETWORK_TIMECODE_WEB);
+        return;
+      }
+      const result = await send({
+        host: binding.dmxHost,
+        port: ARTNET_UDP_PORT,
+        packetBase64: uint8ToBase64(packet),
+        broadcast: binding.dmxHost === "255.255.255.255",
+      });
+      if (!result.ok) {
+        setNetworkDmxStatus(result.error);
+        return;
+      }
+      setNetworkDmxStatus(
+        `Art-Net DMX universe ${binding.dmxUniverse} ch ${binding.dmxChannel}=${value}`,
+      );
+      if (mode === "pulse") {
+        window.setTimeout(() => {
+          void sendNetworkDmx("clear");
+        }, 120);
+      }
+    },
+    [],
+  );
+
   const patchMa3Binding = useCallback((patch: Partial<Ma3Binding>) => {
     if (editModeRef.current === "show") {
       setStatus(showModeBlockedStatus("grandMA3 binding"));
@@ -4959,6 +5079,9 @@ export function App() {
       case "ma3-sync":
         openMa3SyncFromMenu();
         break;
+      case "network-io":
+        openNetworkIoFromMenu();
+        break;
       case "tempo-track":
         openTempoTrackFromMenu();
         break;
@@ -5216,7 +5339,7 @@ export function App() {
                 aria-haspopup="menu"
                 aria-expanded={windowMenuOpen}
                 aria-controls="topbar-window-menu"
-                title="Window menu (Timecode…, Audio I/O…, MIDI I/O…, grandMA3 Sync…, Tempo / Sections tracks, Cue Library)"
+                title="Window menu (Timecode…, Audio I/O…, MIDI I/O…, grandMA3 Sync…, Art-Net / sACN…, Tempo / Sections tracks, Cue Library)"
                 onClick={() => {
                   setWindowMenuOpen((prev) => !prev);
                   setFileMenuOpen(false);
@@ -5287,6 +5410,19 @@ export function App() {
                       }}
                     >
                       <span>grandMA3 Sync…</span>
+                    </button>
+                  </li>
+                  <li role="none">
+                    <button
+                      type="button"
+                      role="menuitem"
+                      title="Art-Net and sACN timecode, thin Art-Net DMX"
+                      data-testid="window-network-io"
+                      onClick={() => {
+                        openNetworkIoFromMenu();
+                      }}
+                    >
+                      <span>Art-Net / sACN…</span>
                     </button>
                   </li>
                   <li role="none">
@@ -5714,7 +5850,7 @@ export function App() {
           disabled={!mediaUrl || chaseOnly}
           title={
             chaseOnly
-              ? "File transport disabled while Sync is LTC/MTC (chase-only)"
+              ? "File transport disabled while Sync is chasing timecode (chase-only)"
               : undefined
           }
         >
@@ -5760,7 +5896,7 @@ export function App() {
           disabled={!mediaUrl || chaseOnly}
           title={
             chaseOnly
-              ? "Scrub disabled while Sync is LTC/MTC — playhead follows TC"
+              ? "Scrub disabled while Sync is chasing timecode — playhead follows TC"
               : undefined
           }
           onChange={(e) => seek(Number(e.target.value))}
@@ -6080,7 +6216,7 @@ export function App() {
             Source
             <select
               value={syncSource}
-              title="Internal = file clock. LTC/MTC = chase-only (Play/Space disabled)."
+              title="Internal = file clock. LTC / MTC / Art-Net / sACN = chase-only (Play/Space disabled)."
               aria-label="Timecode sync source"
               onChange={(e) =>
                 setSyncSource(e.target.value as SyncClockSource)
@@ -6092,7 +6228,11 @@ export function App() {
                     ? "Internal"
                     : src === "ltc"
                       ? "LTC"
-                      : "MTC"}
+                      : src === "mtc"
+                        ? "MTC"
+                        : src === "artnet"
+                          ? "Art-Net"
+                          : "sACN"}
                 </option>
               ))}
             </select>
@@ -6263,6 +6403,24 @@ export function App() {
               {midiInputsIssue}
             </span>
           ) : null}
+          {(syncSource === "artnet" || syncSource === "sacn") &&
+          !hasNetworkTimecodeUdp() ? (
+            <span
+              className="media-cap-hint"
+              data-testid="sync-network-web-note"
+              title={NETWORK_TIMECODE_WEB}
+            >
+              {NETWORK_TIMECODE_WEB}
+            </span>
+          ) : null}
+          {(syncSource === "artnet" || syncSource === "sacn") &&
+          hasNetworkTimecodeUdp() ? (
+            <span className="media-cap-hint" title={syncStatus.detail}>
+              {syncSource === "artnet"
+                ? `Art-Net UDP ${networkIoBindingRef.current.artnetPort}`
+                : `sACN universe ${networkIoBindingRef.current.sacnUniverse}`}
+            </span>
+          ) : null}
           </div>
 
           <div
@@ -6274,7 +6432,7 @@ export function App() {
             <h3 className="timecode-section-title">Song Timecode Map</h3>
             <p className="tc-map-hint">
               Each song starts at its own timecode (e.g. 02:00:00:00). End is
-              derived from audio / last cue unless you set one. Incoming LTC/MTC
+              derived from audio / last cue unless you set one. Incoming LTC / MTC / Art-Net / sACN
               picks the song after 3 stable frames.
             </p>
             <div className="tc-map-prefs">
@@ -6522,7 +6680,7 @@ export function App() {
             Flavour
             <select
               value={generateFlavour}
-              title="Outgoing TC flavour — LTC (audio) or MTC (MIDI). Independent of Sync chase."
+              title="Outgoing TC flavour — LTC, MTC, Art-Net, or sACN. Independent of Sync chase."
               aria-label="Outgoing timecode flavour"
               onChange={(e) => {
                 const next = e.target.value as GenerateFlavour;
@@ -6544,7 +6702,13 @@ export function App() {
             >
               {GENERATE_FLAVOURS.map((flav) => (
                 <option key={flav} value={flav}>
-                  {flav === "ltc" ? "LTC out" : "MTC out"}
+                  {flav === "ltc"
+                    ? "LTC out"
+                    : flav === "mtc"
+                      ? "MTC out"
+                      : flav === "artnet"
+                        ? "Art-Net out"
+                        : "sACN out"}
                 </option>
               ))}
             </select>
@@ -6672,7 +6836,7 @@ export function App() {
                 {generateArmed ? "Disarm" : "Arm"}
               </button>
             </>
-          ) : (
+          ) : generateFlavour === "mtc" ? (
             <>
               <label className="sync-source-field sync-ltc-device-field">
                 MIDI
@@ -6756,6 +6920,57 @@ export function App() {
                 {generateArmed ? "Disarm" : "Arm"}
               </button>
             </>
+          ) : (
+            <>
+              <span className="media-cap-hint" title="Destinations live in Window → Art-Net / sACN…">
+                {generateFlavour === "artnet"
+                  ? `Art-Net ${networkIoBinding.artnetHost}:${networkIoBinding.artnetPort}`
+                  : `sACN u${networkIoBinding.sacnUniverse}`}
+              </span>
+              {!hasNetworkTimecodeUdp() ? (
+                <span
+                  className="media-cap-hint"
+                  data-testid="generate-network-web-note"
+                >
+                  {NETWORK_TIMECODE_WEB}
+                </span>
+              ) : null}
+              <button
+                type="button"
+                className={`generate-arm-btn${generateArmed ? " armed" : ""}${
+                  generateStatus.emitting ? " emitting" : ""
+                }`}
+                disabled={!hasNetworkTimecodeUdp()}
+                title={
+                  generateArmed
+                    ? "Disarm network timecode out. Does not affect Sync chase."
+                    : "Arm network timecode out. Emits only while Internal Sync is playing."
+                }
+                aria-pressed={generateArmed}
+                data-testid="generate-network-arm"
+                onClick={() => {
+                  const on = !generateArmed;
+                  setGenerateArmed(on);
+                  void (async () => {
+                    try {
+                      await generateRef.current?.setArmed(on);
+                      if (on && playing) {
+                        generateRef.current?.setPlaying(true);
+                      }
+                    } catch (err) {
+                      setGenerateArmed(false);
+                      setStatus(
+                        `Network generate arm failed: ${
+                          err instanceof Error ? err.message : String(err)
+                        }`,
+                      );
+                    }
+                  })();
+                }}
+              >
+                {generateArmed ? "Disarm" : "Arm"}
+              </button>
+            </>
           )}
           <span
             className={`sync-status generate-status${
@@ -6785,12 +7000,19 @@ export function App() {
             >
               LTC ≠ FOH
             </span>
-          ) : (
+          ) : generateFlavour === "mtc" ? (
             <span
               className="generate-safety"
               title="MTC goes to the selected MIDI out only — pick IAC / desk MIDI in, not a random controller"
             >
               MTC → MIDI
+            </span>
+          ) : (
+            <span
+              className="generate-safety"
+              title="Art-Net / sACN timecode goes to the destinations in Window → Art-Net / sACN…"
+            >
+              {generateFlavour === "artnet" ? "Art-Net TC" : "sACN TC"}
             </span>
           )}
           {generateFlavour === "ltc" && ltcOutDevicesIssue ? (
@@ -6891,6 +7113,31 @@ export function App() {
         onLock={lockMa3Show}
         onUnlock={unlockMa3Show}
         onDownloadWatcher={downloadMa3Watcher}
+      />
+
+      <NetworkIoPanel
+        open={networkIoPanelOpen}
+        desktop={isDesktopShell}
+        focused={networkIoPanelOpen}
+        binding={networkIoBinding}
+        disabled={editsLocked}
+        listenDetail={
+          syncSource === "artnet" || syncSource === "sacn"
+            ? syncStatus.detail
+            : null
+        }
+        dmxStatus={networkDmxStatus}
+        onClose={() => setNetworkIoPanelOpen(false)}
+        onBindingChange={patchNetworkIoBinding}
+        onPulseDmx={() => {
+          void sendNetworkDmx("pulse");
+        }}
+        onHoldDmx={() => {
+          void sendNetworkDmx("hold");
+        }}
+        onClearDmx={() => {
+          void sendNetworkDmx("clear");
+        }}
       />
 
       {/* ── Shell drawers: Loop / Grid / OSC Wing / Companion ── */}

@@ -36,6 +36,7 @@ type CueDesktopFileAction =
   | "audio-io"
   | "midi-io"
   | "ma3-sync"
+  | "network-io"
   | "tempo-track"
   | "sections-track"
   | "osc-log"
@@ -180,6 +181,27 @@ interface CueDesktopBridge {
   /** Best-effort open System Settings → Local Network. */
   openLocalNetworkSettings?(): Promise<{ ok: boolean; error?: string }>;
   onOscPacket?(cb: (packet: CueDesktopOscPacket) => void): () => void;
+  setArtNetListen?(opts: {
+    enabled: boolean;
+    port: number;
+  }): Promise<{ ok: true } | { ok: false; error: string }>;
+  setSacnListen?(opts: {
+    enabled: boolean;
+    port: number;
+    universe: number;
+  }): Promise<{ ok: true } | { ok: false; error: string }>;
+  sendNetworkPacket?(opts: {
+    host: string;
+    port: number;
+    packetBase64: string;
+    broadcast?: boolean;
+  }): Promise<{ ok: true } | { ok: false; error: string }>;
+  onNetworkPacket?(cb: (packet: {
+    kind: "artnet" | "sacn";
+    packetBase64: string;
+    fromAddress: string;
+    fromPort: number;
+  }) => void): () => void;
 }
 
 interface Window {
