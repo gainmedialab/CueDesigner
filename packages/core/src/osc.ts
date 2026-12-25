@@ -38,6 +38,10 @@ export const OSC_PATHS = {
    * App "Send desk GO" emits this; Companion maps it to the console GO.
    */
   deskGo: "/cuedesigner/desk/go",
+  /** Optional grandMA3 Lua watcher → SCD (current cue). */
+  ma3WatchCurrent: "/cuedesigner/ma3/watch/current",
+  /** Optional grandMA3 Lua watcher → SCD (Timecode event edit). */
+  ma3WatchEvent: "/cuedesigner/ma3/watch/event",
 } as const;
 
 export type OscPathKey = keyof typeof OSC_PATHS;
@@ -65,6 +69,8 @@ export type OscInboundAction =
   | { type: "recordCue"; bypassSnap: boolean }
   | { type: "transport"; command: OscTransportCommand }
   | { type: "deskGo" }
+  | { type: "ma3WatchCurrent" }
+  | { type: "ma3WatchEvent" }
   | { type: "unknown"; address: string };
 
 /** @deprecated Use OscInboundAction — kept as alias during library rollout. */
@@ -115,6 +121,8 @@ export function resolveOscAddress(
     return { type: "transport", command: "toggle" };
   }
   if (path === OSC_PATHS.deskGo) return { type: "deskGo" };
+  if (path === OSC_PATHS.ma3WatchCurrent) return { type: "ma3WatchCurrent" };
+  if (path === OSC_PATHS.ma3WatchEvent) return { type: "ma3WatchEvent" };
 
   return { type: "unknown", address: path };
 }

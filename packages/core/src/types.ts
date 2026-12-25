@@ -1,5 +1,6 @@
 import type { AudioIoProjectOverrides } from "./audioIo.js";
 import type { ConsoleTarget, CueConsole } from "./deskPack.js";
+import type { Ma3Binding } from "./ma3Sync.js";
 import type { MidiTarget } from "./midiLibrary.js";
 import type { CueOsc, OscTarget } from "./oscLibrary.js";
 
@@ -11,6 +12,7 @@ export type {
   ConsoleTarget,
   CueConsole,
   CueOsc,
+  Ma3Binding,
   MidiTarget,
   OscTarget,
 };
@@ -283,6 +285,11 @@ export interface Project {
   /** Preferred MidiTarget.id when a MIDI cue omits targetId. */
   defaultMidiTargetId?: string;
   /**
+   * grandMA3 Timecode-event sync binding (pool slots + OSC host).
+   * Absent on legacy files — normalized to defaults on load.
+   */
+  ma3Binding?: Ma3Binding;
+  /**
    * Per-project audio-device overrides (LTC in/out, Play out/in).
    * Travel with the `.socd`; missing devices fall back to machine prefs.
    */
@@ -319,6 +326,7 @@ export interface ProjectView {
   defaultOscTargetId?: string;
   midiTargets?: MidiTarget[];
   defaultMidiTargetId?: string;
+  ma3Binding?: Ma3Binding;
   /** Song this view projects. */
   songId: string;
   songName: string;

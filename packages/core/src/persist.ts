@@ -1,6 +1,7 @@
 import { normalizeAudioIoProjectOverrides } from "./audioIo.js";
 import { normalizeConsoleTarget } from "./deskPack.js";
 import { normalizeDepartments } from "./departments.js";
+import { normalizeMa3Binding } from "./ma3Sync.js";
 import { normalizeMidiTargets } from "./midiLibrary.js";
 import {
   normalizeCueOsc,
@@ -267,6 +268,7 @@ export function migrateProjectV1ToV2(raw: Record<string, unknown>): Project {
     ...(defaultOscTargetId ? { defaultOscTargetId } : {}),
     midiTargets,
     ...(defaultMidiTargetId ? { defaultMidiTargetId } : {}),
+    ma3Binding: normalizeMa3Binding(raw.ma3Binding),
     ...(audioIo ? { audioIo } : {}),
     songs: [song],
     setlists: [setlist],
@@ -396,6 +398,7 @@ function normalizeProjectV2(raw: Record<string, unknown>): Project {
     )
       ? { defaultMidiTargetId: raw.defaultMidiTargetId as string }
       : {}),
+    ma3Binding: normalizeMa3Binding(raw.ma3Binding),
     ...(audioIo ? { audioIo } : {}),
     songs,
     setlists,

@@ -37,7 +37,7 @@ export const HELP_SECTIONS: HelpSection[] = [
     bullets: [
       "Primary transport: Play · clock · scrub · Next countdown · Cue at playhead",
       "File menu owns New / Open / Import Audio / Save / Save As… / Share / Export (native on Electron)",
-      "Window menu: Timecode…, Audio I/O…, MIDI I/O…, Tempo / Sections tracks, Cue Library…, OSC Log…",
+      "Window menu: Timecode…, Audio I/O…, MIDI I/O…, grandMA3 Sync…, Tempo / Sections tracks, Cue Library…, OSC Log…",
       "Help menu: this panel, Keyboard Shortcuts…, Alpha testing notes",
       "Transport chips: Loop / Grid / OSC Wing / Companion live-ops drawers only",
       "Right column tabs: Inspector / Cues / Library",
@@ -173,6 +173,7 @@ export const HELP_SECTIONS: HelpSection[] = [
       "Cue Inspector → Library action: attach a personal OSC / MIDI or Wing pack action + target; pack params (channel, mute, …); Armed flag (absent = armed); Break link freezes a detached snapshot. Department rows have OSC on/off for library fire",
       "Library OSC arm: cue disarmed or department OSC off skips that library fire only (OSC and MIDI). Wing console fire is unchanged. Show Mode still locks programming edits; armed library OSC still fires, and cue/department arm stays editable as a safety operate control",
       "MIDI actions: note on/off, control change, program change, generic channel message, MSC Go, MSC Load. Window → MIDI I/O… lists ports and project MIDI targets. Desktop enumerates ports and sends. Web: MIDI send needs the desktop app",
+      "Window → grandMA3 Sync… — bind SCD cues to a sequence and Timecode pool, then push create/move/label Timecode events over OSC. Does not reorder Sequence cues. Show-lock blocks live directory rewrite until unlocked. Optional Lua watcher is uncertified. Web: Live MA3 sync needs the desktop app. File → Export still writes the grandMA3 macro. Not a certified live desk link — SCD owns timing; the desk owns looks",
       "OSC drawer → Targets: Probe checks desktop UDP send. OSC targets often do not reply — Send OK means the datagram left this machine. Unreachable shows the last error. Web has no UDP probe",
       "Cue Inspector → Console: Wing pack searchable multi-action list; Advanced OSC ▾ shows paths",
       "Cue library (Window → Cue Library…): save a selected cue’s console actions + fields to a personal device library; search and insert at playhead or apply actions onto the selection",
@@ -222,6 +223,7 @@ export const HELP_SECTIONS: HelpSection[] = [
     ],
     bullets: [
       "MagicQ CSV, grandMA3 macro/TC, grandMA2 TC CSV, Eos ASCII, Hog 4, Avolites, SFX/Finale, FireOne, Generic CSV/TAB",
+      "Live grandMA3 Timecode-event sync lives in Window → grandMA3 Sync… (not Export). Export remains the one-shot macro.",
       "Multi-format select downloads a zip; pyro/SFX formats require first-time acknowledgement",
       "Prefire / module / pin are planning data for the firing system",
       "Locked copy: Planning and export only — does not arm, enable, or fire hardware",

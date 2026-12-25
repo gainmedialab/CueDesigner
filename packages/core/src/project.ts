@@ -4,6 +4,7 @@ import {
   type ConsoleTarget,
 } from "./deskPack.js";
 import { createSeededDepartments } from "./departments.js";
+import { defaultMa3Binding, normalizeMa3Binding, type Ma3Binding } from "./ma3Sync.js";
 import { normalizeMidiTargets, type MidiTarget } from "./midiLibrary.js";
 import {
   normalizeOscTargets,
@@ -154,6 +155,7 @@ export function createProject(name = "Untitled Show"): Project {
     consoleTarget: { ...DEFAULT_CONSOLE_TARGET },
     oscTargets: [],
     midiTargets: [],
+    ma3Binding: defaultMa3Binding(),
     songs: [song],
     setlists: [setlist],
     activeSetlistId: setlist.id,
@@ -265,6 +267,15 @@ export function updateMidiTargets<
     delete (out as { defaultMidiTargetId?: string }).defaultMidiTargetId;
   }
   return touchProject(out);
+}
+
+/** Replace the project-level grandMA3 Timecode sync binding. */
+export function updateMa3Binding<
+  T extends { ma3Binding?: Ma3Binding; updatedAt: string },
+>(project: T, patch: Partial<Ma3Binding>): T {
+  const current = normalizeMa3Binding(project.ma3Binding);
+  const next = normalizeMa3Binding({ ...current, ...patch });
+  return touchProject({ ...project, ma3Binding: next });
 }
 
 export function touchProject<T extends { updatedAt: string }>(project: T): T {

@@ -88,6 +88,8 @@ type BridgedFileAction =
   | "audio-io"
   /** Window → MIDI I/O… (library MIDI / MSC ports). */
   | "midi-io"
+  /** Window → grandMA3 Sync… (Timecode-event bind / push). */
+  | "ma3-sync"
   /** Window → Tempo Track (show / hide tempo lane). */
   | "tempo-track"
   /** Window → Sections Track. */
@@ -875,6 +877,11 @@ function installApplicationMenu(): Electron.Menu {
           label: "MIDI I/O…",
           click: (_item, browserWindow) =>
             sendFileAction("midi-io", browserWindow),
+        },
+        {
+          label: "grandMA3 Sync…",
+          click: (_item, browserWindow) =>
+            sendFileAction("ma3-sync", browserWindow),
         },
         {
           label: "Tempo Track",

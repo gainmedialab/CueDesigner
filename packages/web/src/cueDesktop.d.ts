@@ -35,6 +35,7 @@ type CueDesktopFileAction =
   | "timecode"
   | "audio-io"
   | "midi-io"
+  | "ma3-sync"
   | "tempo-track"
   | "sections-track"
   | "osc-log"
