@@ -1,6 +1,7 @@
 import type { ProjectView } from "../types.js";
 import { exportAvolites } from "./avolites.js";
 import { exportEosAscii } from "./eos.js";
+import { exportFireControlG3 } from "./firecontrol.js";
 import { exportFireOne } from "./fireone.js";
 import { exportGenericCsv, exportGenericTab } from "./generic.js";
 import { exportGrandMA2, exportGrandMA3 } from "./grandma.js";
@@ -23,6 +24,12 @@ export { exportHog } from "./hog.js";
 export { exportAvolites } from "./avolites.js";
 export { exportSfxFinale } from "./sfx.js";
 export { exportFireOne } from "./fireone.js";
+export {
+  exportFireControlG3,
+  fireControlCueNote,
+  fireControlFpsAttr,
+  fireControlTimeMs,
+} from "./firecontrol.js";
 export { exportGenericCsv, exportGenericTab } from "./generic.js";
 
 /** Build one or more downloadable files for the selected format. */
@@ -48,6 +55,8 @@ export function buildExport(
       return exportSfxFinale(project, options);
     case "fireone":
       return exportFireOne(project, options);
+    case "firecontrol-g3":
+      return exportFireControlG3(project, options);
     case "generic-csv":
       return exportGenericCsv(project, options);
     case "generic-tab":

@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<CUELIST NAME="Khanta - markers" FPS="25" TIMER="smpte">
+  <CUE IDX="1" TIME="90864" NOTE="Pyro/SFX 1" />
+  <CUE IDX="2" TIME="90864" NOTE="Audio 1" />
+  <CUE IDX="3" TIME="94364" NOTE="Pyro/SFX 10" />
+  <CUE IDX="4" TIME="94364" NOTE="Pyro/SFX 11" />
+  <CUE IDX="5" TIME="94364" NOTE="Pyro/SFX 12" />
+  <CUE IDX="6" TIME="94364" NOTE="Pyro/SFX 13" />
+  <CUE IDX="7" TIME="94364" NOTE="Pyro/SFX 2" />
+  <CUE IDX="8" TIME="94364" NOTE="Pyro/SFX 3" />
+  <CUE IDX="9" TIME="94364" NOTE="Pyro/SFX 4" />
+  <CUE IDX="10" TIME="94364" NOTE="Pyro/SFX 5" />
+  <CUE IDX="11" TIME="94364" NOTE="Pyro/SFX 6" />
+  <CUE IDX="12" TIME="94364" NOTE="Pyro/SFX 7" />
+  <CUE IDX="13" TIME="94364" NOTE="Pyro/SFX 8" />
+  <CUE IDX="14" TIME="94364" NOTE="Pyro/SFX 9" />
+  <CUE IDX="15" TIME="94364" NOTE="Lighting 1" />
+  <CUE IDX="16" TIME="94364" NOTE="Lighting 2" />
+  <CUE IDX="17" TIME="94364" NOTE="Lighting 3" />
+  <CUE IDX="18" TIME="94364" NOTE="Lighting 4" />
+  <CUE IDX="19" TIME="94364" NOTE="Lighting 5" />
+  <CUE IDX="20" TIME="94364" NOTE="Lighting 6" />
+  <CUE IDX="21" TIME="94364" NOTE="Lighting 7" />
+  <CUE IDX="22" TIME="94364" NOTE="Lighting 8" />
+  <CUE IDX="23" TIME="94364" NOTE="Audio 2" />
+  <CUE IDX="24" TIME="94364" NOTE="Audio 3" />
+  <CUE IDX="25" TIME="94364" NOTE="Audio 4" />
+  <CUE IDX="26" TIME="94364" NOTE="Audio 5" />
+</CUELIST>

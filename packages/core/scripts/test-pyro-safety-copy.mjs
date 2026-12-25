@@ -35,7 +35,7 @@ assert.match(PYRO_PLANNING_FIELDS_NOTE, /planning data for the firing system/i);
 const pyroFormats = EXPORT_FORMATS.filter((f) => f.pyroSafety);
 assert.deepEqual(
   pyroFormats.map((f) => f.id).sort(),
-  ["fireone", "sfx-finale"],
+  ["firecontrol-g3", "fireone", "sfx-finale"],
 );
 for (const fmt of pyroFormats) {
   assert.match(fmt.description, /Planning export only/i);

@@ -8,6 +8,7 @@ export type ExportFormatId =
   | "avolites"
   | "sfx-finale"
   | "fireone"
+  | "firecontrol-g3"
   | "generic-csv"
   | "generic-tab";
 
@@ -92,6 +93,14 @@ export const EXPORT_FORMATS: readonly ExportFormatInfo[] = [
     label: "FireOne CSV",
     description:
       "Planning export only: FireOne CSV (Launch Time ms, Delay/prefire, Module, Cue/pin 1–32, label). Prefire/delay are planning data for the firing system — validate on FireOne / Finale; ShowCueDesigner does not arm or fire hardware.",
+    pyroSafety: true,
+    certification: "certified",
+  },
+  {
+    id: "firecontrol-g3",
+    label: "FireControl G3 XML",
+    description:
+      "Planning export only: FireControl G3 marker cuelist (CUELIST / CUE IDX, TIME ms, NOTE). SMPTE offset + project FPS; no device or effect children. ShowCueDesigner does not arm or fire hardware.",
     pyroSafety: true,
     certification: "certified",
   },

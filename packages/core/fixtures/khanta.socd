@@ -1,0 +1,345 @@
+{
+  "project": {
+    "schemaVersion": 2,
+    "id": "2f0db4c3-29e7-4591-99ab-9eba0f97a50d",
+    "name": "Untitled Show",
+    "createdAt": "2026-12-21T15:32:12.384Z",
+    "updatedAt": "2026-12-21T15:34:09.917Z",
+    "settings": {
+      "gridResolution": "1/4",
+      "snapEnabled": true,
+      "metronomeEnabled": false,
+      "metronomeVolume": 0.5,
+      "fps": "25",
+      "tcAutoSelect": true,
+      "tcMatchScope": "activeSetlist",
+      "audioWhileChase": "chaseOnly",
+      "songEndBehavior": "stop"
+    },
+    "departments": [
+      {
+        "name": "Pyro/SFX",
+        "color": "#c45c26",
+        "shortcut": "1",
+        "id": "93959844-12b5-4086-bcec-0768e97f00f6"
+      },
+      {
+        "name": "Lighting",
+        "color": "#2f6fed",
+        "shortcut": "2",
+        "id": "a0a64bb2-62be-41cf-8618-7fe95b34a98b"
+      },
+      {
+        "name": "Audio",
+        "color": "#1a9f6e",
+        "shortcut": "3",
+        "id": "058ca955-728f-48b6-a5d4-8a58325a214f"
+      },
+      {
+        "name": "Cameras",
+        "color": "#8b5cf6",
+        "shortcut": "4",
+        "id": "c8a5436b-f275-4d08-ac9f-d6aebc930c05"
+      }
+    ],
+    "consoleTarget": {
+      "kind": "none",
+      "host": "127.0.0.1",
+      "port": 2223,
+      "dryRun": true
+    },
+    "songs": [
+      {
+        "id": "683ac42d-502d-4410-bb34-613de6c4acff",
+        "name": "Song 1",
+        "media": {
+          "id": "39f8f4cb-d606-4b8a-aa52-beb674d315e6",
+          "name": "01_Khanta_MTX.wav",
+          "mimeType": "audio/wav",
+          "durationSec": 378.309292,
+          "file": "01_Khanta_MTX.wav"
+        },
+        "timing": {
+          "bpm": 120,
+          "tempoMap": [
+            {
+              "tAbs": 2.364,
+              "bpm": 120
+            }
+          ],
+          "tempoGeometry": "cubase",
+          "timeSignature": [
+            4,
+            4
+          ],
+          "downbeatOffsetSec": 2.364,
+          "timelineZoom": 11.641532182693481
+        },
+        "timecode": {
+          "tcStartSec": 0
+        },
+        "cues": [
+          {
+            "id": "515faffe-0170-4f22-8a93-3c1b6b1b0caf",
+            "tAbs": 90.864,
+            "departmentId": "058ca955-728f-48b6-a5d4-8a58325a214f",
+            "cueNoDept": "1",
+            "label": "Cue",
+            "ordinalGlobal": 1
+          },
+          {
+            "id": "b21a3cee-1e25-4a9a-9338-fb44a220c8aa",
+            "tAbs": 90.864,
+            "departmentId": "93959844-12b5-4086-bcec-0768e97f00f6",
+            "cueNoDept": "1",
+            "label": "Cue",
+            "ordinalGlobal": 2
+          },
+          {
+            "id": "00bd3337-23a0-4a8e-b507-a44bf10479d5",
+            "tAbs": 94.364,
+            "departmentId": "93959844-12b5-4086-bcec-0768e97f00f6",
+            "cueNoDept": "13",
+            "label": "Cue",
+            "ordinalGlobal": 3
+          },
+          {
+            "id": "07147459-3463-4a2f-9e0d-e96c1d74455a",
+            "tAbs": 94.364,
+            "departmentId": "a0a64bb2-62be-41cf-8618-7fe95b34a98b",
+            "cueNoDept": "3",
+            "label": "Cue",
+            "ordinalGlobal": 4
+          },
+          {
+            "id": "35adb4ea-0c6a-439a-b573-f8f3e0ee12f8",
+            "tAbs": 94.364,
+            "departmentId": "93959844-12b5-4086-bcec-0768e97f00f6",
+            "cueNoDept": "5",
+            "label": "Cue",
+            "ordinalGlobal": 5
+          },
+          {
+            "id": "375d5800-0fbd-4c2e-bd40-9816faa9e55c",
+            "tAbs": 94.364,
+            "departmentId": "93959844-12b5-4086-bcec-0768e97f00f6",
+            "cueNoDept": "9",
+            "label": "Cue",
+            "ordinalGlobal": 6
+          },
+          {
+            "id": "42c59a7f-5465-4540-8954-8d553326d801",
+            "tAbs": 94.364,
+            "departmentId": "058ca955-728f-48b6-a5d4-8a58325a214f",
+            "cueNoDept": "4",
+            "label": "Cue",
+            "ordinalGlobal": 7
+          },
+          {
+            "id": "46cc4385-0f03-4e75-a400-d7079ae21b66",
+            "tAbs": 94.364,
+            "departmentId": "93959844-12b5-4086-bcec-0768e97f00f6",
+            "cueNoDept": "7",
+            "label": "Cue",
+            "ordinalGlobal": 8
+          },
+          {
+            "id": "4a565b3c-0626-410a-b732-3b35503db076",
+            "tAbs": 94.364,
+            "departmentId": "a0a64bb2-62be-41cf-8618-7fe95b34a98b",
+            "cueNoDept": "2",
+            "label": "Cue",
+            "ordinalGlobal": 9
+          },
+          {
+            "id": "4a6e3112-083f-43a8-a835-d7c7076bd2c0",
+            "tAbs": 94.364,
+            "departmentId": "058ca955-728f-48b6-a5d4-8a58325a214f",
+            "cueNoDept": "3",
+            "label": "Cue",
+            "ordinalGlobal": 10
+          },
+          {
+            "id": "51664b82-aa28-466e-9206-204f7eb3d57c",
+            "tAbs": 94.364,
+            "departmentId": "058ca955-728f-48b6-a5d4-8a58325a214f",
+            "cueNoDept": "5",
+            "label": "Cue",
+            "ordinalGlobal": 11
+          },
+          {
+            "id": "57db0dd8-94ee-498c-9482-e6fa9d2ea7d4",
+            "tAbs": 94.364,
+            "departmentId": "93959844-12b5-4086-bcec-0768e97f00f6",
+            "cueNoDept": "4",
+            "label": "Cue",
+            "ordinalGlobal": 12
+          },
+          {
+            "id": "5d2afad2-9673-4df2-8b09-c1e9f56b5c68",
+            "tAbs": 94.364,
+            "departmentId": "058ca955-728f-48b6-a5d4-8a58325a214f",
+            "cueNoDept": "2",
+            "label": "Cue",
+            "ordinalGlobal": 13
+          },
+          {
+            "id": "65093035-0698-4c5e-9791-748f9ce42baa",
+            "tAbs": 94.364,
+            "departmentId": "93959844-12b5-4086-bcec-0768e97f00f6",
+            "cueNoDept": "3",
+            "label": "Cue",
+            "ordinalGlobal": 14
+          },
+          {
+            "id": "7509546a-db81-4425-9669-029b2f53bfdb",
+            "tAbs": 94.364,
+            "departmentId": "93959844-12b5-4086-bcec-0768e97f00f6",
+            "cueNoDept": "2",
+            "label": "Cue",
+            "ordinalGlobal": 15
+          },
+          {
+            "id": "81889f27-0186-42b3-af82-3dcb16158858",
+            "tAbs": 94.364,
+            "departmentId": "a0a64bb2-62be-41cf-8618-7fe95b34a98b",
+            "cueNoDept": "1",
+            "label": "Cue",
+            "ordinalGlobal": 16
+          },
+          {
+            "id": "8df7f861-8008-413f-be66-05ae5468b309",
+            "tAbs": 94.364,
+            "departmentId": "93959844-12b5-4086-bcec-0768e97f00f6",
+            "cueNoDept": "8",
+            "label": "Cue",
+            "ordinalGlobal": 17
+          },
+          {
+            "id": "92df6a22-3d0a-4ce6-ab24-0ee5677c505f",
+            "tAbs": 94.364,
+            "departmentId": "93959844-12b5-4086-bcec-0768e97f00f6",
+            "cueNoDept": "10",
+            "label": "Cue",
+            "ordinalGlobal": 18
+          },
+          {
+            "id": "9330c3c8-945a-43cf-9ccf-5769c89c30d6",
+            "tAbs": 94.364,
+            "departmentId": "a0a64bb2-62be-41cf-8618-7fe95b34a98b",
+            "cueNoDept": "8",
+            "label": "Cue",
+            "ordinalGlobal": 19
+          },
+          {
+            "id": "9be6131d-8a02-497b-82cc-0d018e2f1946",
+            "tAbs": 94.364,
+            "departmentId": "a0a64bb2-62be-41cf-8618-7fe95b34a98b",
+            "cueNoDept": "7",
+            "label": "Cue",
+            "ordinalGlobal": 20
+          },
+          {
+            "id": "a8083824-3e84-48a3-a567-5302058383c9",
+            "tAbs": 94.364,
+            "departmentId": "93959844-12b5-4086-bcec-0768e97f00f6",
+            "cueNoDept": "11",
+            "label": "Cue",
+            "ordinalGlobal": 21
+          },
+          {
+            "id": "aead4d22-d328-4208-9196-f4d89d5e21bb",
+            "tAbs": 94.364,
+            "departmentId": "93959844-12b5-4086-bcec-0768e97f00f6",
+            "cueNoDept": "6",
+            "label": "Cue",
+            "ordinalGlobal": 22
+          },
+          {
+            "id": "b8024d9f-9d7d-4201-88a2-bb1258b9228b",
+            "tAbs": 94.364,
+            "departmentId": "a0a64bb2-62be-41cf-8618-7fe95b34a98b",
+            "cueNoDept": "6",
+            "label": "Cue",
+            "ordinalGlobal": 23
+          },
+          {
+            "id": "cb453222-3c7f-4ed0-81c0-705f1f29d635",
+            "tAbs": 94.364,
+            "departmentId": "a0a64bb2-62be-41cf-8618-7fe95b34a98b",
+            "cueNoDept": "4",
+            "label": "Cue",
+            "ordinalGlobal": 24
+          },
+          {
+            "id": "dd0498b9-535f-4783-8886-7b2b4ea00a9a",
+            "tAbs": 94.364,
+            "departmentId": "a0a64bb2-62be-41cf-8618-7fe95b34a98b",
+            "cueNoDept": "5",
+            "label": "Cue",
+            "ordinalGlobal": 25
+          },
+          {
+            "id": "e40c378a-721b-45fd-aa99-64ced3bc7419",
+            "tAbs": 94.364,
+            "departmentId": "93959844-12b5-4086-bcec-0768e97f00f6",
+            "cueNoDept": "12",
+            "label": "Cue",
+            "ordinalGlobal": 26
+          }
+        ],
+        "sections": []
+      },
+      {
+        "id": "2da986b6-d2a5-4765-ba14-cff4d1421fee",
+        "name": "Song 2",
+        "media": null,
+        "timing": {
+          "bpm": 120,
+          "tempoMap": [
+            {
+              "tAbs": 0,
+              "bpm": 120
+            }
+          ],
+          "tempoGeometry": "cubase",
+          "timeSignature": [
+            4,
+            4
+          ],
+          "downbeatOffsetSec": 0,
+          "timelineZoom": 1
+        },
+        "timecode": {
+          "tcStartSec": 0
+        },
+        "cues": [],
+        "sections": []
+      }
+    ],
+    "setlists": [
+      {
+        "id": "866fab80-85e3-4b6f-84bd-b745225b8ef7",
+        "name": "Default Setlist",
+        "items": [
+          {
+            "itemId": "76d5df5d-4c07-4d0c-876e-af2b0c8d77dd",
+            "songId": "683ac42d-502d-4410-bb34-613de6c4acff"
+          },
+          {
+            "itemId": "37d7f00b-6702-4ec2-b335-6992532ba91f",
+            "songId": "2da986b6-d2a5-4765-ba14-cff4d1421fee"
+          },
+          {
+            "itemId": "23305593-91db-4758-9d01-0c9752e157b3",
+            "songId": "683ac42d-502d-4410-bb34-613de6c4acff"
+          }
+        ],
+        "updatedAt": "2026-12-21T15:32:48.470Z"
+      }
+    ],
+    "activeSetlistId": "866fab80-85e3-4b6f-84bd-b745225b8ef7",
+    "activeSongId": "683ac42d-502d-4410-bb34-613de6c4acff",
+    "activeItemId": "76d5df5d-4c07-4d0c-876e-af2b0c8d77dd"
+  }
+}
