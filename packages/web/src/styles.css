@@ -5073,3 +5073,99 @@ button kbd {
     grid-template-columns: 1fr;
   }
 }
+
+/* Window → Art-Net / sACN… — network timecode + thin Art-Net DMX. */
+.network-io-panel {
+  position: fixed;
+  top: 4.85rem;
+  right: calc(var(--chrome-pad-x) + 0.5rem);
+  z-index: 46;
+  width: min(28rem, calc(100vw - 2rem));
+  max-height: calc(100vh - 7.4rem);
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  padding: 0.45rem 0.65rem 0.5rem;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: #161c26;
+  box-shadow:
+    0 16px 36px rgba(0, 0, 0, 0.55),
+    0 0 0 1px rgba(255, 255, 255, 0.04);
+}
+
+.network-io-panel.focused {
+  border-color: rgba(61, 139, 253, 0.45);
+}
+
+.network-io-lead,
+.network-io-web-note,
+.network-io-status {
+  margin: 0;
+  font-size: 0.78rem;
+  line-height: 1.4;
+  color: var(--text-muted);
+}
+
+.network-io-web-note,
+.network-io-status {
+  padding: 0.4rem 0.5rem;
+  border: 1px solid rgba(42, 52, 68, 0.85);
+  border-radius: 8px;
+  background: rgba(14, 18, 24, 0.55);
+}
+
+.network-io-section {
+  padding: 0.4rem 0.5rem;
+  border: 1px solid rgba(42, 52, 68, 0.85);
+  border-radius: 8px;
+  background: rgba(14, 18, 24, 0.55);
+}
+
+.network-io-section h3 {
+  margin: 0 0 0.35rem;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+.network-io-fields {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.4rem 0.55rem;
+  margin-top: 0.35rem;
+}
+
+.network-io-section .audio-io-field {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0.2rem;
+}
+
+.network-io-section .audio-io-field.midi-io-dry {
+  flex-direction: row;
+  align-items: center;
+  gap: 0.35rem;
+  margin-top: 0.4rem;
+}
+
+.network-io-section .audio-io-field input[type="text"],
+.network-io-section .audio-io-field input[type="number"] {
+  width: 100%;
+}
+
+.network-io-dmx-actions {
+  display: flex;
+  gap: 0.4rem;
+  margin-top: 0.4rem;
+}
+
+@media (max-width: 720px) {
+  .network-io-fields {
+    grid-template-columns: 1fr;
+  }
+}

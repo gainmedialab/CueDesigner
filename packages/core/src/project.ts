@@ -5,6 +5,11 @@ import {
 } from "./deskPack.js";
 import { createSeededDepartments } from "./departments.js";
 import { defaultMa3Binding, normalizeMa3Binding, type Ma3Binding } from "./ma3Sync.js";
+import {
+  defaultNetworkIoBinding,
+  normalizeNetworkIoBinding,
+  type NetworkIoBinding,
+} from "./networkTimecode.js";
 import { normalizeMidiTargets, type MidiTarget } from "./midiLibrary.js";
 import {
   normalizeOscTargets,
@@ -156,6 +161,7 @@ export function createProject(name = "Untitled Show"): Project {
     oscTargets: [],
     midiTargets: [],
     ma3Binding: defaultMa3Binding(),
+    networkIo: defaultNetworkIoBinding(),
     songs: [song],
     setlists: [setlist],
     activeSetlistId: setlist.id,
@@ -276,6 +282,15 @@ export function updateMa3Binding<
   const current = normalizeMa3Binding(project.ma3Binding);
   const next = normalizeMa3Binding({ ...current, ...patch });
   return touchProject({ ...project, ma3Binding: next });
+}
+
+/** Replace the project-level Art-Net / sACN I/O binding. */
+export function updateNetworkIoBinding<
+  T extends { networkIo?: NetworkIoBinding; updatedAt: string },
+>(project: T, patch: Partial<NetworkIoBinding>): T {
+  const current = normalizeNetworkIoBinding(project.networkIo);
+  const next = normalizeNetworkIoBinding({ ...current, ...patch });
+  return touchProject({ ...project, networkIo: next });
 }
 
 export function touchProject<T extends { updatedAt: string }>(project: T): T {

@@ -37,7 +37,7 @@ export const HELP_SECTIONS: HelpSection[] = [
     bullets: [
       "Primary transport: Play · clock · scrub · Next countdown · Cue at playhead",
       "File menu owns New / Open / Import Audio / Save / Save As… / Share / Export (native on Electron)",
-      "Window menu: Timecode…, Audio I/O…, MIDI I/O…, grandMA3 Sync…, Tempo / Sections tracks, Cue Library…, OSC Log…",
+      "Window menu: Timecode…, Audio I/O…, MIDI I/O…, grandMA3 Sync…, Art-Net / sACN…, Tempo / Sections tracks, Cue Library…, OSC Log…",
       "Help menu: this panel, Keyboard Shortcuts…, Alpha testing notes",
       "Transport chips: Loop / Grid / OSC Wing / Companion live-ops drawers only",
       "Right column tabs: Inspector / Cues / Library",
@@ -132,8 +132,8 @@ export const HELP_SECTIONS: HelpSection[] = [
     ],
     bullets: [
       "Sync Internal — file clock; Play / Space / scrub work",
-      "Sync LTC / MTC — chase-only; Play/Space disabled; Locked / Freewheel / FPS≠ on the chip",
-      "Gen LTC out / MTC out — Arm / Disarm; emits only while Internal plays and Armed",
+      "Sync LTC / MTC / Art-Net / sACN — chase-only; Play/Space disabled; Locked / Freewheel / FPS≠ on the chip",
+      "Gen LTC out / MTC out / Art-Net out / sACN out — Arm / Disarm; emits only while Internal plays and Armed",
       "Prefer a dedicated TC path — never route LTC into FOH",
       "Mic / MIDI permissions required for device pickers",
       "Song Timecode Map — per song Start TC (e.g. 02:00:00:00), derived or explicit End, optional pre-roll; overlaps are flagged. Auto-space 1 h lays slots out at 01:00:00:00, 02:00:00:00…",
@@ -143,6 +143,7 @@ export const HELP_SECTIONS: HelpSection[] = [
       "Per-path latency (ms) compensates LTC chase and playback timing. It is not sample-accurate multi-device sync",
       "Web: independent LTC / playback devices need the desktop app",
       "Window → MIDI I/O… — library MIDI / MSC ports and project targets. MTC chase and generate stay in this Timecode panel",
+      "Window → Art-Net / sACN… — Art-Net TimeCode and ETC sACN 0xD5 destinations. Chase and generate pickers stay in this Timecode panel. Optional thin Art-Net DMX send: one universe, one trigger channel. sACN DMX is not in this slice. Web: Network timecode needs the desktop app",
     ],
   },
   {
@@ -174,6 +175,7 @@ export const HELP_SECTIONS: HelpSection[] = [
       "Library OSC arm: cue disarmed or department OSC off skips that library fire only (OSC and MIDI). Wing console fire is unchanged. Show Mode still locks programming edits; armed library OSC still fires, and cue/department arm stays editable as a safety operate control",
       "MIDI actions: note on/off, control change, program change, generic channel message, MSC Go, MSC Load. Window → MIDI I/O… lists ports and project MIDI targets. Desktop enumerates ports and sends. Web: MIDI send needs the desktop app",
       "Window → grandMA3 Sync… — bind SCD cues to a sequence and Timecode pool, then push create/move/label Timecode events over OSC. Does not reorder Sequence cues. Show-lock blocks live directory rewrite until unlocked. Optional Lua watcher is uncertified. Web: Live MA3 sync needs the desktop app. File → Export still writes the grandMA3 macro. Not a certified live desk link — SCD owns timing; the desk owns looks",
+      "Window → Art-Net / sACN… — Art-Net TimeCode in/out (UDP 6454) and ETC sACN timecode (UDP 5568, start code 0xD5). Standard sACN has no timecode of its own. Desktop sends and receives. Web: Network timecode needs the desktop app. Optional Art-Net DMX send is one universe for a simple trigger. sACN DMX is not in this slice",
       "OSC drawer → Targets: Probe checks desktop UDP send. OSC targets often do not reply — Send OK means the datagram left this machine. Unreachable shows the last error. Web has no UDP probe",
       "Cue Inspector → Console: Wing pack searchable multi-action list; Advanced OSC ▾ shows paths",
       "Cue library (Window → Cue Library…): save a selected cue’s console actions + fields to a personal device library; search and insert at playhead or apply actions onto the selection",

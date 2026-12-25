@@ -45,6 +45,8 @@ export type CueDesktopFileAction =
   | "midi-io"
   /** Window → grandMA3 Sync… */
   | "ma3-sync"
+  /** Window → Art-Net / sACN… */
+  | "network-io"
   /** Window → Tempo Track (show / hide tempo lane). */
   | "tempo-track"
   /** Window → Sections Track. */
@@ -110,6 +112,7 @@ const FILE_ACTIONS = new Set<CueDesktopFileAction>([
   "audio-io",
   "midi-io",
   "ma3-sync",
+  "network-io",
   "tempo-track",
   "sections-track",
   "osc-log",
@@ -154,6 +157,13 @@ export type CueDesktopOscStatus = {
   listening: boolean;
   port: number;
   lastError: string | null;
+};
+
+export type CueDesktopNetworkPacket = {
+  kind: "artnet" | "sacn";
+  packetBase64: string;
+  fromAddress: string;
+  fromPort: number;
 };
 
 contextBridge.exposeInMainWorld("cueDesktop", {
@@ -286,6 +296,56 @@ contextBridge.exposeInMainWorld("cueDesktop", {
   /** Open System Settings → Privacy → Local Network (best-effort deep link). */
   openLocalNetworkSettings(): Promise<{ ok: boolean; error?: string }> {
     return ipcRenderer.invoke("cue:open-local-network-settings");
+  },
+  setArtNetListen(opts: {
+    enabled: boolean;
+    port: number;
+  }): Promise<{ ok: true } | { ok: false; error: string }> {
+    return ipcRenderer.invoke("cue:artnet-set-listen", opts);
+  },
+  setSacnListen(opts: {
+    enabled: boolean;
+    port: number;
+    universe: number;
+  }): Promise<{ ok: true } | { ok: false; error: string }> {
+    return ipcRenderer.invoke("cue:sacn-set-listen", opts);
+  },
+  sendNetworkPacket(opts: {
+    host: string;
+    port: number;
+    packetBase64: string;
+    broadcast?: boolean;
+  }): Promise<{ ok: true } | { ok: false; error: string }> {
+    return ipcRenderer.invoke("cue:network-send", opts);
+  },
+  onNetworkPacket(cb: (packet: CueDesktopNetworkPacket) => void): () => void {
+    const listener = (_event: unknown, payload: unknown) => {
+      if (!payload || typeof payload !== "object") return;
+      const obj = payload as {
+        kind?: unknown;
+        packetBase64?: unknown;
+        fromAddress?: unknown;
+        fromPort?: unknown;
+      };
+      if (
+        (obj.kind !== "artnet" && obj.kind !== "sacn") ||
+        typeof obj.packetBase64 !== "string" ||
+        typeof obj.fromAddress !== "string" ||
+        typeof obj.fromPort !== "number"
+      ) {
+        return;
+      }
+      cb({
+        kind: obj.kind,
+        packetBase64: obj.packetBase64,
+        fromAddress: obj.fromAddress,
+        fromPort: obj.fromPort,
+      });
+    };
+    ipcRenderer.on("cue:network-packet", listener);
+    return () => {
+      ipcRenderer.removeListener("cue:network-packet", listener);
+    };
   },
   /** Inbound OSC packets from the main-process UDP socket. */
   onOscPacket(cb: (packet: CueDesktopOscPacket) => void): () => void {

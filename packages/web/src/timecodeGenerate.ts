@@ -1,5 +1,6 @@
 /**
- * Outgoing timecode generate — LTC (Web Audio) + MTC (Web MIDI).
+ * Outgoing timecode generate — LTC (Web Audio) + MTC (Web MIDI)
+ * + Art-Net TimeCode + ETC sACN timecode (desktop UDP).
  *
  * Transport-locked: emits only while Internal transport is playing and Generate
  * is armed. LTC uses a dedicated AudioContext (never the show-media element path)
@@ -10,16 +11,23 @@
  */
 
 import {
+  NETWORK_TIMECODE_WEB,
+  SACN_UDP_PORT,
   absoluteToSyncFrame,
+  encodeArtNetTimecode,
   encodeLtcFrameBits,
   encodeMtcQuarterFrameData,
+  encodeSacnTimecode,
   formatSyncTimecode,
   frameRateInfo,
   ltcBitsToBiphasePcm,
   mtcRateCaveat,
+  sacnMulticastAddress,
   type FrameRateLabel,
+  type NetworkIoBinding,
   type SyncTimecodeFrame,
 } from "@cuedesigner/core";
+import { hasNetworkTimecodeUdp, networkSessionCid, uint8ToBase64 } from "./networkIo";
 
 /** Peak amplitude for bipolar LTC PCM (±1 encoded → scaled). */
 const LTC_PEAK = 0.65;
@@ -30,11 +38,13 @@ const TICK_MS = 25;
 /** MTC quarter-frame status byte. */
 const MTC_QF_STATUS = 0xf1;
 
-export type GenerateFlavour = "ltc" | "mtc";
+export type GenerateFlavour = "ltc" | "mtc" | "artnet" | "sacn";
 
 export const GENERATE_FLAVOURS: readonly GenerateFlavour[] = [
   "ltc",
   "mtc",
+  "artnet",
+  "sacn",
 ] as const;
 
 /** Audio output for LTC generate. */
@@ -69,7 +79,11 @@ export function emptyGenerateStatus(
     detail:
       flavour === "ltc"
         ? "Disarmed — Arm to open LTC out (not FOH)"
-        : "Disarmed — Arm to open MTC MIDI out",
+        : flavour === "mtc"
+          ? "Disarmed — Arm to open MTC MIDI out"
+          : flavour === "artnet"
+            ? "Disarmed — Arm to send Art-Net TimeCode"
+            : "Disarmed — Arm to send sACN timecode",
   };
 }
 
@@ -1114,14 +1128,240 @@ function looksLikeDedicatedMidiOut(name: string): boolean {
   );
 }
 
+export interface NetworkTimecodeGeneratorOptions {
+  protocol: "artnet" | "sacn";
+  getProjectFps: () => FrameRateLabel;
+  getShowTcOffsetSec: () => number;
+  getMediaTime: () => number;
+  getBinding: () => NetworkIoBinding;
+}
+
+/**
+ * Sends Art-Net TimeCode or ETC sACN 0xD5 packets locked to Internal media time.
+ * Desktop UDP only. Does not touch LTC/MTC generate backends.
+ */
+export class NetworkTimecodeGenerator implements TimecodeOutControls {
+  private opts: NetworkTimecodeGeneratorOptions;
+  private listener: GenerateStatusListener | null = null;
+  private status: GenerateStatusSnapshot;
+  private armed = false;
+  private playing = false;
+  private timer: number | null = null;
+  private lastTc: SyncTimecodeFrame | null = null;
+  private sequence = 0;
+  private lastSentFrameKey = "";
+
+  constructor(opts: NetworkTimecodeGeneratorOptions) {
+    this.opts = opts;
+    this.status = emptyGenerateStatus(opts.protocol);
+  }
+
+  getStatus(): GenerateStatusSnapshot {
+    return this.status;
+  }
+
+  onStatus(fn: GenerateStatusListener | null): void {
+    this.listener = fn;
+  }
+
+  isArmed(): boolean {
+    return this.armed;
+  }
+
+  async setArmed(armed: boolean): Promise<void> {
+    if (armed === this.armed) return;
+    this.armed = armed;
+    const flavour = this.opts.protocol;
+    if (!armed) {
+      this.stopScheduler();
+      this.emitStatus({
+        ...emptyGenerateStatus(flavour),
+        armed: false,
+        detail:
+          flavour === "artnet"
+            ? "Disarmed — Art-Net TimeCode closed"
+            : "Disarmed — sACN timecode closed",
+      });
+      return;
+    }
+    if (!hasNetworkTimecodeUdp()) {
+      this.armed = false;
+      this.emitStatus({
+        ...emptyGenerateStatus(flavour),
+        detail: NETWORK_TIMECODE_WEB,
+      });
+      throw new Error(NETWORK_TIMECODE_WEB);
+    }
+    this.emitStatus({
+      flavour,
+      armed: true,
+      emitting: false,
+      tc: null,
+      tcDisplay: null,
+      detail: "Armed — press Play (Internal Sync)",
+    });
+    if (this.playing) this.startScheduler();
+  }
+
+  setPlaying(playing: boolean): void {
+    this.playing = playing;
+    if (playing) {
+      if (this.armed) this.startScheduler();
+    } else {
+      this.stopScheduler();
+      if (this.armed) {
+        this.emitStatus({
+          flavour: this.opts.protocol,
+          armed: true,
+          emitting: false,
+          tc: this.lastTc,
+          tcDisplay: this.lastTc ? formatSyncTimecode(this.lastTc) : null,
+          detail: "Armed — paused (Play to emit)",
+        });
+      }
+    }
+  }
+
+  resync(): void {
+    this.lastSentFrameKey = "";
+    if (this.armed && this.playing) this.tick();
+  }
+
+  async applyRoute(): Promise<void> {
+    if (!this.armed) return;
+    this.lastSentFrameKey = "";
+    if (this.playing) this.tick();
+  }
+
+  primeFromGesture(): void {
+    /* UDP needs no gesture unlock */
+  }
+
+  dispose(): void {
+    this.armed = false;
+    this.playing = false;
+    this.stopScheduler();
+    this.listener = null;
+  }
+
+  private emitStatus(next: GenerateStatusSnapshot): void {
+    this.status = next;
+    this.listener?.(next);
+  }
+
+  private startScheduler(): void {
+    this.stopScheduler();
+    if (!this.armed || !this.playing) return;
+    this.timer = window.setInterval(() => this.tick(), TICK_MS);
+    this.tick();
+  }
+
+  private stopScheduler(): void {
+    if (this.timer != null) {
+      clearInterval(this.timer);
+      this.timer = null;
+    }
+  }
+
+  private tick(): void {
+    if (!this.armed || !this.playing) return;
+    const fps = this.opts.getProjectFps();
+    const tAbs = this.opts.getMediaTime();
+    const tc = absoluteToSyncFrame(
+      tAbs,
+      fps,
+      this.opts.getShowTcOffsetSec(),
+    );
+    const key = `${tc.hours}:${tc.minutes}:${tc.seconds}:${tc.frames}`;
+    if (key === this.lastSentFrameKey) {
+      this.emitStatus({
+        flavour: this.opts.protocol,
+        armed: true,
+        emitting: true,
+        tc,
+        tcDisplay: formatSyncTimecode(tc),
+        detail: this.routeDetail("Generating"),
+      });
+      return;
+    }
+    this.lastSentFrameKey = key;
+    this.lastTc = tc;
+    void this.sendFrame(tc, fps);
+  }
+
+  private routeDetail(suffix: string): string {
+    const b = this.opts.getBinding();
+    if (this.opts.protocol === "artnet") {
+      return `Art-Net TC ${b.artnetHost}:${b.artnetPort} — ${suffix}`;
+    }
+    const host = b.sacnHost.trim() || sacnMulticastAddress(b.sacnUniverse);
+    return `sACN TC u${b.sacnUniverse} ${host} — ${suffix}`;
+  }
+
+  private async sendFrame(
+    tc: SyncTimecodeFrame,
+    fps: FrameRateLabel,
+  ): Promise<void> {
+    const send = window.cueDesktop?.sendNetworkPacket;
+    if (!send) {
+      this.emitStatus({
+        flavour: this.opts.protocol,
+        armed: this.armed,
+        emitting: false,
+        tc,
+        tcDisplay: formatSyncTimecode(tc),
+        detail: NETWORK_TIMECODE_WEB,
+      });
+      return;
+    }
+    const binding = this.opts.getBinding();
+    let packet: Uint8Array;
+    let host: string;
+    let port: number;
+    if (this.opts.protocol === "artnet") {
+      packet = encodeArtNetTimecode(tc, fps);
+      host = binding.artnetHost || "255.255.255.255";
+      port = binding.artnetPort;
+    } else {
+      this.sequence = (this.sequence + 1) & 0xff;
+      packet = encodeSacnTimecode(tc, {
+        universe: binding.sacnUniverse,
+        cid: networkSessionCid(),
+        sequence: this.sequence,
+        projectFps: fps,
+      });
+      host = binding.sacnHost.trim() || sacnMulticastAddress(binding.sacnUniverse);
+      port = SACN_UDP_PORT;
+    }
+    const result = await send({
+      host,
+      port,
+      packetBase64: uint8ToBase64(packet),
+      broadcast: host === "255.255.255.255",
+    });
+    this.emitStatus({
+      flavour: this.opts.protocol,
+      armed: this.armed,
+      emitting: result.ok,
+      tc,
+      tcDisplay: formatSyncTimecode(tc),
+      detail: result.ok
+        ? this.routeDetail("Generating")
+        : result.error,
+    });
+  }
+}
+
 // ── Flavour facade (one outgoing clock; chase stays independent) ─────
 /**
- * Facade over LTC + MTC generate. App keeps one ref; flavour switches disarm
- * the previous backend so only one outgoing clock is live.
+ * Facade over LTC / MTC / Art-Net / sACN generate. App keeps one ref; flavour
+ * switches disarm the previous backend so only one outgoing clock is live.
  */
 export class GenerateController implements TimecodeOutControls {
   private ltc: LtcGenerator;
   private mtc: MtcGenerator;
+  private artnet: NetworkTimecodeGenerator;
+  private sacn: NetworkTimecodeGenerator;
   private flavour: GenerateFlavour = "ltc";
   private listener: GenerateStatusListener | null = null;
   private playing = false;
@@ -1129,14 +1369,44 @@ export class GenerateController implements TimecodeOutControls {
   constructor(opts: {
     ltc: LtcGeneratorOptions;
     mtc: MtcGeneratorOptions;
+    network?: {
+      getProjectFps: () => FrameRateLabel;
+      getShowTcOffsetSec: () => number;
+      getMediaTime: () => number;
+      getBinding: () => NetworkIoBinding;
+    };
   }) {
     this.ltc = new LtcGenerator(opts.ltc);
     this.mtc = new MtcGenerator(opts.mtc);
+    const net = opts.network ?? {
+      getProjectFps: opts.ltc.getProjectFps,
+      getShowTcOffsetSec: opts.ltc.getShowTcOffsetSec,
+      getMediaTime: opts.ltc.getMediaTime,
+      getBinding: () => ({
+        artnetHost: "255.255.255.255",
+        artnetPort: 6454,
+        sacnUniverse: 63999,
+        sacnHost: "",
+        dmxHost: "255.255.255.255",
+        dmxUniverse: 0,
+        dmxDryRun: true,
+        dmxChannel: 1,
+        dmxValue: 255,
+      }),
+    };
+    this.artnet = new NetworkTimecodeGenerator({ ...net, protocol: "artnet" });
+    this.sacn = new NetworkTimecodeGenerator({ ...net, protocol: "sacn" });
     this.ltc.onStatus((s) => {
       if (this.flavour === "ltc") this.listener?.(s);
     });
     this.mtc.onStatus((s) => {
       if (this.flavour === "mtc") this.listener?.(s);
+    });
+    this.artnet.onStatus((s) => {
+      if (this.flavour === "artnet") this.listener?.(s);
+    });
+    this.sacn.onStatus((s) => {
+      if (this.flavour === "sacn") this.listener?.(s);
     });
   }
 
@@ -1182,11 +1452,15 @@ export class GenerateController implements TimecodeOutControls {
     // Keep both backends aware so a flavour switch mid-play resumes correctly.
     this.ltc.setPlaying(playing);
     this.mtc.setPlaying(playing);
+    this.artnet.setPlaying(playing);
+    this.sacn.setPlaying(playing);
   }
 
   resync(): void {
     this.ltc.resync();
     this.mtc.resync();
+    this.artnet.resync();
+    this.sacn.resync();
   }
 
   async applyRoute(): Promise<void> {
@@ -1200,10 +1474,15 @@ export class GenerateController implements TimecodeOutControls {
   dispose(): void {
     this.ltc.dispose();
     this.mtc.dispose();
+    this.artnet.dispose();
+    this.sacn.dispose();
     this.listener = null;
   }
 
   private active(): TimecodeOutControls {
-    return this.flavour === "mtc" ? this.mtc : this.ltc;
+    if (this.flavour === "mtc") return this.mtc;
+    if (this.flavour === "artnet") return this.artnet;
+    if (this.flavour === "sacn") return this.sacn;
+    return this.ltc;
   }
 }

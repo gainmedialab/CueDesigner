@@ -2,6 +2,7 @@ import type { AudioIoProjectOverrides } from "./audioIo.js";
 import type { ConsoleTarget, CueConsole } from "./deskPack.js";
 import type { Ma3Binding } from "./ma3Sync.js";
 import type { MidiTarget } from "./midiLibrary.js";
+import type { NetworkIoBinding } from "./networkTimecode.js";
 import type { CueOsc, OscTarget } from "./oscLibrary.js";
 
 /** Schema version for project migrations. */
@@ -14,6 +15,7 @@ export type {
   CueOsc,
   Ma3Binding,
   MidiTarget,
+  NetworkIoBinding,
   OscTarget,
 };
 
@@ -290,6 +292,11 @@ export interface Project {
    */
   ma3Binding?: Ma3Binding;
   /**
+   * Art-Net / sACN timecode destinations + thin Art-Net DMX trigger.
+   * Absent on legacy files — normalized to defaults on load.
+   */
+  networkIo?: NetworkIoBinding;
+  /**
    * Per-project audio-device overrides (LTC in/out, Play out/in).
    * Travel with the `.socd`; missing devices fall back to machine prefs.
    */
@@ -327,6 +334,7 @@ export interface ProjectView {
   midiTargets?: MidiTarget[];
   defaultMidiTargetId?: string;
   ma3Binding?: Ma3Binding;
+  networkIo?: NetworkIoBinding;
   /** Song this view projects. */
   songId: string;
   songName: string;

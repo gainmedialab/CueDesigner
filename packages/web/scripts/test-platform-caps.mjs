@@ -16,6 +16,7 @@ const src = fs.readFileSync(
 assert.match(src, /export function isDesktopShell/);
 assert.match(src, /export function hasOscUdp/);
 assert.match(src, /export function hasOscTargetProbe/);
+assert.match(src, /export function hasNetworkTimecodeUdp/);
 assert.match(src, /export function isSecureMediaContext/);
 assert.match(src, /export function mediaEnumBlockedReason/);
 assert.match(src, /export function formatMediaAccessError/);

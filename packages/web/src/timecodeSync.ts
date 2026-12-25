@@ -1,15 +1,21 @@
 /**
- * Live show sync: chase incoming LTC (Web Audio mic/line) or MTC (Web MIDI).
+ * Live show sync: chase incoming LTC (Web Audio), MTC (Web MIDI),
+ * Art-Net TimeCode, or ETC sACN 0xD5 (desktop UDP).
  *
  * Internal mode is a no-op here — App keeps using HTMLMediaElement.currentTime.
- * When LTC/MTC is locked, App drives the playhead from `tAbs` and only seeks
- * media when drift exceeds a threshold (smooth Internal transport preserved).
+ * When an external source is locked, App drives the playhead from `tAbs` and only
+ * seeks media when drift exceeds a threshold (smooth Internal transport preserved).
  */
 
 import {
+  ARTNET_UDP_PORT,
   MtcAssembler,
+  NETWORK_TIMECODE_WEB,
+  SACN_UDP_PORT,
   absoluteToSyncFrame,
+  decodeArtNetTimecode,
   decodeLtcFrameBits,
+  decodeSacnTimecode,
   emptySyncStatus,
   formatSyncTimecode,
   fpsMatchForFrame,
@@ -19,11 +25,13 @@ import {
   syncFreewheelMs,
   syncUnlockMs,
   type FrameRateLabel,
+  type NetworkIoBinding,
   type SyncClockSource,
   type SyncLockState,
   type SyncStatusSnapshot,
   type SyncTimecodeFrame,
 } from "@cuedesigner/core";
+import { base64ToUint8, hasNetworkTimecodeUdp } from "./networkIo";
 
 const LOCK_FRAMES_NEEDED = 3;
 /** Throttle freewheel status UI updates (playhead still advances every RAF). */
@@ -60,6 +68,8 @@ export interface TimecodeSyncOptions {
   getLtcDeviceId?: () => string | null;
   /** 0-based input channel index for LTC decode. */
   getLtcChannelIndex?: () => number;
+  /** Art-Net / sACN destinations and listen ports. */
+  getNetworkBinding?: () => NetworkIoBinding;
 }
 
 export interface TimecodeFrameEvent {
@@ -113,6 +123,10 @@ export class TimecodeSync {
   private ltcDecoder: LtcAudioDecoder | null = null;
   private ltcChannelIndex = 0;
   private ltcStreamChannelCount = 1;
+
+  // Art-Net / sACN
+  private networkUnsub: (() => void) | null = null;
+  private networkKind: "artnet" | "sacn" | null = null;
 
   constructor(opts: TimecodeSyncOptions) {
     this.opts = opts;
@@ -170,11 +184,19 @@ export class TimecodeSync {
     }
     this.emit({
       ...emptySyncStatus(source),
-      detail: source === "ltc" ? "Requesting audio input…" : "Opening MIDI…",
+      detail:
+        source === "ltc"
+          ? "Requesting audio input…"
+          : source === "mtc"
+            ? "Opening MIDI…"
+            : source === "artnet"
+              ? "Opening Art-Net TimeCode…"
+              : "Opening sACN timecode…",
     });
     try {
       if (source === "mtc") await this.startMtc();
-      else await this.startLtc();
+      else if (source === "ltc") await this.startLtc();
+      else await this.startNetwork(source);
       this.startWatchdog();
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
@@ -246,6 +268,36 @@ export class TimecodeSync {
   /** Active LTC stream channel count (after open), or 1. */
   getLtcStreamChannelCount(): number {
     return this.ltcStreamChannelCount;
+  }
+
+  /** Rebind Art-Net / sACN listen after port or universe change. */
+  async applyNetworkRoute(): Promise<void> {
+    if (this.source !== "artnet" && this.source !== "sacn") return;
+    const kind = this.source;
+    await this.stopIo();
+    this.resetLock();
+    this.emit({
+      ...emptySyncStatus(kind),
+      detail:
+        kind === "artnet"
+          ? "Opening Art-Net TimeCode…"
+          : "Opening sACN timecode…",
+    });
+    try {
+      await this.startNetwork(kind);
+      this.startWatchdog();
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      this.emit({
+        source: kind,
+        lock: "unlocked",
+        tc: null,
+        tcDisplay: null,
+        fpsMatch: true,
+        detail: msg,
+        lastFrameAtMs: null,
+      });
+    }
   }
 
   /**
@@ -458,6 +510,71 @@ export class TimecodeSync {
       this.audioCtx = null;
     }
     this.ltcDecoder = null;
+
+    if (this.networkUnsub) {
+      this.networkUnsub();
+      this.networkUnsub = null;
+    }
+    if (this.networkKind === "artnet") {
+      await window.cueDesktop?.setArtNetListen?.({ enabled: false, port: ARTNET_UDP_PORT });
+    } else if (this.networkKind === "sacn") {
+      const universe = this.opts.getNetworkBinding?.()?.sacnUniverse ?? 63999;
+      await window.cueDesktop?.setSacnListen?.({
+        enabled: false,
+        port: SACN_UDP_PORT,
+        universe,
+      });
+    }
+    this.networkKind = null;
+  }
+
+  private async startNetwork(kind: "artnet" | "sacn"): Promise<void> {
+    if (!hasNetworkTimecodeUdp()) {
+      throw new Error(NETWORK_TIMECODE_WEB);
+    }
+    const desktop = window.cueDesktop;
+    const binding = this.opts.getNetworkBinding?.();
+    if (kind === "artnet") {
+      const port = binding?.artnetPort ?? ARTNET_UDP_PORT;
+      const result = await desktop!.setArtNetListen!({ enabled: true, port });
+      if (!result.ok) throw new Error(result.error);
+    } else {
+      const universe = binding?.sacnUniverse ?? 63999;
+      const result = await desktop!.setSacnListen!({
+        enabled: true,
+        port: SACN_UDP_PORT,
+        universe,
+      });
+      if (!result.ok) throw new Error(result.error);
+    }
+    this.networkKind = kind;
+    this.networkUnsub = desktop!.onNetworkPacket!((packet) => {
+      if (this.source !== kind || packet.kind !== kind) return;
+      const bytes = base64ToUint8(packet.packetBase64);
+      const now = performance.now();
+      if (kind === "artnet") {
+        const frame = decodeArtNetTimecode(bytes);
+        if (frame) this.acceptFrame(frame, now);
+        return;
+      }
+      const decoded = decodeSacnTimecode(bytes);
+      if (!decoded) return;
+      const want = this.opts.getNetworkBinding?.()?.sacnUniverse ?? 63999;
+      if (decoded.universe !== want) return;
+      this.acceptFrame(decoded.tc, now);
+    });
+    this.emit({
+      source: kind,
+      lock: "unlocked",
+      tc: null,
+      tcDisplay: null,
+      fpsMatch: true,
+      detail:
+        kind === "artnet"
+          ? `Listening Art-Net UDP ${binding?.artnetPort ?? ARTNET_UDP_PORT}`
+          : `Listening sACN universe ${binding?.sacnUniverse ?? 63999}`,
+      lastFrameAtMs: null,
+    });
   }
 
   // --- MTC -------------------------------------------------------------------

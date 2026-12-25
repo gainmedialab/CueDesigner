@@ -22,6 +22,15 @@ export function hasOscTargetProbe(): boolean {
   return Boolean(window.cueDesktop?.probeOscTarget);
 }
 
+/** Desktop UDP Art-Net / sACN listen and send. */
+export function hasNetworkTimecodeUdp(): boolean {
+  return Boolean(
+    window.cueDesktop?.setArtNetListen &&
+      window.cueDesktop?.sendNetworkPacket &&
+      window.cueDesktop?.onNetworkPacket,
+  );
+}
+
 /** Mic / MIDI / setSinkId need a secure context (HTTPS or localhost). */
 export function isSecureMediaContext(): boolean {
   try {
