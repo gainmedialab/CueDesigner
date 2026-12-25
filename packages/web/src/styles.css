@@ -4683,7 +4683,7 @@ button kbd {
   right: calc(var(--chrome-pad-x) + 0.5rem);
   z-index: 46;
   width: min(44rem, calc(100vw - 2rem));
-  max-height: min(82vh, 40rem);
+  max-height: min(86vh, 46rem);
   overflow: auto;
   display: flex;
   flex-direction: column;
@@ -4795,6 +4795,40 @@ button kbd {
   margin: 0;
   font-size: 0.74rem;
   color: #e8a84a;
+}
+
+.audio-io-lock,
+.audio-io-rate-warn {
+  margin: 0;
+  padding: 0.5rem 0.6rem;
+  border-radius: 8px;
+  font-size: 0.76rem;
+  line-height: 1.4;
+}
+
+.audio-io-lock {
+  border: 1px solid rgba(232, 168, 74, 0.45);
+  background: rgba(232, 168, 74, 0.1);
+  color: #e8c48a;
+}
+
+.audio-io-rate-warn {
+  border: 1px solid rgba(232, 168, 74, 0.55);
+  background: rgba(232, 168, 74, 0.12);
+  color: #e8a84a;
+}
+
+.audio-io-rate {
+  flex: 0 0 100%;
+  margin: 0;
+  font-size: 0.72rem;
+  color: var(--text-muted);
+}
+
+.audio-io-slot select:disabled,
+.audio-io-override input:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
 }
 
 /* Window → MIDI I/O… — library MIDI / MSC ports. */

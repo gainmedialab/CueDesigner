@@ -1,11 +1,14 @@
 /**
  * Window → Audio I/O… — four desktop slots for LTC / playback routing.
- * Web keeps existing single-device Timecode pickers and states that the
- * split needs the desktop app.
+ * Web keeps existing single-device Timecode pickers and documents setSinkId
+ * limits. E4–E6: sample-rate lock warnings, mid-show switch refusal, docs.
  */
 import {
   AUDIO_IO_SLOT_LABELS,
   AUDIO_IO_SLOTS,
+  AUDIO_IO_SYNC_CRITICAL_COPY,
+  AUDIO_IO_WEB_LIMITS_COPY,
+  formatAudioIoSampleRateHz,
   missingAudioIoMessage,
   type AudioIoMachinePrefs,
   type AudioIoProjectOverrides,
@@ -28,6 +31,11 @@ export interface AudioIoPanelProps {
   inputs: AudioIoDeviceOption[];
   outputs: AudioIoDeviceOption[];
   loading: boolean;
+  devicesLocked: boolean;
+  switchLockMessage: string | null;
+  sampleRates: Partial<Record<AudioIoSlotId, number | null>>;
+  sampleRateWarnings: string[];
+  sampleRateBusy: boolean;
   onClose: () => void;
   onRefresh: () => void;
   onMachineSlot: (
@@ -61,6 +69,11 @@ export function AudioIoPanel({
   inputs,
   outputs,
   loading,
+  devicesLocked,
+  switchLockMessage,
+  sampleRates,
+  sampleRateWarnings,
+  sampleRateBusy,
   onClose,
   onRefresh,
   onMachineSlot,
@@ -93,9 +106,7 @@ export function AudioIoPanel({
 
       {!desktop ? (
         <p className="audio-io-web-note" data-testid="audio-io-web-note">
-          Independent LTC in, LTC out, Play out, and Play in devices need the
-          desktop app. This browser keeps the existing single-device Timecode
-          path.
+          {AUDIO_IO_WEB_LIMITS_COPY}
         </p>
       ) : (
         <>
@@ -104,6 +115,26 @@ export function AudioIoPanel({
             current single-device behavior. Project overrides travel with the
             .socd and fall back here when a saved device is missing.
           </p>
+          <p className="audio-io-lead" data-testid="audio-io-sync-copy">
+            {AUDIO_IO_SYNC_CRITICAL_COPY}
+          </p>
+          {switchLockMessage ? (
+            <p
+              className="audio-io-lock"
+              data-testid="audio-io-switch-lock"
+            >
+              {switchLockMessage}
+            </p>
+          ) : null}
+          {sampleRateWarnings.map((warning) => (
+            <p
+              key={warning}
+              className="audio-io-rate-warn"
+              data-testid="audio-io-sample-rate-warn"
+            >
+              {warning}
+            </p>
+          ))}
           <div className="audio-io-toolbar">
             <button
               type="button"
@@ -127,6 +158,12 @@ export function AudioIoPanel({
                 override?.latencyMs != null
                   ? override.latencyMs
                   : machineSlot.latencyMs;
+              const rateLabel =
+                slot === "playIn" && !resolvedSlot.deviceId
+                  ? "optional — not opened"
+                  : sampleRateBusy
+                    ? "reading…"
+                    : formatAudioIoSampleRateHz(sampleRates[slot] ?? null);
               return (
                 <section
                   key={slot}
@@ -143,7 +180,13 @@ export function AudioIoPanel({
                     This machine
                     <select
                       value={machineSlot.deviceId}
+                      disabled={devicesLocked}
                       aria-label={`${AUDIO_IO_SLOT_LABELS[slot]} machine device`}
+                      title={
+                        devicesLocked && switchLockMessage
+                          ? switchLockMessage
+                          : undefined
+                      }
                       onChange={(e) => {
                         const id = e.target.value;
                         const label =
@@ -169,6 +212,7 @@ export function AudioIoPanel({
                     <input
                       type="checkbox"
                       checked={overrideOn}
+                      disabled={devicesLocked}
                       aria-label={`${AUDIO_IO_SLOT_LABELS[slot]} project override`}
                       onChange={(e) => {
                         if (!e.target.checked) {
@@ -193,6 +237,7 @@ export function AudioIoPanel({
                       Project device
                       <select
                         value={override?.deviceId ?? ""}
+                        disabled={devicesLocked}
                         aria-label={`${AUDIO_IO_SLOT_LABELS[slot]} project device`}
                         onChange={(e) => {
                           const id = e.target.value;
@@ -231,6 +276,12 @@ export function AudioIoPanel({
                       }}
                     />
                   </label>
+                  <p
+                    className="audio-io-rate"
+                    data-testid={`audio-io-rate-${slot}`}
+                  >
+                    Sample rate {rateLabel}
+                  </p>
                   {missing ? (
                     <p
                       className="audio-io-missing"
@@ -246,6 +297,9 @@ export function AudioIoPanel({
           <p className="audio-io-caveat">
             Latency is millisecond compensation on LTC chase and playback
             timing. It does not provide sample-accurate multi-device sync.
+            Lock every assigned device to the same sample rate before the
+            show. Device switches stay locked in Show Mode and while the show
+            is playing, chasing, or generate-armed.
           </p>
         </>
       )}

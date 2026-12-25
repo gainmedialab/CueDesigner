@@ -1,5 +1,5 @@
 /**
- * Multi-device LTC / playback audio routing (roadmap Phase E1–E3).
+ * Multi-device LTC / playback audio routing (roadmap Phase E1–E6).
  *
  * Four slots: LTC in, LTC out, Play out, optional Play in.
  * Empty deviceId keeps the existing single-device / system-default path.
@@ -7,6 +7,7 @@
  * back to the machine when the saved device is not present.
  * Latency is millisecond compensation on chase / playback timing — not
  * sample-accurate multi-device sync.
+ * E4: sample-rate lock warnings; refuse unsafe mid-show device switches.
  */
 
 export const AUDIO_IO_SLOTS = ["ltcIn", "ltcOut", "playOut", "playIn"] as const;
@@ -312,3 +313,117 @@ export function missingAudioIoMessage(resolved: ResolvedAudioIoSlot): string | n
   }
   return `${label} device missing (${name}). Using the default ${label} path.`;
 }
+
+/** Best-effort sample rate read for one path. Null = unread / unavailable. */
+export interface AudioIoSampleRateReading {
+  slot: AudioIoSlotId;
+  /** Resolved device id; empty = default / existing single-device path. */
+  deviceId: string;
+  sampleRateHz: number | null;
+}
+
+export function normalizeAudioIoSampleRateHz(value: unknown): number | null {
+  if (typeof value !== "number" || !Number.isFinite(value) || value <= 0) {
+    return null;
+  }
+  return Math.round(value);
+}
+
+/** Operator-facing rate label. 48000 → "48 kHz"; unread → "unread". */
+export function formatAudioIoSampleRateHz(
+  hz: number | null | undefined,
+): string {
+  const rate = normalizeAudioIoSampleRateHz(hz);
+  if (rate == null) return "unread";
+  if (rate % 1000 === 0) return `${rate / 1000} kHz`;
+  const kilo = rate / 1000;
+  const text = Number.isInteger(kilo * 10)
+    ? kilo.toFixed(1)
+    : String(Number(kilo.toFixed(3)));
+  return `${text} kHz`;
+}
+
+/**
+ * Warn when two or more paths report different known sample rates.
+ * Unread rates do not invent a mismatch. This is a lock warning, not
+ * sample-accurate multi-device sync.
+ */
+export function audioIoSampleRateWarnings(
+  readings: readonly AudioIoSampleRateReading[],
+): string[] {
+  const known = readings
+    .map((reading) => ({
+      ...reading,
+      sampleRateHz: normalizeAudioIoSampleRateHz(reading.sampleRateHz),
+    }))
+    .filter(
+      (reading): reading is AudioIoSampleRateReading & { sampleRateHz: number } =>
+        reading.sampleRateHz != null,
+    );
+  if (known.length < 2) return [];
+  const rates = new Set(known.map((reading) => reading.sampleRateHz));
+  if (rates.size <= 1) return [];
+  const parts = known.map(
+    (reading) =>
+      `${AUDIO_IO_SLOT_LABELS[reading.slot]} ${formatAudioIoSampleRateHz(reading.sampleRateHz)}`,
+  );
+  return [
+    `Sample-rate lock warning: assigned paths are not on one rate (${parts.join(", ")}). Lock every interface to the same sample rate. ShowCueDesigner does not resample across devices for show-critical timing.`,
+  ];
+}
+
+export interface AudioIoDeviceSwitchLockState {
+  showMode: boolean;
+  playing: boolean;
+  generateArmed: boolean;
+  chaseActive: boolean;
+}
+
+export interface AudioIoDeviceSwitchLock {
+  locked: boolean;
+  message: string | null;
+}
+
+/**
+ * Refuse unsafe mid-show device switches: Show Mode, playing transport,
+ * armed generate, or chase clock. Latency trim stays an operate control.
+ */
+export function audioIoDeviceSwitchLock(
+  state: AudioIoDeviceSwitchLockState,
+): AudioIoDeviceSwitchLock {
+  if (state.showMode) {
+    return {
+      locked: true,
+      message:
+        "Show Mode — audio device switches are locked. Exit Show Mode to change devices.",
+    };
+  }
+  if (state.playing) {
+    return {
+      locked: true,
+      message: "Show is playing — pause before switching audio devices.",
+    };
+  }
+  if (state.generateArmed) {
+    return {
+      locked: true,
+      message: "Generate is armed — disarm before switching audio devices.",
+    };
+  }
+  if (state.chaseActive) {
+    return {
+      locked: true,
+      message:
+        "Timecode chase is active — return Sync to Internal before switching audio devices.",
+    };
+  }
+  return { locked: false, message: null };
+}
+
+/** Sync-critical routing copy. Does not claim sample-accurate multi-device sync. */
+export const AUDIO_IO_SYNC_CRITICAL_COPY =
+  "Sync-critical shows should prefer one interface or a macOS Aggregate Device. ShowCueDesigner does not provide sample-accurate multi-device sync.";
+
+/** Web limits, including setSinkId. No desktop-parity claim. */
+export const AUDIO_IO_WEB_LIMITS_COPY =
+  "Independent LTC in, LTC out, Play out, and Play in devices need the desktop app. This browser keeps the existing single-device Timecode path. Chromium may expose HTMLMediaElement.setSinkId for playback and AudioContext.setSinkId for LTC out; those APIs are not a four-slot split, they are not available in every browser, and they are not desktop parity.";

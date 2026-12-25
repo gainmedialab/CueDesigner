@@ -84,6 +84,10 @@ Alpha builds are **unsigned** and **not notarized**. Right-click → Open, or `x
 6. Dock / About icon = SC + timeline (see `packages/electron/build/ICONS.md`)
 7. Help / File / Window → Timecode… / Grid / Show Mode as needed
 
+## Audio I/O
+
+**Window → Audio I/O…** is the desktop four-slot split (LTC in / LTC out / Play out / optional Play in). Sync-critical shows should prefer one interface or a macOS Aggregate Device. The panel warns when assigned paths report different sample rates, and it refuses device switches in Show Mode or while the show is playing, chasing, or generate-armed. This is not sample-accurate multi-device sync. Web keeps the single-device Timecode path; Chromium `setSinkId` is not desktop parity.
+
 ## Behringer Wing OSC
 
 OSC drawer → Desk = Wing → IP + UDP **2223**; Dry-run logs without send. Cue Inspector **Console** adds ordered pack actions from a broad Wing catalog (nested category chips). **Save to library…** / Window → **Cue Library…** stores personal console-action templates on this device for recall. Playhead cross fires them (continue + log on failure).

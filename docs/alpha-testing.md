@@ -83,6 +83,7 @@ Alpha builds are **unsigned** and **not notarized**. Right-click → Open, or `x
 5. **File → Share** writes `*.socd.zip`; **Open Shared** still accepts `*.cueproj.zip`
 6. Dock / About icon = SC + timeline (see `packages/electron/build/ICONS.md`)
 7. Help / File / Window → Timecode… / Grid / Show Mode as needed
+8. Window → Audio I/O… — desktop slots only. Prefer one interface or a macOS Aggregate Device for sync-critical shows. Sample-rate mismatch warns; Show Mode / armed show refuse device switches. Web `setSinkId` is not desktop parity.
 
 ## Behringer Wing OSC (console cues)
 

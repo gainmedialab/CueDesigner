@@ -1,16 +1,22 @@
 /**
- * Phase E1–E3: four-slot audio I/O prefs, project overrides, latency math.
+ * Phase E1–E6: four-slot audio I/O prefs, project overrides, latency math,
+ * sample-rate lock warnings, mid-show device-switch refusal.
  *   npm run test:audio-io
  */
 import {
   applyGenerateLatencySec,
   applyInputLatencySec,
   applyOutputLatencySec,
+  AUDIO_IO_SYNC_CRITICAL_COPY,
+  AUDIO_IO_WEB_LIMITS_COPY,
+  audioIoDeviceSwitchLock,
+  audioIoSampleRateWarnings,
   audioIoSlotsAreUnset,
   clampAudioIoLatencyMs,
   createProject,
   defaultAudioIoMachinePrefs,
   deserializeProject,
+  formatAudioIoSampleRateHz,
   missingAudioIoMessage,
   normalizeAudioIoMachinePrefs,
   normalizeAudioIoProjectOverrides,
@@ -166,5 +172,92 @@ const legacy = deserializeProject(
   serializeProject(createProject("Legacy")),
 ).project;
 assert(!legacy.audioIo, "legacy/new files omit audioIo");
+
+assert(formatAudioIoSampleRateHz(48000) === "48 kHz", "format 48k");
+assert(formatAudioIoSampleRateHz(44100) === "44.1 kHz", "format 44.1k");
+assert(formatAudioIoSampleRateHz(null) === "unread", "unread rate");
+
+assert(
+  audioIoSampleRateWarnings([
+    { slot: "ltcIn", deviceId: "a", sampleRateHz: 48000 },
+    { slot: "playOut", deviceId: "b", sampleRateHz: 48000 },
+  ]).length === 0,
+  "matched rates stay quiet",
+);
+assert(
+  audioIoSampleRateWarnings([
+    { slot: "ltcIn", deviceId: "a", sampleRateHz: 48000 },
+    { slot: "playOut", deviceId: "", sampleRateHz: null },
+  ]).length === 0,
+  "unread rate does not invent a mismatch",
+);
+const rateWarn = audioIoSampleRateWarnings([
+  { slot: "ltcIn", deviceId: "a", sampleRateHz: 44100 },
+  { slot: "playOut", deviceId: "b", sampleRateHz: 48000 },
+]);
+assert(rateWarn.length === 1, "mismatch warns");
+assert(rateWarn[0].includes("44.1 kHz"), "warning names first rate");
+assert(rateWarn[0].includes("48 kHz"), "warning names second rate");
+assert(rateWarn[0].includes("Sample-rate lock"), "warning is a lock warning");
+assert(
+  !rateWarn[0].toLowerCase().includes("sample-accurate multi-device sync is"),
+  "warning does not claim sync",
+);
+
+const unlocked = audioIoDeviceSwitchLock({
+  showMode: false,
+  playing: false,
+  generateArmed: false,
+  chaseActive: false,
+});
+assert(!unlocked.locked && unlocked.message == null, "idle edit may switch");
+
+const showLock = audioIoDeviceSwitchLock({
+  showMode: true,
+  playing: false,
+  generateArmed: false,
+  chaseActive: false,
+});
+assert(showLock.locked, "Show Mode refuses device switches");
+assert(showLock.message.includes("Show Mode"), "Show Mode copy");
+
+const playLock = audioIoDeviceSwitchLock({
+  showMode: false,
+  playing: true,
+  generateArmed: false,
+  chaseActive: false,
+});
+assert(playLock.locked && playLock.message.includes("playing"), "playing lock");
+
+const armLock = audioIoDeviceSwitchLock({
+  showMode: false,
+  playing: false,
+  generateArmed: true,
+  chaseActive: false,
+});
+assert(armLock.locked && armLock.message.includes("armed"), "armed lock");
+
+const chaseLock = audioIoDeviceSwitchLock({
+  showMode: false,
+  playing: false,
+  generateArmed: false,
+  chaseActive: true,
+});
+assert(chaseLock.locked && chaseLock.message.includes("chase"), "chase lock");
+
+assert(
+  AUDIO_IO_SYNC_CRITICAL_COPY.includes("one interface") &&
+    AUDIO_IO_SYNC_CRITICAL_COPY.includes("Aggregate Device"),
+  "sync-critical docs name one interface or Aggregate Device",
+);
+assert(
+  AUDIO_IO_SYNC_CRITICAL_COPY.includes("does not provide sample-accurate"),
+  "docs do not claim sample-accurate multi-device sync",
+);
+assert(
+  AUDIO_IO_WEB_LIMITS_COPY.includes("setSinkId") &&
+    AUDIO_IO_WEB_LIMITS_COPY.includes("not desktop parity"),
+  "web copy documents setSinkId limits",
+);
 
 console.log("test-audio-io: ok");
