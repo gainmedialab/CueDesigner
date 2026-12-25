@@ -1,6 +1,7 @@
 import { normalizeAudioIoProjectOverrides } from "./audioIo.js";
 import { normalizeConsoleTarget } from "./deskPack.js";
 import { normalizeDepartments } from "./departments.js";
+import { normalizeMidiTargets } from "./midiLibrary.js";
 import {
   normalizeCueOsc,
   normalizeOscTargets,
@@ -246,6 +247,13 @@ export function migrateProjectV1ToV2(raw: Record<string, unknown>): Project {
       ? (raw.defaultOscTargetId as string)
       : undefined;
   const audioIo = normalizeAudioIoProjectOverrides(raw.audioIo);
+  const midiTargets = normalizeMidiTargets(raw.midiTargets);
+  const defaultMidiTargetId =
+    typeof raw.defaultMidiTargetId === "string" &&
+    raw.defaultMidiTargetId &&
+    midiTargets.some((t) => t.id === raw.defaultMidiTargetId)
+      ? (raw.defaultMidiTargetId as string)
+      : undefined;
   return {
     schemaVersion: PROJECT_SCHEMA_VERSION,
     id: raw.id as string,
@@ -257,6 +265,8 @@ export function migrateProjectV1ToV2(raw: Record<string, unknown>): Project {
     consoleTarget: normalizeConsoleTarget(raw.consoleTarget),
     oscTargets,
     ...(defaultOscTargetId ? { defaultOscTargetId } : {}),
+    midiTargets,
+    ...(defaultMidiTargetId ? { defaultMidiTargetId } : {}),
     ...(audioIo ? { audioIo } : {}),
     songs: [song],
     setlists: [setlist],
@@ -377,6 +387,14 @@ function normalizeProjectV2(raw: Record<string, unknown>): Project {
       (t) => t.id === raw.defaultOscTargetId,
     )
       ? { defaultOscTargetId: raw.defaultOscTargetId as string }
+      : {}),
+    midiTargets: normalizeMidiTargets(raw.midiTargets),
+    ...(typeof raw.defaultMidiTargetId === "string" &&
+    raw.defaultMidiTargetId &&
+    normalizeMidiTargets(raw.midiTargets).some(
+      (t) => t.id === raw.defaultMidiTargetId,
+    )
+      ? { defaultMidiTargetId: raw.defaultMidiTargetId as string }
       : {}),
     ...(audioIo ? { audioIo } : {}),
     songs,

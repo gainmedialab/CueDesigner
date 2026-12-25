@@ -4,6 +4,7 @@ import {
   type ConsoleTarget,
 } from "./deskPack.js";
 import { createSeededDepartments } from "./departments.js";
+import { normalizeMidiTargets, type MidiTarget } from "./midiLibrary.js";
 import {
   normalizeOscTargets,
   type OscTarget,
@@ -152,6 +153,7 @@ export function createProject(name = "Untitled Show"): Project {
     departments: createSeededDepartments(createId),
     consoleTarget: { ...DEFAULT_CONSOLE_TARGET },
     oscTargets: [],
+    midiTargets: [],
     songs: [song],
     setlists: [setlist],
     activeSetlistId: setlist.id,
@@ -227,6 +229,40 @@ export function updateOscTargets<
     (out as { defaultOscTargetId?: string }).defaultOscTargetId = nextDefault;
   } else {
     delete (out as { defaultOscTargetId?: string }).defaultOscTargetId;
+  }
+  return touchProject(out);
+}
+
+/** Replace project-level personal-library MIDI targets. */
+export function updateMidiTargets<
+  T extends {
+    midiTargets?: MidiTarget[];
+    defaultMidiTargetId?: string;
+    updatedAt: string;
+  },
+>(
+  project: T,
+  targets: MidiTarget[],
+  defaultMidiTargetId?: string | null,
+): T {
+  const nextTargets = normalizeMidiTargets(targets);
+  const nextDefault =
+    defaultMidiTargetId === null
+      ? undefined
+      : defaultMidiTargetId &&
+          nextTargets.some((t) => t.id === defaultMidiTargetId)
+        ? defaultMidiTargetId
+        : nextTargets.some((t) => t.id === project.defaultMidiTargetId)
+          ? project.defaultMidiTargetId
+          : nextTargets[0]?.id;
+  const out: T = {
+    ...project,
+    midiTargets: nextTargets,
+  };
+  if (nextDefault) {
+    (out as { defaultMidiTargetId?: string }).defaultMidiTargetId = nextDefault;
+  } else {
+    delete (out as { defaultMidiTargetId?: string }).defaultMidiTargetId;
   }
   return touchProject(out);
 }

@@ -376,6 +376,8 @@ export function projectViewForSong(
     consoleTarget: project.consoleTarget,
     oscTargets: project.oscTargets,
     defaultOscTargetId: project.defaultOscTargetId,
+    midiTargets: project.midiTargets,
+    defaultMidiTargetId: project.defaultMidiTargetId,
     songId: song.id,
     songName: song.name,
   };
@@ -490,6 +492,8 @@ export function applyProjectView(
     project.consoleTarget === view.consoleTarget &&
     project.oscTargets === view.oscTargets &&
     project.defaultOscTargetId === view.defaultOscTargetId &&
+    project.midiTargets === view.midiTargets &&
+    project.defaultMidiTargetId === view.defaultMidiTargetId &&
     project.updatedAt === view.updatedAt;
   if (unchanged) return project;
 
@@ -502,6 +506,8 @@ export function applyProjectView(
     consoleTarget: view.consoleTarget,
     oscTargets: view.oscTargets,
     defaultOscTargetId: view.defaultOscTargetId,
+    midiTargets: view.midiTargets,
+    defaultMidiTargetId: view.defaultMidiTargetId,
     setlists,
     songs:
       nextSong === song

@@ -1,5 +1,6 @@
 import type { AudioIoProjectOverrides } from "./audioIo.js";
 import type { ConsoleTarget, CueConsole } from "./deskPack.js";
+import type { MidiTarget } from "./midiLibrary.js";
 import type { CueOsc, OscTarget } from "./oscLibrary.js";
 
 /** Schema version for project migrations. */
@@ -10,6 +11,7 @@ export type {
   ConsoleTarget,
   CueConsole,
   CueOsc,
+  MidiTarget,
   OscTarget,
 };
 
@@ -57,9 +59,9 @@ export interface Department {
   /** Soft-deleted departments keep cues but hide from UI */
   archived?: boolean;
   /**
-   * Library OSC arm for this department.
+   * Library OSC / MIDI arm for this department.
    * Absent / true → armed (library cues on this track may fire).
-   * false → skip library OSC for every cue on this department.
+   * false → skip library OSC and MIDI for every cue on this department.
    * Wing console fire is unchanged.
    */
   oscArmed?: boolean;
@@ -86,7 +88,7 @@ export interface Cue {
    */
   console?: CueConsole;
   /**
-   * Optional personal-library OSC binding (actionId + target / overrides).
+   * Optional personal-library OSC / MIDI binding (actionId + target / overrides).
    * Break-link stores a detached snapshot on the cue.
    */
   osc?: CueOsc;
@@ -274,6 +276,13 @@ export interface Project {
   /** Preferred OscTarget.id when a cue omits targetId. */
   defaultOscTargetId?: string;
   /**
+   * MIDI output destinations for personal-library MIDI / MSC actions.
+   * Absent on legacy files — normalized to [].
+   */
+  midiTargets?: MidiTarget[];
+  /** Preferred MidiTarget.id when a MIDI cue omits targetId. */
+  defaultMidiTargetId?: string;
+  /**
    * Per-project audio-device overrides (LTC in/out, Play out/in).
    * Travel with the `.socd`; missing devices fall back to machine prefs.
    */
@@ -308,6 +317,8 @@ export interface ProjectView {
   consoleTarget?: ConsoleTarget;
   oscTargets?: OscTarget[];
   defaultOscTargetId?: string;
+  midiTargets?: MidiTarget[];
+  defaultMidiTargetId?: string;
   /** Song this view projects. */
   songId: string;
   songName: string;

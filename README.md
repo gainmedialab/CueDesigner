@@ -124,6 +124,7 @@ Same React programmer UI in both shells. Intentional Electron-only I/O:
 | **Open + media** | File picker; IndexedDB / embedded `mediaDataUrls` | Native dialog + per-song audio read lazily from the project **Media folder** (`<Show>_Media/`) |
 | **Shortcuts** | Page `keydown` (Loop / Snap / Follow / Click / …) | Bare letters via `before-input` bridge; renderer skips letter keys in DOM to avoid double-toggle |
 | **Live OSC UDP** | Prefs + Record-from-GO + `cuedesigner-osc` CustomEvent test; **no** UDP bind | Node `dgram` listen/send (`setOscListen` / `sendOsc`) |
+| **Library MIDI / MSC** | Program actions; **MIDI send needs the desktop app** | Enumerate ports and send (Window → MIDI I/O…) |
 | **LTC / MTC** | Same Chromium Web Audio + Web MIDI; user permission + **HTTPS/localhost** | Same code; session auto-allows mic/MIDI; no background throttle |
 | **Show Mode / exports / tempo MIDI / cue #** | Shared | Shared |
 
@@ -243,6 +244,10 @@ Open the **Gen** drawer (chip shows Disarmed / Armed / Generating). **Generate**
 
 **Window → Audio I/O…** sets four slots on the desktop app: **LTC in**, **LTC out**, **Play out**, and optional **Play in**. Unset slots keep the previous single-device / system-default path. Machine device IDs live in app prefs; a `.socd` may carry project overrides that fall back to this machine when a saved device is missing (the panel shows that missing-device state). Per-path **latency (ms)** compensates LTC chase and playback timing. This is not sample-accurate multi-device sync. **Web:** the split needs the desktop app; the browser keeps the existing Timecode device pickers.
 
+### MIDI I/O + library MIDI / MSC
+
+**Window → MIDI I/O…** lists MIDI inputs and outputs on the desktop app and holds project MIDI targets (port + dry-run) saved in the `.socd`. Personal library actions can be OSC or MIDI (`action.kind`). MIDI recipes cover note on/off, control change, program change, generic channel messages, **MSC Go**, and **MSC Load**. Cue attach, Break link, and the same **Armed** / department **OSC on** gates as library OSC apply. Show Mode still fires armed library MIDI. MTC chase and generate stay in **Window → Timecode…**. **Web:** MIDI send needs the desktop app; the browser can still program MIDI actions.
+
 ## Live OSC (desk GO / record-from-console)
 
 Open the **Companion** chip for Listen / Record-from-GO / Desk GO send; use **OSC Wing** for the Wing desk target (IP / port / dry-run) and OSC log. ShowCueDesigner places cues at the playhead from Companion-ready OSC (same path as **N** / Cue). Show Mode still blocks record (edits locked).
@@ -283,9 +288,9 @@ Tiny samples: [`packages/core/fixtures/osc-library-import.sample.json`](packages
 
 ## OSC arm + target health
 
-Cue Inspector **Armed** and each department **OSC on / OSC off** skip **library** OSC only (`armed` / `oscArmed` absent means armed). Wing console fire is unchanged.
+Cue Inspector **Armed** and each department **OSC on / OSC off** skip **library** OSC and MIDI (`armed` / `oscArmed` absent means armed). Wing console fire is unchanged.
 
-Show Mode still locks programming edits. Armed library OSC still fires in Show Mode, matching Wing console operate behavior. Cue and department arm stay editable in Show Mode so an operator can disarm without exiting.
+Show Mode still locks programming edits. Armed library OSC and MIDI still fire in Show Mode, matching Wing console operate behavior. Cue and department arm stay editable in Show Mode so an operator can disarm without exiting.
 
 OSC Wing → **Targets** → **Probe** is a desktop UDP send check. Most OSC devices never reply, so **Send OK** means the datagram left this machine, not that the desk received it. A failed send shows **Unreachable** and the last error. Web shows that the probe needs the desktop app.
 

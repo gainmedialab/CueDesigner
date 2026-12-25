@@ -3,8 +3,14 @@
  * Desktop stores the library in userData; web uses localStorage.
  */
 import {
+  createMidiAction,
   createOscAction,
   createOscTarget,
+  defaultMidiActionPayload,
+  formatMidiActionPreview,
+  isMidiLibraryAction,
+  MIDI_MESSAGE_KIND_LABELS,
+  MIDI_MESSAGE_KINDS,
   OSC_TARGET_HEALTH_UDP_NOTE,
   OSC_TARGET_HEALTH_WEB,
   importOscLibraryFile,
@@ -18,6 +24,8 @@ import {
   serializeOscLibraryPack,
   upsertOscAction,
   wingPackActionCount,
+  type MidiActionPayload,
+  type MidiMessageKind,
   type OscAction,
   type OscArg,
   type OscLibrary,
@@ -111,6 +119,10 @@ export function OscLibraryManager({
   const [addressDraft, setAddressDraft] = useState("/");
   const [argsDraft, setArgsDraft] = useState("");
   const [creating, setCreating] = useState(false);
+  const [kindDraft, setKindDraft] = useState<"osc" | "midi">("osc");
+  const [midiDraft, setMidiDraft] = useState<MidiActionPayload>(
+    defaultMidiActionPayload("noteOn"),
+  );
   const fileRef = useRef<HTMLInputElement>(null);
   const [importNote, setImportNote] = useState<string | null>(null);
 
@@ -120,12 +132,14 @@ export function OscLibraryManager({
   );
   const wingPackLoaded = libraryHasWingDevicePack(library);
 
-  const beginCreate = () => {
+  const beginCreate = (kind: "osc" | "midi" = "osc") => {
     setCreating(true);
     setEditingId(null);
-    setNameDraft("New action");
+    setKindDraft(kind);
+    setNameDraft(kind === "midi" ? "New MIDI action" : "New action");
     setAddressDraft("/");
     setArgsDraft("");
+    setMidiDraft(defaultMidiActionPayload("noteOn"));
   };
 
   const beginEdit = (action: OscAction) => {
@@ -133,13 +147,46 @@ export function OscLibraryManager({
     setCreating(false);
     setEditingId(action.id);
     setNameDraft(action.name);
+    if (isMidiLibraryAction(action)) {
+      setKindDraft("midi");
+      setMidiDraft(action.midi ?? defaultMidiActionPayload("noteOn"));
+      setAddressDraft(action.address);
+      setArgsDraft("");
+      return;
+    }
+    setKindDraft("osc");
     setAddressDraft(action.address);
     setArgsDraft(formatArgsDraft(action.args));
   };
 
   const commitEditor = () => {
     if (disabled) return;
-    const name = nameDraft.trim() || "OSC action";
+    const name =
+      nameDraft.trim() || (kindDraft === "midi" ? "MIDI action" : "OSC action");
+    if (kindDraft === "midi") {
+      if (creating) {
+        const action = createMidiAction({
+          id: crypto.randomUUID(),
+          name,
+          midi: midiDraft,
+        });
+        onLibraryChange(upsertOscAction(library, action));
+      } else if (editingId) {
+        const prev = library.actions.find((a) => a.id === editingId);
+        if (!prev) return;
+        const nextAction = createMidiAction({
+          id: editingId,
+          name,
+          midi: midiDraft,
+          category: prev.category,
+          notes: prev.notes,
+        });
+        onLibraryChange(upsertOscAction(library, nextAction));
+      }
+      setCreating(false);
+      setEditingId(null);
+      return;
+    }
     const address = addressDraft.trim() || "/";
     const args = parseArgsDraft(argsDraft);
     if (creating) {
@@ -166,6 +213,16 @@ export function OscLibraryManager({
     }
     setCreating(false);
     setEditingId(null);
+  };
+
+  const patchMidiDraft = (patch: Partial<MidiActionPayload>) => {
+    setMidiDraft((prev) => {
+      const message = (patch.message ?? prev.message) as MidiMessageKind;
+      if (patch.message && patch.message !== prev.message) {
+        return { ...defaultMidiActionPayload(message), channel: prev.channel };
+      }
+      return { ...prev, ...patch, message };
+    });
   };
 
   const addTarget = () => {
@@ -242,7 +299,7 @@ export function OscLibraryManager({
         <span className="osc-group-label">Library</span>
         <div className="osc-group-controls osc-lib-controls">
           <p className="console-inspector-hint">
-            Personal OSC actions
+            Personal OSC and MIDI actions
             {desktopUserData
               ? " (desktop userData)"
               : " (this browser profile)"}
@@ -250,7 +307,7 @@ export function OscLibraryManager({
             accepts generic JSON (`kind: osc-library-import`) or CSV columns
             id, name, address, args, category, notes. Re-import updates matching
             imported ids. Import Wing pack recalls the in-app catalog into this
-            library for every project.
+            library for every project. MIDI fire uses Window → MIDI I/O…
           </p>
           {importNote ? (
             <p className="console-inspector-hint" data-testid="osc-library-import-note">
@@ -284,9 +341,15 @@ export function OscLibraryManager({
                         <span className="osc-lib-pack-badge">Wing</span>
                       ) : isImportedLibraryAction(a) ? (
                         <span className="osc-lib-pack-badge">Imported</span>
+                      ) : isMidiLibraryAction(a) ? (
+                        <span className="osc-lib-pack-badge">MIDI</span>
                       ) : null}
                     </span>
-                    <span className="mono">{a.address}</span>
+                    <span className="mono">
+                      {isMidiLibraryAction(a) && a.midi
+                        ? formatMidiActionPreview(a.midi)
+                        : a.address}
+                    </span>
                   </button>
                   <button
                     type="button"
@@ -314,29 +377,297 @@ export function OscLibraryManager({
                 />
               </label>
               <label className="console-param">
-                Address
-                <input
-                  type="text"
-                  className="mono"
-                  value={addressDraft}
-                  disabled={disabled}
-                  spellCheck={false}
-                  onChange={(e) => setAddressDraft(e.target.value)}
-                />
+                Kind
+                <select
+                  value={kindDraft}
+                  disabled={disabled || Boolean(editingId)}
+                  data-testid="osc-library-kind"
+                  onChange={(e) => {
+                    const next = e.target.value === "midi" ? "midi" : "osc";
+                    setKindDraft(next);
+                    if (next === "midi") {
+                      setMidiDraft(defaultMidiActionPayload("noteOn"));
+                    }
+                  }}
+                >
+                  <option value="osc">OSC</option>
+                  <option value="midi">MIDI</option>
+                </select>
               </label>
-              <label className="console-param">
-                Args
-                <input
-                  type="text"
-                  className="mono"
-                  value={argsDraft}
-                  disabled={disabled}
-                  spellCheck={false}
-                  placeholder='e.g. 1 or "GO" or T'
-                  title="Space-separated: ints, floats, quoted strings, T/F/N"
-                  onChange={(e) => setArgsDraft(e.target.value)}
-                />
-              </label>
+              {kindDraft === "midi" ? (
+                <div className="osc-lib-midi-fields" data-testid="osc-library-midi-fields">
+                  <label className="console-param">
+                    Message
+                    <select
+                      value={midiDraft.message}
+                      disabled={disabled}
+                      data-testid="osc-library-midi-message"
+                      onChange={(e) =>
+                        patchMidiDraft({
+                          message: e.target.value as MidiMessageKind,
+                        })
+                      }
+                    >
+                      {MIDI_MESSAGE_KINDS.map((k) => (
+                        <option key={k} value={k}>
+                          {MIDI_MESSAGE_KIND_LABELS[k]}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  {midiDraft.message !== "mscGo" &&
+                  midiDraft.message !== "mscLoad" ? (
+                    <label className="console-param">
+                      Channel
+                      <input
+                        type="number"
+                        min={1}
+                        max={16}
+                        value={midiDraft.channel}
+                        disabled={disabled}
+                        onChange={(e) =>
+                          patchMidiDraft({ channel: Number(e.target.value) })
+                        }
+                      />
+                    </label>
+                  ) : null}
+                  {midiDraft.message === "noteOn" ||
+                  midiDraft.message === "noteOff" ? (
+                    <>
+                      <label className="console-param">
+                        Note
+                        <input
+                          type="number"
+                          min={0}
+                          max={127}
+                          value={midiDraft.note ?? 60}
+                          disabled={disabled}
+                          onChange={(e) =>
+                            patchMidiDraft({ note: Number(e.target.value) })
+                          }
+                        />
+                      </label>
+                      <label className="console-param">
+                        Velocity
+                        <input
+                          type="number"
+                          min={0}
+                          max={127}
+                          value={midiDraft.velocity ?? 0}
+                          disabled={disabled}
+                          onChange={(e) =>
+                            patchMidiDraft({
+                              velocity: Number(e.target.value),
+                            })
+                          }
+                        />
+                      </label>
+                    </>
+                  ) : null}
+                  {midiDraft.message === "controlChange" ? (
+                    <>
+                      <label className="console-param">
+                        Controller
+                        <input
+                          type="number"
+                          min={0}
+                          max={127}
+                          value={midiDraft.controller ?? 1}
+                          disabled={disabled}
+                          onChange={(e) =>
+                            patchMidiDraft({
+                              controller: Number(e.target.value),
+                            })
+                          }
+                        />
+                      </label>
+                      <label className="console-param">
+                        Value
+                        <input
+                          type="number"
+                          min={0}
+                          max={127}
+                          value={midiDraft.value ?? 0}
+                          disabled={disabled}
+                          onChange={(e) =>
+                            patchMidiDraft({ value: Number(e.target.value) })
+                          }
+                        />
+                      </label>
+                    </>
+                  ) : null}
+                  {midiDraft.message === "programChange" ? (
+                    <label className="console-param">
+                      Program
+                      <input
+                        type="number"
+                        min={0}
+                        max={127}
+                        value={midiDraft.program ?? 0}
+                        disabled={disabled}
+                        onChange={(e) =>
+                          patchMidiDraft({ program: Number(e.target.value) })
+                        }
+                      />
+                    </label>
+                  ) : null}
+                  {midiDraft.message === "channel" ? (
+                    <>
+                      <label className="console-param">
+                        Status
+                        <select
+                          value={String(midiDraft.status ?? 0xb0)}
+                          disabled={disabled}
+                          onChange={(e) =>
+                            patchMidiDraft({
+                              status: Number(e.target.value),
+                            })
+                          }
+                        >
+                          <option value="128">Note off (8n)</option>
+                          <option value="144">Note on (9n)</option>
+                          <option value="160">Poly pressure (An)</option>
+                          <option value="176">Control change (Bn)</option>
+                          <option value="192">Program change (Cn)</option>
+                          <option value="208">Channel pressure (Dn)</option>
+                          <option value="224">Pitch bend (En)</option>
+                        </select>
+                      </label>
+                      <label className="console-param">
+                        Data 1
+                        <input
+                          type="number"
+                          min={0}
+                          max={127}
+                          value={midiDraft.data1 ?? 0}
+                          disabled={disabled}
+                          onChange={(e) =>
+                            patchMidiDraft({ data1: Number(e.target.value) })
+                          }
+                        />
+                      </label>
+                      {midiDraft.status !== 0xc0 && midiDraft.status !== 0xd0 ? (
+                        <label className="console-param">
+                          Data 2
+                          <input
+                            type="number"
+                            min={0}
+                            max={127}
+                            value={midiDraft.data2 ?? 0}
+                            disabled={disabled}
+                            onChange={(e) =>
+                              patchMidiDraft({ data2: Number(e.target.value) })
+                            }
+                          />
+                        </label>
+                      ) : null}
+                    </>
+                  ) : null}
+                  {midiDraft.message === "mscGo" ||
+                  midiDraft.message === "mscLoad" ? (
+                    <>
+                      <label className="console-param">
+                        Device ID
+                        <input
+                          type="number"
+                          min={0}
+                          max={127}
+                          value={midiDraft.deviceId ?? 127}
+                          disabled={disabled}
+                          title="127 = all-call"
+                          onChange={(e) =>
+                            patchMidiDraft({
+                              deviceId: Number(e.target.value),
+                            })
+                          }
+                        />
+                      </label>
+                      <label className="console-param">
+                        Format
+                        <input
+                          type="number"
+                          min={0}
+                          max={127}
+                          value={midiDraft.commandFormat ?? 1}
+                          disabled={disabled}
+                          title="1 = lighting general, 127 = all-types"
+                          onChange={(e) =>
+                            patchMidiDraft({
+                              commandFormat: Number(e.target.value),
+                            })
+                          }
+                        />
+                      </label>
+                      <label className="console-param">
+                        Cue
+                        <input
+                          type="text"
+                          value={midiDraft.cueNumber ?? ""}
+                          disabled={disabled}
+                          spellCheck={false}
+                          onChange={(e) =>
+                            patchMidiDraft({ cueNumber: e.target.value })
+                          }
+                        />
+                      </label>
+                      <label className="console-param">
+                        Cue list
+                        <input
+                          type="text"
+                          value={midiDraft.cueList ?? ""}
+                          disabled={disabled}
+                          spellCheck={false}
+                          onChange={(e) =>
+                            patchMidiDraft({ cueList: e.target.value })
+                          }
+                        />
+                      </label>
+                      <label className="console-param">
+                        Cue path
+                        <input
+                          type="text"
+                          value={midiDraft.cuePath ?? ""}
+                          disabled={disabled}
+                          spellCheck={false}
+                          onChange={(e) =>
+                            patchMidiDraft({ cuePath: e.target.value })
+                          }
+                        />
+                      </label>
+                    </>
+                  ) : null}
+                  <p className="osc-lib-preview mono">
+                    {formatMidiActionPreview(midiDraft)}
+                  </p>
+                </div>
+              ) : (
+                <>
+                  <label className="console-param">
+                    Address
+                    <input
+                      type="text"
+                      className="mono"
+                      value={addressDraft}
+                      disabled={disabled}
+                      spellCheck={false}
+                      onChange={(e) => setAddressDraft(e.target.value)}
+                    />
+                  </label>
+                  <label className="console-param">
+                    Args
+                    <input
+                      type="text"
+                      className="mono"
+                      value={argsDraft}
+                      disabled={disabled}
+                      spellCheck={false}
+                      placeholder='e.g. 1 or "GO" or T'
+                      title="Space-separated: ints, floats, quoted strings, T/F/N"
+                      onChange={(e) => setArgsDraft(e.target.value)}
+                    />
+                  </label>
+                </>
+              )}
               <div className="console-action-tools">
                 <button
                   type="button"
@@ -365,9 +696,18 @@ export function OscLibraryManager({
                 className="console-add"
                 disabled={disabled}
                 data-testid="osc-library-new-action"
-                onClick={beginCreate}
+                onClick={() => beginCreate("osc")}
               >
                 New action…
+              </button>
+              <button
+                type="button"
+                className="console-add"
+                disabled={disabled}
+                data-testid="osc-library-new-midi-action"
+                onClick={() => beginCreate("midi")}
+              >
+                New MIDI action…
               </button>
               <button
                 type="button"
