@@ -378,6 +378,7 @@ export function projectViewForSong(
     defaultOscTargetId: project.defaultOscTargetId,
     midiTargets: project.midiTargets,
     defaultMidiTargetId: project.defaultMidiTargetId,
+    ma3Binding: project.ma3Binding,
     songId: song.id,
     songName: song.name,
   };
@@ -494,6 +495,7 @@ export function applyProjectView(
     project.defaultOscTargetId === view.defaultOscTargetId &&
     project.midiTargets === view.midiTargets &&
     project.defaultMidiTargetId === view.defaultMidiTargetId &&
+    project.ma3Binding === view.ma3Binding &&
     project.updatedAt === view.updatedAt;
   if (unchanged) return project;
 
@@ -508,6 +510,7 @@ export function applyProjectView(
     defaultOscTargetId: view.defaultOscTargetId,
     midiTargets: view.midiTargets,
     defaultMidiTargetId: view.defaultMidiTargetId,
+    ma3Binding: view.ma3Binding,
     setlists,
     songs:
       nextSong === song

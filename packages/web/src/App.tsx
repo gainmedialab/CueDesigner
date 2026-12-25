@@ -127,6 +127,17 @@ import {
   resolveMidiOutputPort,
   MIDI_LIBRARY_SEND_WEB,
   updateMidiTargets,
+  updateMa3Binding,
+  defaultMa3Binding,
+  normalizeMa3Binding,
+  bindMa3Cues,
+  planMa3TimecodeOsc,
+  canRewriteMa3Directory,
+  parseMa3WatchOsc,
+  applyMa3WatchEventToCue,
+  ma3WatcherLuaSource,
+  MA3_SYNC_WEB,
+  MA3_SHOW_LOCK_BLOCKED,
   cueOscArmOnlyChange,
   departmentLibraryOscArmed,
   setDepartmentOscArmed,
@@ -162,6 +173,8 @@ import {
   type GridResolution,
   type MidiPortInfo,
   type MidiTarget,
+  type Ma3Binding,
+  type Ma3CueBinding,
   type OscLibrary,
   type OscMessage,
   type OscTarget,
@@ -275,6 +288,7 @@ const SectionsTrack = lazy(() =>
 import { ConsoleCueInspector } from "./ConsoleCueInspector";
 import { AudioIoPanel } from "./AudioIoPanel";
 import { MidiIoPanel } from "./MidiIoPanel";
+import { Ma3SyncPanel } from "./Ma3SyncPanel";
 import { listLibraryMidiPorts, sendLibraryMidiBytes } from "./midiSend";
 import {
   loadAudioIoPrefs,
@@ -618,6 +632,15 @@ export function App() {
   const [audioIoPanelOpen, setAudioIoPanelOpen] = useState(false);
   /** Window → MIDI I/O… — library MIDI / MSC ports and targets. */
   const [midiIoPanelOpen, setMidiIoPanelOpen] = useState(false);
+  /** Window → grandMA3 Sync… — Timecode-event bind / push / show-lock. */
+  const [ma3SyncPanelOpen, setMa3SyncPanelOpen] = useState(false);
+  /** C4 — armed show refuses live directory rewrite until unlocked. */
+  const [ma3ShowLocked, setMa3ShowLocked] = useState(false);
+  const ma3ShowLockedRef = useRef(ma3ShowLocked);
+  ma3ShowLockedRef.current = ma3ShowLocked;
+  const [ma3LastPush, setMa3LastPush] = useState<string | null>(null);
+  const [ma3WatcherStatus, setMa3WatcherStatus] = useState<string | null>(null);
+  const ma3LastBindingsRef = useRef<Ma3CueBinding[]>([]);
   const [libraryMidiInputs, setLibraryMidiInputs] = useState<MidiPortInfo[]>(
     [],
   );
@@ -749,6 +772,8 @@ export function App() {
   audioIoPanelOpenRef.current = audioIoPanelOpen;
   const midiIoPanelOpenRef = useRef(midiIoPanelOpen);
   midiIoPanelOpenRef.current = midiIoPanelOpen;
+  const ma3SyncPanelOpenRef = useRef(ma3SyncPanelOpen);
+  ma3SyncPanelOpenRef.current = ma3SyncPanelOpen;
   /** Same visibility rule as File — native Window menu on macOS Electron. */
   const showInAppWindowMenu = showInAppFileMenu;
   /**
@@ -761,6 +786,7 @@ export function App() {
     setTimecodeFocus(focus);
     setTimecodePanelOpen(true);
     setMidiIoPanelOpen(false);
+    setMa3SyncPanelOpen(false);
     setShellDrawer(null);
     setHelpOpen(false);
     setDocsHelpOpen(false);
@@ -773,6 +799,7 @@ export function App() {
   const openAudioIoFromMenu = useCallback(() => {
     setAudioIoPanelOpen(true);
     setMidiIoPanelOpen(false);
+    setMa3SyncPanelOpen(false);
     setShellDrawer(null);
     setHelpOpen(false);
     setDocsHelpOpen(false);
@@ -785,6 +812,21 @@ export function App() {
   const openMidiIoFromMenu = useCallback(() => {
     setMidiIoPanelOpen(true);
     setAudioIoPanelOpen(false);
+    setMa3SyncPanelOpen(false);
+    setShellDrawer(null);
+    setHelpOpen(false);
+    setDocsHelpOpen(false);
+    setFileMenuOpen(false);
+    setWindowMenuOpen(false);
+    setHelpMenuOpen(false);
+  }, []);
+
+  /** Window → grandMA3 Sync… — Timecode-event bind / push. */
+  const openMa3SyncFromMenu = useCallback(() => {
+    setMa3SyncPanelOpen(true);
+    setMidiIoPanelOpen(false);
+    setAudioIoPanelOpen(false);
+    setTimecodePanelOpen(false);
     setShellDrawer(null);
     setHelpOpen(false);
     setDocsHelpOpen(false);
@@ -2223,6 +2265,7 @@ export function App() {
 
   const enterShowMode = useCallback((reason?: string) => {
     setEditMode("show");
+    setMa3ShowLocked(true);
     setCopyPanelOpen(false);
     setStatus(
       reason
@@ -2449,6 +2492,12 @@ export function App() {
           setMidiIoPanelOpen(false);
           return;
         }
+        if (ma3SyncPanelOpenRef.current) {
+          e.preventDefault();
+          e.stopPropagation();
+          setMa3SyncPanelOpen(false);
+          return;
+        }
         if (cueLibraryOpenRef.current) {
           e.preventDefault();
           e.stopPropagation();
@@ -2608,6 +2657,7 @@ export function App() {
       "timecode",
       "audio-io",
       "midi-io",
+      "ma3-sync",
       "tempo-track",
       "sections-track",
       "osc-log",
@@ -4157,6 +4207,61 @@ export function App() {
     [],
   );
 
+  const ma3Binding = normalizeMa3Binding(
+    project.ma3Binding ?? defaultMa3Binding(),
+  );
+  const ma3Rows = bindMa3Cues(project, ma3Binding);
+  const ma3Plan = planMa3TimecodeOsc(
+    project,
+    ma3Binding,
+    ma3LastBindingsRef.current,
+  );
+
+  const patchMa3Binding = useCallback((patch: Partial<Ma3Binding>) => {
+    if (editModeRef.current === "show") {
+      setStatus(showModeBlockedStatus("grandMA3 binding"));
+      return;
+    }
+    setProject((p) => updateMa3Binding(p, patch));
+  }, []);
+
+  const lockMa3Show = useCallback(() => {
+    setMa3ShowLocked(true);
+    setStatus("Show-lock on — live MA3 directory rewrite blocked.");
+  }, []);
+
+  const unlockMa3Show = useCallback(() => {
+    if (
+      !window.confirm(
+        "Unlock show-lock and allow live grandMA3 directory rewrite? Timecode events and watcher edits can change cue timing.",
+      )
+    ) {
+      return;
+    }
+    setMa3ShowLocked(false);
+    setStatus("Show-lock unlocked — Timecode-event push allowed.");
+  }, []);
+
+  const downloadMa3Watcher = useCallback(() => {
+    const binding = normalizeMa3Binding(
+      projectRef.current.ma3Binding ?? defaultMa3Binding(),
+    );
+    const lua = ma3WatcherLuaSource({
+      listenPort: oscPrefsRef.current.listenPort,
+      dataPoolName: binding.dataPoolName,
+      sequencePoolStart: binding.sequencePoolStart,
+      timecodePoolSlot: binding.timecodePoolSlot,
+    });
+    const blob = new Blob([lua], { type: "text/plain;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "ShowCueDesigner_Watcher.lua";
+    a.click();
+    URL.revokeObjectURL(url);
+    setStatus("Downloaded optional grandMA3 watcher plugin (uncertified).");
+  }, []);
+
   const refreshLibraryMidiPorts = useCallback(async () => {
     if (!isDesktopShell) {
       setLibraryMidiInputs([]);
@@ -4331,6 +4436,47 @@ export function App() {
     },
     [appendOscLog, oscUdpAvailable],
   );
+
+  const pushMa3TimecodeEvents = useCallback(async () => {
+    if (!canRewriteMa3Directory(ma3ShowLockedRef.current)) {
+      setStatus(MA3_SHOW_LOCK_BLOCKED);
+      setMa3LastPush(MA3_SHOW_LOCK_BLOCKED);
+      return;
+    }
+    const view = projectRef.current;
+    const binding = normalizeMa3Binding(view.ma3Binding ?? defaultMa3Binding());
+    const { plan, messages } = planMa3TimecodeOsc(
+      view,
+      binding,
+      ma3LastBindingsRef.current,
+    );
+    if (!isDesktopShell) {
+      setStatus(MA3_SYNC_WEB);
+      setMa3LastPush(
+        `${MA3_SYNC_WEB}. Planned ${plan.commands.length} Timecode-event commands (not sent).`,
+      );
+      appendOscLog(
+        `[skip] MA3 sync: ${plan.commands.length} commands — ${MA3_SYNC_WEB}`,
+      );
+      return;
+    }
+    await dispatchOscMessagesToTarget(
+      messages,
+      "MA3 TC",
+      {
+        host: binding.host,
+        port: binding.port,
+        dryRun: binding.dryRun,
+      },
+      "grandMA3",
+    );
+    ma3LastBindingsRef.current = plan.bindings;
+    const summary = binding.dryRun
+      ? `Dry-run: planned ${plan.commands.length} Timecode-event commands (no Sequence reorder).`
+      : `Pushed ${plan.commands.length} Timecode-event commands to ${binding.host}:${binding.port}.`;
+    setMa3LastPush(summary);
+    setStatus(summary);
+  }, [appendOscLog, dispatchOscMessagesToTarget, isDesktopShell]);
 
   /** Wing desk-pack path — unchanged behavior, uses shared UDP dispatch. */
   const dispatchConsoleOscMessages = useCallback(
@@ -4517,12 +4663,59 @@ export function App() {
 
   /** Handle one inbound OSC action (desktop UDP or web CustomEvent test). */
   const handleOscAction = useCallback(
-    (address: string, sourceLabel: string) => {
+    (address: string, sourceLabel: string, args: OscMessage["args"] = []) => {
       const action = resolveOscAddress(address, {
         recordFromGo: oscPrefsRef.current.recordFromGo,
       });
       if (action.type === "unknown") {
         setOscLastEvent(`Ignored ${action.address} (${sourceLabel})`);
+        return;
+      }
+      if (action.type === "ma3WatchCurrent") {
+        const watch = parseMa3WatchOsc(address, args);
+        if (watch?.kind === "current") {
+          const line = `MA3 current: ${watch.sequence} ${watch.cueNo}${
+            watch.label ? ` ${watch.label}` : ""
+          }`;
+          setMa3WatcherStatus(line);
+          setOscLastEvent(`${line} (${sourceLabel})`);
+        }
+        return;
+      }
+      if (action.type === "ma3WatchEvent") {
+        const watch = parseMa3WatchOsc(address, args);
+        if (!watch || watch.kind !== "event") return;
+        if (!canRewriteMa3Directory(ma3ShowLockedRef.current)) {
+          setMa3WatcherStatus(MA3_SHOW_LOCK_BLOCKED);
+          setStatus(MA3_SHOW_LOCK_BLOCKED);
+          setOscLastEvent(`MA3 watcher edit ignored — show-lock (${sourceLabel})`);
+          return;
+        }
+        if (editModeRef.current === "show") {
+          setStatus(showModeBlockedStatus("move cue"));
+          setMa3WatcherStatus("Show Mode — watcher event edit ignored");
+          return;
+        }
+        const view = projectRef.current;
+        const cue = view.cues.find((c) => c.id === watch.cueId);
+        if (!cue) {
+          setMa3WatcherStatus(`MA3 watcher: unknown cue ${watch.cueId}`);
+          return;
+        }
+        const next = applyMa3WatchEventToCue(cue, watch, {
+          showLocked: ma3ShowLockedRef.current,
+          showTcOffsetSec: view.settings.showTcOffsetSec,
+        });
+        if (!next) return;
+        setProject((p) =>
+          touchProject({
+            ...p,
+            cues: p.cues.map((c) => (c.id === next.id ? next : c)),
+          }),
+        );
+        const line = `MA3 event: ${watch.cueId} @ ${watch.eventTimeSec.toFixed(3)}s`;
+        setMa3WatcherStatus(line);
+        setOscLastEvent(`${line} (${sourceLabel})`);
         return;
       }
       if (action.type === "recordCue") {
@@ -4568,7 +4761,7 @@ export function App() {
         setOscLastEvent(`Bad OSC packet (${sourceLabel})`);
         return;
       }
-      handleOscAction(msg.address, sourceLabel);
+      handleOscAction(msg.address, sourceLabel, msg.args);
     },
     [handleOscAction],
   );
@@ -4762,6 +4955,9 @@ export function App() {
         break;
       case "midi-io":
         openMidiIoFromMenu();
+        break;
+      case "ma3-sync":
+        openMa3SyncFromMenu();
         break;
       case "tempo-track":
         openTempoTrackFromMenu();
@@ -5020,7 +5216,7 @@ export function App() {
                 aria-haspopup="menu"
                 aria-expanded={windowMenuOpen}
                 aria-controls="topbar-window-menu"
-                title="Window menu (Timecode…, Audio I/O…, MIDI I/O…, Tempo / Sections tracks, Cue Library)"
+                title="Window menu (Timecode…, Audio I/O…, MIDI I/O…, grandMA3 Sync…, Tempo / Sections tracks, Cue Library)"
                 onClick={() => {
                   setWindowMenuOpen((prev) => !prev);
                   setFileMenuOpen(false);
@@ -5078,6 +5274,19 @@ export function App() {
                       }}
                     >
                       <span>MIDI I/O…</span>
+                    </button>
+                  </li>
+                  <li role="none">
+                    <button
+                      type="button"
+                      role="menuitem"
+                      title="grandMA3 Timecode-event bind and sync"
+                      data-testid="window-ma3-sync"
+                      onClick={() => {
+                        openMa3SyncFromMenu();
+                      }}
+                    >
+                      <span>grandMA3 Sync…</span>
                     </button>
                   </li>
                   <li role="none">
@@ -6661,6 +6870,27 @@ export function App() {
           const next = [...(project.midiTargets ?? []), t];
           patchMidiTargets(next, project.defaultMidiTargetId ?? t.id);
         }}
+      />
+
+      <Ma3SyncPanel
+        open={ma3SyncPanelOpen}
+        desktop={isDesktopShell}
+        focused={ma3SyncPanelOpen}
+        binding={ma3Binding}
+        rows={ma3Rows}
+        showLocked={ma3ShowLocked}
+        editsLocked={editsLocked}
+        lastPush={ma3LastPush}
+        watcherStatus={ma3WatcherStatus}
+        commandCount={ma3Plan.plan.commands.length}
+        onClose={() => setMa3SyncPanelOpen(false)}
+        onBindingChange={patchMa3Binding}
+        onPush={() => {
+          void pushMa3TimecodeEvents();
+        }}
+        onLock={lockMa3Show}
+        onUnlock={unlockMa3Show}
+        onDownloadWatcher={downloadMa3Watcher}
       />
 
       {/* ── Shell drawers: Loop / Grid / OSC Wing / Companion ── */}

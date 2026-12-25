@@ -125,6 +125,7 @@ Same React programmer UI in both shells. Intentional Electron-only I/O:
 | **Shortcuts** | Page `keydown` (Loop / Snap / Follow / Click / …) | Bare letters via `before-input` bridge; renderer skips letter keys in DOM to avoid double-toggle |
 | **Live OSC UDP** | Prefs + Record-from-GO + `cuedesigner-osc` CustomEvent test; **no** UDP bind | Node `dgram` listen/send (`setOscListen` / `sendOsc`) |
 | **Library MIDI / MSC** | Program actions; **MIDI send needs the desktop app** | Enumerate ports and send (Window → MIDI I/O…) |
+| **grandMA3 Timecode sync** | Bind + plan; **Live MA3 sync needs the desktop app** | OSC command send (Window → grandMA3 Sync…) |
 | **LTC / MTC** | Same Chromium Web Audio + Web MIDI; user permission + **HTTPS/localhost** | Same code; session auto-allows mic/MIDI; no background throttle |
 | **Show Mode / exports / tempo MIDI / cue #** | Shared | Shared |
 
@@ -247,6 +248,12 @@ Open the **Gen** drawer (chip shows Disarmed / Armed / Generating). **Generate**
 ### MIDI I/O + library MIDI / MSC
 
 **Window → MIDI I/O…** lists MIDI inputs and outputs on the desktop app and holds project MIDI targets (port + dry-run) saved in the `.socd`. Personal library actions can be OSC or MIDI (`action.kind`). MIDI recipes cover note on/off, control change, program change, generic channel messages, **MSC Go**, and **MSC Load**. Cue attach, Break link, and the same **Armed** / department **OSC on** gates as library OSC apply. Show Mode still fires armed library MIDI. MTC chase and generate stay in **Window → Timecode…**. **Web:** MIDI send needs the desktop app; the browser can still program MIDI actions.
+
+### grandMA3 Timecode-event sync
+
+**Window → grandMA3 Sync…** binds the active song’s cues to grandMA3 sequences (one per department, same grouping as the macro export) and a Timecode pool. **Push Timecode events** sends create / move / label commands on the existing OSC path (`/gma3/cmd` by default). It does **not** reorder Sequence cues. File → Export still writes the grandMA3 macro for first-time desk scaffold. ShowCueDesigner owns timing; the desk owns looks. This is **not a certified live desk link**.
+
+**Show-lock** blocks live directory rewrite (push and optional watcher event edits) until the operator unlocks. Show Mode turns the lock on. The optional Lua watcher (`packages/core/fixtures/grandma3/ShowCueDesigner_Watcher.lua`) can report current cue / event edits over OSC; it is uncertified without a desk. **Web:** Live MA3 sync needs the desktop app; the browser can still edit the binding.
 
 ## Live OSC (desk GO / record-from-console)
 

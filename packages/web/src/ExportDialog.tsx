@@ -62,7 +62,11 @@ export function ExportDialog({
     const stored = loadPyroExportAck();
     setPyroAckStored(stored);
     setPyroAck(stored);
-  }, [open, project.departments]);
+    if (doc.ma3Binding) {
+      setSequencePoolStart(doc.ma3Binding.sequencePoolStart);
+      setTimecodePoolSlot(doc.ma3Binding.timecodePoolSlot);
+    }
+  }, [open, project.departments, doc.ma3Binding]);
 
   const activeDepts = useMemo(() => {
     if (deptIds.size === 0) return undefined;
@@ -309,6 +313,10 @@ export function ExportDialog({
         {(selected.has("grandma3") || selected.has("grandma2")) && (
           <section className="export-section">
             <h3>grandMA pool slots</h3>
+            <p className="export-safety-note">
+              File export still writes the grandMA3 macro. Live Timecode-event
+              sync is Window → grandMA3 Sync…
+            </p>
             <div className="export-ma-fields">
               <label>
                 Sequence start

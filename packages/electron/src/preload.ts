@@ -43,6 +43,8 @@ export type CueDesktopFileAction =
   | "audio-io"
   /** Window → MIDI I/O… */
   | "midi-io"
+  /** Window → grandMA3 Sync… */
+  | "ma3-sync"
   /** Window → Tempo Track (show / hide tempo lane). */
   | "tempo-track"
   /** Window → Sections Track. */
@@ -107,6 +109,7 @@ const FILE_ACTIONS = new Set<CueDesktopFileAction>([
   "timecode",
   "audio-io",
   "midi-io",
+  "ma3-sync",
   "tempo-track",
   "sections-track",
   "osc-log",
