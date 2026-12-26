@@ -2,7 +2,11 @@
  * Window → grandMA3 Sync… — Timecode-event bind / push / show-lock (C1–C4).
  * Export remains File → Export. Web states that live MA3 sync needs the desktop app.
  */
-import type { Ma3Binding, Ma3CueBinding } from "@cuedesigner/core";
+import type {
+  Ma3Binding,
+  Ma3CueBinding,
+  OscSendStatus,
+} from "@cuedesigner/core";
 import {
   MA3_SHOW_LOCK_BLOCKED,
   MA3_SYNC_UNCERTIFIED,
@@ -17,7 +21,7 @@ export interface Ma3SyncPanelProps {
   rows: readonly Ma3CueBinding[];
   showLocked: boolean;
   editsLocked: boolean;
-  lastPush: string | null;
+  lastPush: OscSendStatus | null;
   watcherStatus: string | null;
   commandCount: number;
   onClose: () => void;
@@ -267,8 +271,13 @@ export function Ma3SyncPanel({
           Push Timecode events
         </button>
         {lastPush ? (
-          <p className="ma3-sync-status" data-testid="ma3-sync-last-push">
-            {lastPush}
+          <p
+            role="status"
+            className={`ma3-sync-status${lastPush.kind === "failed" || lastPush.kind === "blocked" ? " io-status-warn" : ""}`}
+            data-testid="ma3-sync-last-push"
+            data-outcome={lastPush.kind}
+          >
+            {lastPush.text}
           </p>
         ) : null}
       </section>

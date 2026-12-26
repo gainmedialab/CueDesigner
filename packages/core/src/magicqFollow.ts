@@ -15,7 +15,10 @@
 
 import type { OscArg, OscMessage } from "./osc.js";
 import { normalizeOscAddress } from "./osc.js";
-import { departmentLibraryOscArmed } from "./departments.js";
+import {
+  defaultLightingDepartment,
+  departmentLibraryOscArmed,
+} from "./departments.js";
 import { cueExportName, resolveExportCues } from "./export/helpers.js";
 import { showModeAllowsLibraryOscFire, type AppEditMode } from "./showMode.js";
 import type { Department, ProjectView } from "./types.js";
@@ -137,12 +140,7 @@ export function resolveMagicqDepartment(
   if (binding.departmentId) {
     return departments.find((d) => d.id === binding.departmentId) ?? null;
   }
-  const active = departments.filter((d) => !d.archived);
-  return (
-    active.find((d) => d.name.trim().toLowerCase() === "lighting") ??
-    active.find((d) => /\blight|\blx\b/i.test(d.name)) ??
-    null
-  );
+  return defaultLightingDepartment(departments);
 }
 
 /**
