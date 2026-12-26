@@ -1,5 +1,6 @@
 import type { AudioIoProjectOverrides } from "./audioIo.js";
 import type { ConsoleTarget, CueConsole } from "./deskPack.js";
+import type { DeskGoBindings } from "./deskGo.js";
 import type { EosBinding } from "./eosSync.js";
 import type { Ma3Binding } from "./ma3Sync.js";
 import type { MagicqBinding } from "./magicqFollow.js";
@@ -306,6 +307,11 @@ export interface Project {
    */
   magicqBinding?: MagicqBinding;
   /**
+   * Hog and Avolites live Go, one binding per desk.
+   * Absent on legacy files — normalized to defaults on load.
+   */
+  deskGo?: DeskGoBindings;
+  /**
    * Art-Net / sACN timecode destinations + thin one-universe DMX trigger
    * (Art-Net, sACN start code 0x00, or USB dongle).
    * Absent on legacy files — normalized to defaults on load.
@@ -351,6 +357,7 @@ export interface ProjectView {
   ma3Binding?: Ma3Binding;
   eosBinding?: EosBinding;
   magicqBinding?: MagicqBinding;
+  deskGo?: DeskGoBindings;
   networkIo?: NetworkIoBinding;
   /** Song this view projects. */
   songId: string;

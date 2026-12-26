@@ -15,8 +15,9 @@ import type { OscArg, OscMessage } from "./osc.js";
 import { normalizeOscAddress } from "./osc.js";
 import { cueExportName, resolveExportCues } from "./export/helpers.js";
 import {
-  defaultLightingDepartment,
   departmentLibraryOscArmed,
+  pinBoundDepartment,
+  resolveBoundDepartment,
 } from "./departments.js";
 import {
   showModeAllowsLibraryOscFire,
@@ -168,17 +169,11 @@ export function normalizeEosBinding(raw: unknown): EosBinding {
   };
 }
 
-/**
- * Store the default department's id, so deleting that department later asks for
- * a new one instead of silently moving to another lighting-like department.
- */
 export function pinEosDepartment(
   binding: EosBinding,
   departments: readonly Department[],
 ): EosBinding {
-  if (binding.departmentId) return binding;
-  const department = defaultLightingDepartment(departments);
-  return department ? { ...binding, departmentId: department.id } : binding;
+  return pinBoundDepartment(binding, departments);
 }
 
 /** Bound department, or null when the operator must choose one. */
@@ -186,10 +181,7 @@ export function resolveEosDepartment(
   departments: readonly Department[],
   binding: EosBinding,
 ): Department | null {
-  if (binding.departmentId) {
-    return departments.find((d) => d.id === binding.departmentId) ?? null;
-  }
-  return defaultLightingDepartment(departments);
+  return resolveBoundDepartment(departments, binding);
 }
 
 /**

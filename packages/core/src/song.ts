@@ -381,6 +381,7 @@ export function projectViewForSong(
     ma3Binding: project.ma3Binding,
     eosBinding: project.eosBinding,
     magicqBinding: project.magicqBinding,
+    deskGo: project.deskGo,
     networkIo: project.networkIo,
     songId: song.id,
     songName: song.name,
@@ -501,6 +502,7 @@ export function applyProjectView(
     project.ma3Binding === view.ma3Binding &&
     project.eosBinding === view.eosBinding &&
     project.magicqBinding === view.magicqBinding &&
+    project.deskGo === view.deskGo &&
     project.networkIo === view.networkIo &&
     project.updatedAt === view.updatedAt;
   if (unchanged) return project;
@@ -519,6 +521,7 @@ export function applyProjectView(
     ma3Binding: view.ma3Binding,
     eosBinding: view.eosBinding,
     magicqBinding: view.magicqBinding,
+    deskGo: view.deskGo,
     networkIo: view.networkIo,
     setlists,
     songs:

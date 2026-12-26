@@ -33,6 +33,7 @@ import {
   shutdownOscUdp,
 } from "./oscUdp";
 import { probeOscTarget } from "./oscTargetProbe";
+import { titanGo } from "./titanGo";
 import {
   sendNetworkPacket,
   setArtNetListen,
@@ -105,6 +106,9 @@ type BridgedFileAction =
   | "eos-io"
   /** Window → MagicQ Follow… (display-only desk reports). */
   | "magicq-follow"
+  /** Window → Hog Go… / Avolites Go… (live Go for one department). */
+  | "hog-go"
+  | "avolites-go"
   /** Window → Art-Net / sACN… (network timecode + thin DMX). */
   | "network-io"
   /** Window → Tempo Track (show / hide tempo lane). */
@@ -568,6 +572,24 @@ function wireOscIpc(): void {
       });
     },
   );
+  ipcMain.handle(
+    "cue:titan-go",
+    async (
+      _event,
+      raw: {
+        host?: unknown;
+        port?: unknown;
+        cueList?: unknown;
+        cueNo?: unknown;
+      },
+    ) =>
+      titanGo({
+        host: String(raw?.host ?? ""),
+        port: Number(raw?.port),
+        cueList: Number(raw?.cueList),
+        cueNo: String(raw?.cueNo ?? ""),
+      }),
+  );
   // Sequoia Local Network — re-arm probe + open Privacy settings from OSC UI.
   ipcMain.handle("cue:local-network-probe", (_event, raw?: { force?: unknown }) => {
     probeLocalNetworkAccessOnce({ force: Boolean(raw?.force) });
@@ -989,6 +1011,16 @@ function installApplicationMenu(): Electron.Menu {
           label: "MagicQ Follow…",
           click: (_item, browserWindow) =>
             sendFileAction("magicq-follow", browserWindow),
+        },
+        {
+          label: "Hog Go…",
+          click: (_item, browserWindow) =>
+            sendFileAction("hog-go", browserWindow),
+        },
+        {
+          label: "Avolites Go…",
+          click: (_item, browserWindow) =>
+            sendFileAction("avolites-go", browserWindow),
         },
         {
           label: "Art-Net / sACN…",

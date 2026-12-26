@@ -3332,6 +3332,17 @@ button kbd {
   white-space: nowrap;
 }
 
+.footer-desk-failure {
+  flex-shrink: 0;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: #e8a84a;
+  font-size: inherit;
+  font-weight: 600;
+  text-decoration: underline;
+}
+
 .footer-sep {
   flex-shrink: 0;
   opacity: 0.55;
@@ -5270,7 +5281,7 @@ button kbd {
   }
 }
 
-/* Window → MagicQ Follow… — display-only desk reports. */
+/* Window → MagicQ Follow… and Hog Go… / Avolites Go… */
 .magicq-follow-panel {
   position: fixed;
   top: 5.25rem;
@@ -5388,6 +5399,15 @@ button kbd {
   align-items: center;
   gap: 0.35rem;
   color: var(--text-muted);
+}
+
+.desk-go-failure {
+  flex-wrap: nowrap;
+  align-items: flex-start;
+}
+
+.desk-go-failure p {
+  flex: 1;
 }
 
 .magicq-follow-panel table {

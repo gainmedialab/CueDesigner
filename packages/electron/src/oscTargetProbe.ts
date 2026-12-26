@@ -21,7 +21,7 @@ const ICMP_WAIT_MS = 350;
 const UDP_NOTE =
   "UDP send accepted. Most OSC targets do not reply, so this is not proof the desk received it.";
 
-function isSafeOscHost(host: string): boolean {
+export function isSafeOscHost(host: string): boolean {
   const h = host.trim();
   if (!h || h.length > 253) return false;
   if (h.includes("\0") || /[\s/\\?#]/.test(h)) return false;
@@ -36,7 +36,7 @@ function isSafeOscHost(host: string): boolean {
   return false;
 }
 
-function isIpv4Literal(host: string): boolean {
+export function isIpv4Literal(host: string): boolean {
   const parts = host.split(".");
   if (parts.length !== 4) return false;
   return parts.every((p) => {

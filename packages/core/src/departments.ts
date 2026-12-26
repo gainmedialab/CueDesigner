@@ -68,6 +68,31 @@ export function defaultLightingDepartment(
   );
 }
 
+/**
+ * Store the default department's id in a desk binding, so deleting that
+ * department later asks for a new one instead of silently moving to another
+ * lighting-like department.
+ */
+export function pinBoundDepartment<T extends { departmentId?: string }>(
+  binding: T,
+  departments: readonly Department[],
+): T {
+  if (binding.departmentId) return binding;
+  const department = defaultLightingDepartment(departments);
+  return department ? { ...binding, departmentId: department.id } : binding;
+}
+
+/** Department a desk binding uses, or null when the operator must choose one. */
+export function resolveBoundDepartment(
+  departments: readonly Department[],
+  binding: { departmentId?: string },
+): Department | null {
+  if (binding.departmentId) {
+    return departments.find((d) => d.id === binding.departmentId) ?? null;
+  }
+  return defaultLightingDepartment(departments);
+}
+
 /** Absent / true → department library OSC is armed. */
 export function departmentLibraryOscArmed(
   dept: Pick<Department, "oscArmed"> | undefined,

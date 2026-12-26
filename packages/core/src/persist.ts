@@ -1,6 +1,7 @@
 import { normalizeAudioIoProjectOverrides } from "./audioIo.js";
 import { normalizeConsoleTarget } from "./deskPack.js";
 import { normalizeDepartments } from "./departments.js";
+import { normalizeDeskGoBindings } from "./deskGo.js";
 import { normalizeEosBinding, pinEosDepartment } from "./eosSync.js";
 import { normalizeMa3Binding } from "./ma3Sync.js";
 import { normalizeMagicqBinding } from "./magicqFollow.js";
@@ -277,6 +278,10 @@ export function migrateProjectV1ToV2(raw: Record<string, unknown>): Project {
       normalizeDepartments(raw.departments),
     ),
     magicqBinding: normalizeMagicqBinding(raw.magicqBinding),
+    deskGo: normalizeDeskGoBindings(
+      raw.deskGo,
+      normalizeDepartments(raw.departments),
+    ),
     networkIo: normalizeNetworkIoBinding(raw.networkIo),
     ...(audioIo ? { audioIo } : {}),
     songs: [song],
@@ -413,6 +418,10 @@ function normalizeProjectV2(raw: Record<string, unknown>): Project {
       normalizeDepartments(raw.departments),
     ),
     magicqBinding: normalizeMagicqBinding(raw.magicqBinding),
+    deskGo: normalizeDeskGoBindings(
+      raw.deskGo,
+      normalizeDepartments(raw.departments),
+    ),
     networkIo: normalizeNetworkIoBinding(raw.networkIo),
     ...(audioIo ? { audioIo } : {}),
     songs,
