@@ -4,7 +4,12 @@ import {
   type ConsoleTarget,
 } from "./deskPack.js";
 import { createSeededDepartments } from "./departments.js";
-import { defaultEosBinding, normalizeEosBinding, type EosBinding } from "./eosSync.js";
+import {
+  defaultEosBinding,
+  normalizeEosBinding,
+  pinEosDepartment,
+  type EosBinding,
+} from "./eosSync.js";
 import { defaultMa3Binding, normalizeMa3Binding, type Ma3Binding } from "./ma3Sync.js";
 import {
   defaultMagicqBinding,
@@ -155,6 +160,7 @@ export function createProject(name = "Untitled Show"): Project {
   const now = new Date().toISOString();
   const song = createSong("Song 1");
   const setlist = createSetlist("Default Setlist", [song.id], now);
+  const departments = createSeededDepartments(createId);
   return {
     schemaVersion: PROJECT_SCHEMA_VERSION,
     id: createId(),
@@ -162,12 +168,12 @@ export function createProject(name = "Untitled Show"): Project {
     createdAt: now,
     updatedAt: now,
     settings: defaultSettings(),
-    departments: createSeededDepartments(createId),
+    departments,
     consoleTarget: { ...DEFAULT_CONSOLE_TARGET },
     oscTargets: [],
     midiTargets: [],
     ma3Binding: defaultMa3Binding(),
-    eosBinding: defaultEosBinding(),
+    eosBinding: pinEosDepartment(defaultEosBinding(), departments),
     magicqBinding: defaultMagicqBinding(),
     networkIo: defaultNetworkIoBinding(),
     songs: [song],

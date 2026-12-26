@@ -13,12 +13,11 @@
 
 import type { OscArg, OscMessage } from "./osc.js";
 import { normalizeOscAddress } from "./osc.js";
+import { cueExportName, resolveExportCues } from "./export/helpers.js";
 import {
-  cueExportName,
-  deskCueNumber,
-  resolveExportCues,
-} from "./export/helpers.js";
-import { departmentLibraryOscArmed } from "./departments.js";
+  defaultLightingDepartment,
+  departmentLibraryOscArmed,
+} from "./departments.js";
 import {
   showModeAllowsLibraryOscFire,
   type AppEditMode,
@@ -39,6 +38,10 @@ export const EOS_SYNC_UNCERTIFIED =
 export const EOS_SHOW_LOCK_BLOCKED =
   "Show-lock — unlock to push cue labels to Eos.";
 
+/** Shown when the bound department is missing. */
+export const EOS_DEPARTMENT_MISSING =
+  "Choose a department for Eos. Nothing is fired, followed or pushed until you do.";
+
 /** What limited push writes, and what it leaves on the desk / export path. */
 export const EOS_PUSH_SCOPE =
   "Limited push writes cue labels and notes on the bound list via /eos/set/cue. It does not Record looks, set channel levels, create missing cues, set fade times, delete or reorder cues, or write Event List timecode. File → Export still writes Eos USITT ASCII, including fade times.";
@@ -50,6 +53,12 @@ export interface EosBinding {
   port: number;
   /** Cue list that File → Export Eos also uses (list 1). */
   cueList: number;
+  /**
+   * Department whose cues are on this Eos list. Cue numbers repeat across
+   * departments, so one list never takes more than one. Absent means the
+   * Lighting department.
+   */
+  departmentId?: string;
   /** When true, plan and log OSC without sending UDP. */
   dryRun: boolean;
   /**
@@ -59,14 +68,14 @@ export interface EosBinding {
   fireEnabled: boolean;
 }
 
-/** One SCD cue mapped onto an Eos cue list number (same grouping as export). */
+/** One SCD cue mapped onto an Eos cue list number. */
 export interface EosCueBinding {
   cueId: string;
   departmentId: string;
   departmentName: string;
   cueList: number;
-  /** Desk cue number (same as Eos USITT export). */
-  cueNo: string;
+  /** Eos cue number, or null when the SCD number is not a plain Eos one. */
+  cueNo: string | null;
   /** File-relative cue time. */
   tAbs: number;
   /** Show-timeline seconds (file abs + Start TC). */
@@ -103,6 +112,8 @@ export type EosFireSkipReason =
   | "fire-disabled"
   | "cue-disarmed"
   | "department-disarmed"
+  | "department-missing"
+  | "cue-number"
   | "show-mode";
 
 export interface EosFirePlan {
@@ -148,14 +159,51 @@ export function normalizeEosBinding(raw: unknown): EosBinding {
     host,
     port: finitePort(s.port, d.port),
     cueList: finiteList(s.cueList, d.cueList),
+    ...(typeof s.departmentId === "string" && s.departmentId
+      ? { departmentId: s.departmentId }
+      : {}),
     dryRun: typeof s.dryRun === "boolean" ? s.dryRun : d.dryRun,
     fireEnabled:
       typeof s.fireEnabled === "boolean" ? s.fireEnabled : d.fireEnabled,
   };
 }
 
-function eosPathToken(value: string): string {
-  return value.replace(/[^0-9.]/g, "") || "1";
+/**
+ * Store the default department's id, so deleting that department later asks for
+ * a new one instead of silently moving to another lighting-like department.
+ */
+export function pinEosDepartment(
+  binding: EosBinding,
+  departments: readonly Department[],
+): EosBinding {
+  if (binding.departmentId) return binding;
+  const department = defaultLightingDepartment(departments);
+  return department ? { ...binding, departmentId: department.id } : binding;
+}
+
+/** Bound department, or null when the operator must choose one. */
+export function resolveEosDepartment(
+  departments: readonly Department[],
+  binding: EosBinding,
+): Department | null {
+  if (binding.departmentId) {
+    return departments.find((d) => d.id === binding.departmentId) ?? null;
+  }
+  return defaultLightingDepartment(departments);
+}
+
+/**
+ * Canonical Eos cue number: 0.001–9999.999 (Eos manual, "Cue Numbering")
+ * without padding zeros, so `5.1` and `5.10` are the same cue. Anything else
+ * (such as `5A`) is null rather than a guess at another cue.
+ */
+export function eosCueNumber(raw: string): string | null {
+  const m = raw.trim().match(/^(\d{0,4})(?:\.(\d{1,3}))?$/);
+  if (!m) return null;
+  const whole = Number(m[1] || 0);
+  const decimals = (m[2] ?? "").replace(/0+$/, "");
+  if (whole === 0 && !decimals) return null;
+  return decimals ? `${whole}.${decimals}` : String(whole);
 }
 
 function eosLabelText(text: string): string {
@@ -167,25 +215,27 @@ function eosLabelText(text: string): string {
 }
 
 /**
- * Map the active song’s cues onto one Eos cue list.
- * Cue numbers match File → Export Eos USITT ASCII (`deskCueNumber`).
+ * Map the bound department’s active-song cues onto one Eos cue list.
+ * Unlike the export, a cue without a plain Eos number is not given one from
+ * its position: live, that would fire an unrelated desk cue.
  */
 export function bindEosCues(
   project: ProjectView,
   binding: EosBinding = defaultEosBinding(),
-  departmentIds?: readonly string[],
 ): EosCueBinding[] {
   const b = normalizeEosBinding(binding);
-  const rows = resolveExportCues(project, departmentIds);
+  const department = resolveEosDepartment(project.departments, b);
+  if (!department) return [];
+  const rows = resolveExportCues(project, [department.id]);
   const offsetSec = project.settings.showTcOffsetSec || 0;
-  return rows.map((r, i) => {
-    const cueNo = deskCueNumber(r.cue, i + 1);
+  return rows.map((r) => {
+    const cueNo = eosCueNumber(r.cue.cueNoDept ?? "");
     const label =
-      eosLabelText(cueExportName(r.cue, r.department)) || `Cue ${cueNo}`;
+      eosLabelText(cueExportName(r.cue, department)) || `Cue ${cueNo ?? "?"}`;
     return {
       cueId: r.cue.id,
       departmentId: r.cue.departmentId,
-      departmentName: r.department?.name ?? "Cues",
+      departmentName: department.name,
       cueList: b.cueList,
       cueNo,
       tAbs: r.cue.tAbs,
@@ -196,16 +246,21 @@ export function bindEosCues(
   });
 }
 
-/** Public Eos fire address for a bound cue. */
-export function eosCueFireAddress(cueList: number, cueNo: string): string {
-  return `/eos/cue/${finiteList(cueList, 1)}/${eosPathToken(cueNo)}/fire`;
+/** Public Eos fire address, or null when the cue number is not an Eos one. */
+export function eosCueFireAddress(
+  cueList: number,
+  cueNo: string,
+): string | null {
+  const n = eosCueNumber(cueNo);
+  return n ? `/eos/cue/${finiteList(cueList, 1)}/${n}/fire` : null;
 }
 
 export function eosCueFireMessage(
   cueList: number,
   cueNo: string,
-): OscMessage {
-  return { address: eosCueFireAddress(cueList, cueNo), args: [] };
+): OscMessage | null {
+  const address = eosCueFireAddress(cueList, cueNo);
+  return address ? { address, args: [] } : null;
 }
 
 /** Public Eos label set: `/eos/set/cue/<list>/<cue>/label`. */
@@ -213,9 +268,11 @@ export function eosCueLabelMessage(
   cueList: number,
   cueNo: string,
   label: string,
-): OscMessage {
+): OscMessage | null {
+  const n = eosCueNumber(cueNo);
+  if (!n) return null;
   return {
-    address: `/eos/set/cue/${finiteList(cueList, 1)}/${eosPathToken(cueNo)}/label`,
+    address: `/eos/set/cue/${finiteList(cueList, 1)}/${n}/label`,
     args: [{ type: "s", value: eosLabelText(label) || `Cue ${cueNo}` }],
   };
 }
@@ -225,9 +282,11 @@ export function eosCueNotesMessage(
   cueList: number,
   cueNo: string,
   note: string,
-): OscMessage {
+): OscMessage | null {
+  const n = eosCueNumber(cueNo);
+  if (!n) return null;
   return {
-    address: `/eos/set/cue/${finiteList(cueList, 1)}/${eosPathToken(cueNo)}/notes`,
+    address: `/eos/set/cue/${finiteList(cueList, 1)}/${n}/notes`,
     args: [{ type: "s", value: eosLabelText(note) }],
   };
 }
@@ -244,18 +303,13 @@ export function planEosCuePush(
   const bindings = bindEosCues(project, b);
   const commands: EosPushCommand[] = [];
   for (const row of bindings) {
-    commands.push({
-      op: "label",
-      cueId: row.cueId,
-      message: eosCueLabelMessage(row.cueList, row.cueNo, row.label),
-    });
-    if (row.note) {
-      commands.push({
-        op: "notes",
-        cueId: row.cueId,
-        message: eosCueNotesMessage(row.cueList, row.cueNo, row.note),
-      });
-    }
+    if (!row.cueNo) continue;
+    const label = eosCueLabelMessage(row.cueList, row.cueNo, row.label);
+    if (label) commands.push({ op: "label", cueId: row.cueId, message: label });
+    const notes = row.note
+      ? eosCueNotesMessage(row.cueList, row.cueNo, row.note)
+      : null;
+    if (notes) commands.push({ op: "notes", cueId: row.cueId, message: notes });
   }
   return { bindings, commands, unsafeCommands: [] };
 }
@@ -320,6 +374,7 @@ export function eosFireSkipReason(
   ) {
     return "department-disarmed";
   }
+  if (!eosCueNumber(cue.cueNoDept ?? "")) return "cue-number";
   return null;
 }
 
@@ -335,6 +390,12 @@ export function eosFireSkipLogLine(
   }
   if (reason === "department-disarmed") {
     return `[skip] Eos fire ${cueLabel}: department OSC off`;
+  }
+  if (reason === "department-missing") {
+    return `[skip] Eos fire: no department chosen in Eos I/O`;
+  }
+  if (reason === "cue-number") {
+    return `[skip] Eos fire ${cueLabel}: not an Eos cue number`;
   }
   return `[skip] Eos fire ${cueLabel}: Show Mode gate`;
 }
@@ -356,10 +417,17 @@ export function planEosFiresForCrossing(
   if (!(Number.isFinite(prevT) && Number.isFinite(nextT)) || !(nextT > prevT)) {
     return { fires, skips };
   }
+  const crossed = (tAbs: number) => tAbs > prevT && tAbs <= nextT;
+  if (!resolveEosDepartment(project.departments, b)) {
+    if (b.fireEnabled && project.cues.some((c) => crossed(c.tAbs))) {
+      skips.push({ cueLabel: "", reason: "department-missing" });
+    }
+    return { fires, skips };
+  }
   const rows = bindEosCues(project, b);
   const byId = new Map(project.cues.map((c) => [c.id, c]));
   for (const row of rows) {
-    if (!(row.tAbs > prevT && row.tAbs <= nextT)) continue;
+    if (!crossed(row.tAbs)) continue;
     const cue = byId.get(row.cueId);
     if (!cue) continue;
     const reason = eosFireSkipReason(cue, b, project.departments, editMode);
@@ -369,12 +437,14 @@ export function planEosFiresForCrossing(
       }
       continue;
     }
+    const message = row.cueNo && eosCueFireMessage(row.cueList, row.cueNo);
+    if (!row.cueNo || !message) continue;
     fires.push({
       cueId: row.cueId,
       cueLabel: row.label,
       cueList: row.cueList,
       cueNo: row.cueNo,
-      message: eosCueFireMessage(row.cueList, row.cueNo),
+      message,
     });
   }
   return { fires, skips };
@@ -401,10 +471,19 @@ function oscNumberArg(args: readonly OscArg[] | undefined, index: number): numbe
   return null;
 }
 
-function parseCueNoToken(raw: string): string | null {
-  const t = raw.trim();
-  if (!t || !/^\d+(\.\d+)?$/.test(t)) return null;
-  return t;
+/**
+ * Label from Eos active-cue text. ETC documents the tail as `<duration>` or
+ * `<duration> <percent>%`, for example `Label 5.0` and `Label 5.00 100%`.
+ * A lone whole number stays, because it can be part of the label (`Scene 2`).
+ */
+function eosActiveTextLabel(text: string): string {
+  return text
+    .trim()
+    .replace(
+      /(?:^|\s+)(?:(?:\d+:)*\d+(?:\.\d+)?\s+\d+(?:\.\d+)?%|(?:\d+:)*\d+\.\d+|\d+(?:\.\d+)?%)$/,
+      "",
+    )
+    .trim();
 }
 
 /**
@@ -418,7 +497,7 @@ export function parseEosFollowOsc(
   const path = normalizeOscAddress(address);
   const active = path.match(/^\/eos\/out\/active\/cue\/(\d+)\/([^/]+)$/);
   if (active) {
-    const cueNo = parseCueNoToken(active[2] ?? "");
+    const cueNo = eosCueNumber(active[2] ?? "");
     if (!cueNo) return null;
     return {
       cueList: Number.parseInt(active[1] ?? "1", 10),
@@ -430,7 +509,7 @@ export function parseEosFollowOsc(
   }
   const pending = path.match(/^\/eos\/out\/pending\/cue\/(\d+)\/([^/]+)$/);
   if (pending) {
-    const cueNo = parseCueNoToken(pending[2] ?? "");
+    const cueNo = eosCueNumber(pending[2] ?? "");
     if (!cueNo) return null;
     return {
       cueList: Number.parseInt(pending[1] ?? "1", 10),
@@ -444,7 +523,7 @@ export function parseEosFollowOsc(
     /^\/eos\/out\/event\/cue\/(\d+)\/([^/]+)\/fire$/,
   );
   if (eventFire) {
-    const cueNo = parseCueNoToken(eventFire[2] ?? "");
+    const cueNo = eosCueNumber(eventFire[2] ?? "");
     if (!cueNo) return null;
     return {
       cueList: Number.parseInt(eventFire[1] ?? "1", 10),
@@ -456,14 +535,13 @@ export function parseEosFollowOsc(
   }
   if (path === "/eos/out/active/cue/text") {
     const text = oscStringArg(args, 0).trim();
-    const m = text.match(/^(\d+)\/(\d+(?:\.\d+)?)\s*(.*)$/);
-    if (!m) return null;
-    const rest = (m[3] ?? "").trim();
-    const label = rest.replace(/\s+\d+(?:\.\d+)?%?\s*$/, "").trim();
+    const m = text.match(/^(\d+)\/([\d.]+)(?:\s+(.*))?$/);
+    const cueNo = eosCueNumber(m?.[2] ?? "");
+    if (!m || !cueNo) return null;
     return {
       cueList: Number.parseInt(m[1] ?? "1", 10),
-      cueNo: m[2] ?? "",
-      label,
+      cueNo,
+      label: eosActiveTextLabel(m[3] ?? ""),
       percent: null,
       source: "active-text",
     };
