@@ -33,6 +33,17 @@ assert.match(panel, /Fire on playhead/);
 assert.match(panel, /USITT ASCII/);
 assert.match(panel, /does not send OSC|EOS_SYNC_WEB/);
 
+assert.match(panel, /eos-io-department"/);
+assert.match(panel, /EOS_DEPARTMENT_MISSING/);
+
+// Fire and push lines come from the send report, never straight from dispatch.
+const ma3Panel = read("packages/web/src/Ma3SyncPanel.tsx");
+for (const source of [panel, ma3Panel]) {
+  assert.match(source, /data-outcome/);
+  assert.match(source, /io-status-warn/);
+}
+assert.equal(app.match(/= describeOscSend\(/g)?.length, 3);
+
 const help = read("packages/web/src/helpContent.ts");
 assert.match(help, /Eos I\/O/);
 assert.match(help, /Live Eos send needs the desktop app/);

@@ -5157,6 +5157,12 @@ button kbd {
   border-color: rgba(232, 168, 74, 0.45);
 }
 
+.eos-io-panel .io-status-warn,
+.ma3-sync-panel .io-status-warn {
+  color: #e8a84a;
+  overflow-wrap: anywhere;
+}
+
 .eos-io-bind,
 .eos-io-map,
 .eos-io-fire,
@@ -5197,6 +5203,7 @@ button kbd {
   color: var(--text-muted);
 }
 
+.eos-io-fields select,
 .eos-io-fields input[type="text"],
 .eos-io-fields input[type="number"] {
   width: 100%;
@@ -5359,6 +5366,7 @@ button kbd {
   width: 100%;
 }
 
+.eos-io-fields select,
 .magicq-follow-fields select {
   color-scheme: dark;
   background: var(--bg);

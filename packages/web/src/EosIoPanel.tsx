@@ -2,8 +2,14 @@
  * Window → Eos I/O… — OSC fire / follow + limited cue push (C5).
  * Export remains File → Export. Web states that live Eos send needs the desktop app.
  */
-import type { EosBinding, EosCueBinding } from "@cuedesigner/core";
+import type {
+  Department,
+  EosBinding,
+  EosCueBinding,
+  OscSendStatus,
+} from "@cuedesigner/core";
 import {
+  EOS_DEPARTMENT_MISSING,
   EOS_PUSH_SCOPE,
   EOS_SHOW_LOCK_BLOCKED,
   EOS_SYNC_UNCERTIFIED,
@@ -15,11 +21,14 @@ export interface EosIoPanelProps {
   desktop: boolean;
   focused: boolean;
   binding: EosBinding;
+  departments: readonly Department[];
+  /** Department in use, or null when the operator must choose one. */
+  department: Department | null;
   rows: readonly EosCueBinding[];
   showLocked: boolean;
   editsLocked: boolean;
-  lastPush: string | null;
-  lastFire: string | null;
+  lastPush: OscSendStatus | null;
+  lastFire: OscSendStatus | null;
   followStatus: string | null;
   followCueId: string | null;
   pushCount: number;
@@ -31,11 +40,34 @@ export interface EosIoPanelProps {
   onUnlock: () => void;
 }
 
+function SendStatusLine({
+  status,
+  testId,
+}: {
+  status: OscSendStatus | null;
+  testId: string;
+}) {
+  if (!status) return null;
+  const warn = status.kind === "failed" || status.kind === "blocked";
+  return (
+    <p
+      role="status"
+      className={`eos-io-status${warn ? " io-status-warn" : ""}`}
+      data-testid={testId}
+      data-outcome={status.kind}
+    >
+      {status.text}
+    </p>
+  );
+}
+
 export function EosIoPanel({
   open,
   desktop,
   focused,
   binding,
+  departments,
+  department,
   rows,
   showLocked,
   editsLocked,
@@ -93,6 +125,30 @@ export function EosIoPanel({
       <section className="eos-io-bind" data-testid="eos-io-bind">
         <h3>Binding</h3>
         <div className="eos-io-fields">
+          <label>
+            Department
+            <select
+              value={department?.id ?? ""}
+              disabled={bindDisabled}
+              data-testid="eos-io-department"
+              onChange={(e) =>
+                onBindingChange({ departmentId: e.target.value })
+              }
+            >
+              {department ? null : (
+                <option value="" disabled>
+                  Choose a department…
+                </option>
+              )}
+              {departments
+                .filter((d) => !d.archived || d.id === department?.id)
+                .map((d) => (
+                  <option key={d.id} value={d.id}>
+                    {d.name}
+                  </option>
+                ))}
+            </select>
+          </label>
           <label>
             Cue list
             <input
@@ -159,18 +215,32 @@ export function EosIoPanel({
             Fire on playhead
           </label>
         </div>
+        {department ? null : (
+          <p
+            role="alert"
+            className="eos-io-status io-status-warn"
+            data-testid="eos-io-department-missing"
+          >
+            {EOS_DEPARTMENT_MISSING}
+          </p>
+        )}
         <p className="eos-io-lead">
           Point Eos OSC RX at this host and port (desk default 8000). For
           follow, enable OSC TX on Eos and set TX IP / port to ShowCueDesigner
-          OSC listen (Companion chip, default UDP 9000). Cue numbers match the
-          Eos export on the active song.
+          OSC listen (Companion chip, default UDP 9000). Fire, follow and push
+          use only this department, because cue numbers repeat across
+          departments.
         </p>
       </section>
 
       <section className="eos-io-map" data-testid="eos-io-map">
         <h3>Cue map</h3>
-        {rows.length === 0 ? (
-          <p className="eos-io-empty">No cues to bind on the active song.</p>
+        {!department ? (
+          <p className="eos-io-empty">Choose a department to list its cues.</p>
+        ) : rows.length === 0 ? (
+          <p className="eos-io-empty">
+            No {department.name} cues on the active song.
+          </p>
         ) : (
           <table>
             <thead>
@@ -189,7 +259,9 @@ export function EosIoPanel({
                 >
                   <td>{r.label}</td>
                   <td>
-                    List {r.cueList} Cue {r.cueNo}
+                    {r.cueNo
+                      ? `List ${r.cueList} Cue ${r.cueNo}`
+                      : "Not an Eos cue number"}
                   </td>
                   <td>{r.eventTimeSec.toFixed(3)}s</td>
                 </tr>
@@ -217,11 +289,7 @@ export function EosIoPanel({
         >
           Fire next cue
         </button>
-        {lastFire ? (
-          <p className="eos-io-status" data-testid="eos-io-last-fire">
-            {lastFire}
-          </p>
-        ) : null}
+        <SendStatusLine status={lastFire} testId="eos-io-last-fire" />
       </section>
 
       <section className="eos-io-follow" data-testid="eos-io-follow">
@@ -297,11 +365,7 @@ export function EosIoPanel({
         >
           Push labels and notes
         </button>
-        {lastPush ? (
-          <p className="eos-io-status" data-testid="eos-io-last-push">
-            {lastPush}
-          </p>
-        ) : null}
+        <SendStatusLine status={lastPush} testId="eos-io-last-push" />
       </section>
     </div>
   );

@@ -13,19 +13,26 @@ import {
   createCue,
   createProject,
   defaultEosBinding,
+  deleteDepartment,
+  describeOscSend,
   deserializeProject,
   eosCueFireAddress,
   eosCueFireMessage,
   eosCueLabelMessage,
+  eosCueNotesMessage,
+  eosCueNumber,
+  eosFireSkipReason,
   exportEosAscii,
   isEosUnsafePushMessage,
   matchEosFollowToBinding,
+  mergeOscSendReports,
   normalizeEosBinding,
   parseEosFollowOsc,
   placeCue,
   planEosCuePush,
   planEosFiresForCrossing,
   projectViewForSong,
+  resolveEosDepartment,
   serializeProject,
   updateEosBinding,
 } from "../dist/index.js";
@@ -43,8 +50,9 @@ assert.equal(created.eosBinding?.cueList, 1);
 assert.equal(created.eosBinding?.port, 8000);
 
 const view0 = projectViewForSong(created);
-const [pyro, lighting] = view0.departments;
-assert.ok(pyro && lighting);
+const [pyro, lighting, audio] = view0.departments;
+assert.ok(pyro && lighting && audio);
+assert.equal(created.eosBinding?.departmentId, lighting.id);
 
 let cues = [];
 cues = placeCue(
@@ -82,15 +90,12 @@ const project = {
 
 const binding = defaultEosBinding();
 
-// --- bind matches Eos export cue numbers ---
+// --- bind covers Lighting only by default ---
 {
   const rows = bindEosCues(project, binding);
-  assert.equal(rows.length, 2);
-  const light = rows.find((r) => r.cueId === "c-light");
-  const pyroRow = rows.find((r) => r.cueId === "c-pyro");
-  assert.ok(light && pyroRow);
+  assert.deepEqual(rows.map((r) => r.cueId), ["c-light"]);
+  const light = rows[0];
   assert.equal(light.cueNo, "5.1");
-  assert.equal(pyroRow.cueNo, "12");
   assert.equal(light.cueList, 1);
   assert.equal(light.eventTimeSec, 3610);
   assert.match(light.label, /Wash/);
@@ -118,7 +123,7 @@ assert.equal(
 {
   const plan = planEosCuePush(project, binding);
   assert.equal(plan.unsafeCommands.length, 0);
-  assert.equal(plan.commands.length, 3);
+  assert.equal(plan.commands.length, 2);
   assert.ok(
     plan.commands.some(
       (c) =>
@@ -132,13 +137,6 @@ assert.equal(
       (c) =>
         c.op === "notes" &&
         c.message.address === "/eos/set/cue/1/5.1/notes",
-    ),
-  );
-  assert.ok(
-    plan.commands.some(
-      (c) =>
-        c.op === "label" &&
-        c.message.address === "/eos/set/cue/1/12/label",
     ),
   );
   for (const c of plan.commands) {
@@ -221,6 +219,165 @@ assert.equal(
   assert.equal(parseEosFollowOsc("/eos/key/go_0"), null);
 }
 
+// --- the same cue number in several departments stays separate ---
+{
+  const cueIn = (id, departmentId, tAbs = 20) =>
+    createCue({ id, tAbs, departmentId, cueNoDept: "1", label: id, note: id });
+  const shared = {
+    ...project,
+    cues: [
+      cueIn("pyro-1", pyro.id),
+      cueIn("light-1", lighting.id),
+      cueIn("audio-1", audio.id),
+    ],
+  };
+  const cueIds = (b) => ({
+    fired: planEosFiresForCrossing(shared, 19, 21, b).fires.map((f) => f.cueId),
+    pushed: [...new Set(planEosCuePush(shared, b).commands.map((c) => c.cueId))],
+    followed: matchEosFollowToBinding(
+      parseEosFollowOsc("/eos/out/active/cue/1/1"),
+      bindEosCues(shared, b),
+    )?.cueId,
+  });
+  const on = { ...binding, fireEnabled: true };
+  for (const [b, id] of [
+    [on, "light-1"],
+    [{ ...on, departmentId: audio.id }, "audio-1"],
+  ]) {
+    assert.deepEqual(cueIds(b), { fired: [id], pushed: [id], followed: id });
+  }
+
+  // A deleted department asks for a new one, even if another looks like lighting.
+  const deleted = {
+    ...shared,
+    departments: [
+      ...deleteDepartment(shared.departments, lighting.id),
+      { id: "lx", name: "LX Floor", color: "#fff" },
+    ],
+  };
+  const pinned = { ...on, departmentId: created.eosBinding.departmentId };
+  assert.equal(resolveEosDepartment(deleted.departments, pinned), null);
+  assert.deepEqual(bindEosCues(deleted, pinned), []);
+  assert.equal(planEosCuePush(deleted, pinned).commands.length, 0);
+  const cross = planEosFiresForCrossing(deleted, 19, 21, pinned);
+  assert.equal(cross.fires.length, 0);
+  assert.deepEqual(cross.skips.map((s) => s.reason), ["department-missing"]);
+  assert.equal(
+    planEosFiresForCrossing(deleted, 30, 31, pinned).skips.length,
+    0,
+  );
+
+  // The export still writes every department.
+  const file = exportEosAscii(shared)[0].content;
+  assert.equal(file.match(/^\s*Cue 1\b/gm)?.length, 3);
+}
+
+// --- only plain Eos cue numbers reach the desk ---
+{
+  for (const [raw, expected] of [
+    ["5", "5"],
+    [" 5.1 ", "5.1"],
+    ["5.10", "5.1"],
+    ["05.100", "5.1"],
+    ["0.5", "0.5"],
+    ["9999.999", "9999.999"],
+    ["5A", null],
+    ["A5", null],
+    ["5,1", null],
+    ["-5", null],
+    ["5.1.2", null],
+    ["5.1234", null],
+    ["10000", null],
+    ["0", null],
+    ["", null],
+  ]) {
+    assert.equal(eosCueNumber(raw), expected, `eosCueNumber(${raw})`);
+  }
+  assert.equal(eosCueFireAddress(1, "5A"), null);
+  assert.equal(eosCueFireMessage(1, "5A"), null);
+  assert.equal(eosCueLabelMessage(1, "5A", "x"), null);
+  assert.equal(eosCueNotesMessage(1, "5A", "x"), null);
+
+  // `A5` used to take its position in the list, which is another cue's number.
+  for (const cueNoDept of ["5A", "A5", ""]) {
+    const cue = createCue({
+      id: "odd",
+      tAbs: 20,
+      departmentId: lighting.id,
+      cueNoDept: "1",
+      label: "Odd",
+      note: "n",
+    });
+    const odd = { ...project, cues: [{ ...cue, cueNoDept }] };
+    const on = { ...binding, fireEnabled: true };
+    assert.equal(bindEosCues(odd, on)[0].cueNo, null);
+    assert.equal(planEosCuePush(odd, on).commands.length, 0);
+    const cross = planEosFiresForCrossing(odd, 19, 21, on);
+    assert.equal(cross.fires.length, 0);
+    assert.equal(cross.skips[0]?.reason, "cue-number");
+    assert.equal(
+      eosFireSkipReason(odd.cues[0], on, odd.departments),
+      "cue-number",
+    );
+  }
+}
+
+// --- active-cue text: the duration and percent are not part of the label ---
+for (const [text, cueNo, label] of [
+  ["1/1 Label 5.00 100%", "1", "Label"],
+  ["1/1 Label 5.0", "1", "Label"],
+  ["1/21 Add CS and Apron 3.0 100%", "21", "Add CS and Apron"],
+  ["1/2 Scene 2 5.00 40%", "2", "Scene 2"],
+  ["1/2 Scene 2", "2", "Scene 2"],
+  ["1/2 Fade 1:05.00 40%", "2", "Fade"],
+  ["1/2 Take 1.5 3.0 40%", "2", "Take 1.5"],
+  ["1/3 5.00 100%", "3", ""],
+  ["1/3", "3", ""],
+]) {
+  const got = parseEosFollowOsc("/eos/out/active/cue/text", [
+    { type: "s", value: text },
+  ]);
+  assert.equal(got?.cueNo, cueNo, text);
+  assert.equal(got?.label, label, text);
+}
+assert.equal(
+  parseEosFollowOsc("/eos/out/active/cue/text", [
+    { type: "s", value: "1/5A Wash 5.00 100%" },
+  ]),
+  null,
+);
+
+// --- a failed send never reads as sent ---
+{
+  const live = { host: "10.0.0.9", port: 8000, dryRun: false };
+  const copy = { action: "Eos fire", planned: "Dry-run", sent: "Fired" };
+  const ok = { attempted: 1, failures: [] };
+  const bad = {
+    attempted: 1,
+    failures: [{ address: "/eos/cue/1/1/fire", error: "EHOSTUNREACH" }],
+  };
+  assert.deepEqual(describeOscSend(ok, live, copy), {
+    kind: "sent",
+    text: "Fired",
+  });
+  assert.deepEqual(describeOscSend(ok, { ...live, dryRun: true }, copy), {
+    kind: "planned",
+    text: "Dry-run",
+  });
+  assert.deepEqual(describeOscSend(bad, live, copy), {
+    kind: "failed",
+    text: "Eos fire failed: /eos/cue/1/1/fire not sent to 10.0.0.9:8000. EHOSTUNREACH",
+  });
+  for (const reports of [
+    [bad, ok],
+    [ok, bad],
+  ]) {
+    const mixed = describeOscSend(mergeOscSendReports(reports), live, copy);
+    assert.equal(mixed.kind, "failed");
+    assert.match(mixed.text, /1 of 2 messages not sent/);
+  }
+}
+
 // --- persist round-trip ---
 {
   const withBind = updateEosBinding(created, {
@@ -229,17 +386,32 @@ assert.equal(
     cueList: 2,
     dryRun: false,
     fireEnabled: true,
+    departmentId: audio.id,
   });
   const round = deserializeProject(serializeProject(withBind)).project;
   assert.equal(round.eosBinding?.host, "10.0.0.9");
   assert.equal(round.eosBinding?.cueList, 2);
   assert.equal(round.eosBinding?.dryRun, false);
   assert.equal(round.eosBinding?.fireEnabled, true);
+  assert.equal(round.eosBinding?.departmentId, audio.id);
   const legacy = deserializeProject(
     serializeProject({ ...created, eosBinding: undefined }),
   ).project;
   assert.equal(legacy.eosBinding?.dryRun, true);
   assert.equal(legacy.eosBinding?.cueList, 1);
+  assert.equal(legacy.eosBinding?.departmentId, lighting.id);
+
+  // A deleted department stays unresolved after save and reopen.
+  const orphan = deserializeProject(
+    serializeProject({
+      ...created,
+      departments: deleteDepartment(created.departments, lighting.id),
+    }),
+  ).project;
+  assert.equal(
+    resolveEosDepartment(orphan.departments, orphan.eosBinding),
+    null,
+  );
 }
 
 assert.equal(normalizeEosBinding({ port: 0 }).port, 8000);

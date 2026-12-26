@@ -187,6 +187,13 @@ import {
   MA3_SYNC_WEB,
   MA3_SHOW_LOCK_BLOCKED,
   type EosBinding,
+  type EosFollowMessage,
+  resolveEosDepartment,
+  EOS_DEPARTMENT_MISSING,
+  describeOscSend,
+  mergeOscSendReports,
+  type OscSendReport,
+  type OscSendStatus,
   type EosFirePlan,
   cueOscArmOnlyChange,
   departmentLibraryOscArmed,
@@ -710,16 +717,15 @@ export function App() {
   const [ma3ShowLocked, setMa3ShowLocked] = useState(false);
   const ma3ShowLockedRef = useRef(ma3ShowLocked);
   ma3ShowLockedRef.current = ma3ShowLocked;
-  const [ma3LastPush, setMa3LastPush] = useState<string | null>(null);
+  const [ma3LastPush, setMa3LastPush] = useState<OscSendStatus | null>(null);
   const [ma3WatcherStatus, setMa3WatcherStatus] = useState<string | null>(null);
   /** C5 — armed show refuses Eos label/notes push until unlocked. */
   const [eosShowLocked, setEosShowLocked] = useState(false);
   const eosShowLockedRef = useRef(eosShowLocked);
   eosShowLockedRef.current = eosShowLocked;
-  const [eosLastPush, setEosLastPush] = useState<string | null>(null);
-  const [eosLastFire, setEosLastFire] = useState<string | null>(null);
-  const [eosFollowStatus, setEosFollowStatus] = useState<string | null>(null);
-  const [eosFollowCueId, setEosFollowCueId] = useState<string | null>(null);
+  const [eosLastPush, setEosLastPush] = useState<OscSendStatus | null>(null);
+  const [eosLastFire, setEosLastFire] = useState<OscSendStatus | null>(null);
+  const [eosDeskCue, setEosDeskCue] = useState<EosFollowMessage | null>(null);
   const [magicqFollow, setMagicqFollow] = useState<MagicqFollowState>({});
   const magicqFollowRef = useRef<MagicqFollowState>(magicqFollow);
   const magicqFlushRef = useRef<number | null>(null);
@@ -4500,6 +4506,9 @@ export function App() {
   eosBindingRef.current = eosBinding;
   const eosRows = bindEosCues(project, eosBinding);
   const eosPushPlan = planEosCuePush(project, eosBinding);
+  const eosFollowMatch = eosDeskCue
+    ? matchEosFollowToBinding(eosDeskCue, eosRows)
+    : null;
 
   const magicqBinding = normalizeMagicqBinding(project.magicqBinding);
   const magicqRows = magicqCueRows(project, magicqBinding);
@@ -4684,6 +4693,10 @@ export function App() {
       setStatus(showModeBlockedStatus("Eos binding"));
       return;
     }
+    const dropBlocked = (s: OscSendStatus | null) =>
+      s?.kind === "blocked" ? null : s;
+    setEosLastFire(dropBlocked);
+    setEosLastPush(dropBlocked);
     setProject((p) => updateEosBinding(p, patch));
   }, []);
 
@@ -4824,6 +4837,7 @@ export function App() {
    * Send (or dry-run log) OSC messages to an explicit UDP target.
    * Shared by Wing console fire and personal-library OSC fire.
    * Continue + log on failure — do not abort the remainder of the list.
+   * The report lists messages that were not sent, so callers can say so.
    */
   const dispatchOscMessagesToTarget = useCallback(
     async (
@@ -4836,8 +4850,9 @@ export function App() {
         id?: string;
       },
       failLabel = "OSC",
-    ) => {
+    ): Promise<OscSendReport> => {
       const desktop = window.cueDesktop;
+      const failures: OscSendReport["failures"] = [];
       const noteHealth = (
         send: { ok: true } | { ok: false; error: string },
       ) => {
@@ -4861,6 +4876,7 @@ export function App() {
         }
         if (!oscUdpAvailable || !desktop?.sendOsc) {
           appendOscLog(`[skip] ${context}: ${preview} (UDP needs desktop)`);
+          failures.push({ address: msg.address, error: "UDP needs desktop" });
           if (target.id) {
             setOscTargetHealth((prev) => ({
               ...prev,
@@ -4881,7 +4897,9 @@ export function App() {
             packetBase64: uint8ArrayToBase64(packet),
           });
           if (!result.ok) {
-            noteHealth({ ok: false, error: result.error ?? "UDP send failed" });
+            const error = result.error ?? "UDP send failed";
+            failures.push({ address: msg.address, error });
+            noteHealth({ ok: false, error });
             appendOscLog(`[fail] ${context}: ${preview} — ${result.error}`);
             const lnaDenied = /EHOSTUNREACH|Local Network/i.test(
               result.error ?? "",
@@ -4899,11 +4917,13 @@ export function App() {
           );
         } catch (err) {
           const reason = err instanceof Error ? err.message : String(err);
+          failures.push({ address: msg.address, error: reason });
           noteHealth({ ok: false, error: reason });
           appendOscLog(`[fail] ${context}: ${preview} — ${reason}`);
           setStatus(`${failLabel} send failed: ${reason}`);
         }
       }
+      return { attempted: messages.length, failures };
     },
     [appendOscLog, oscUdpAvailable],
   );
@@ -4911,7 +4931,7 @@ export function App() {
   const pushMa3TimecodeEvents = useCallback(async () => {
     if (!canRewriteMa3Directory(ma3ShowLockedRef.current)) {
       setStatus(MA3_SHOW_LOCK_BLOCKED);
-      setMa3LastPush(MA3_SHOW_LOCK_BLOCKED);
+      setMa3LastPush({ kind: "blocked", text: MA3_SHOW_LOCK_BLOCKED });
       return;
     }
     const view = projectRef.current;
@@ -4923,15 +4943,16 @@ export function App() {
     );
     if (!isDesktopShell) {
       setStatus(MA3_SYNC_WEB);
-      setMa3LastPush(
-        `${MA3_SYNC_WEB}. Planned ${plan.commands.length} Timecode-event commands (not sent).`,
-      );
+      setMa3LastPush({
+        kind: "planned",
+        text: `${MA3_SYNC_WEB}. Planned ${plan.commands.length} Timecode-event commands (not sent).`,
+      });
       appendOscLog(
         `[skip] MA3 sync: ${plan.commands.length} commands — ${MA3_SYNC_WEB}`,
       );
       return;
     }
-    await dispatchOscMessagesToTarget(
+    const report = await dispatchOscMessagesToTarget(
       messages,
       "MA3 TC",
       {
@@ -4941,35 +4962,49 @@ export function App() {
       },
       "grandMA3",
     );
-    ma3LastBindingsRef.current = plan.bindings;
-    const summary = binding.dryRun
-      ? `Dry-run: planned ${plan.commands.length} Timecode-event commands (no Sequence reorder).`
-      : `Pushed ${plan.commands.length} Timecode-event commands to ${binding.host}:${binding.port}.`;
+    const summary = describeOscSend(report, binding, {
+      action: "grandMA3 push",
+      planned: `Dry-run: planned ${plan.commands.length} Timecode-event commands (no Sequence reorder).`,
+      sent: `Pushed ${plan.commands.length} Timecode-event commands to ${binding.host}:${binding.port}.`,
+    });
+    if (summary.kind !== "failed") ma3LastBindingsRef.current = plan.bindings;
     setMa3LastPush(summary);
-    setStatus(summary);
+    setStatus(summary.text);
   }, [appendOscLog, dispatchOscMessagesToTarget, isDesktopShell]);
 
   const pushEosCueLabels = useCallback(async () => {
     if (!canRewriteEosDirectory(eosShowLockedRef.current)) {
       setStatus(EOS_SHOW_LOCK_BLOCKED);
-      setEosLastPush(EOS_SHOW_LOCK_BLOCKED);
+      setEosLastPush({ kind: "blocked", text: EOS_SHOW_LOCK_BLOCKED });
       return;
     }
     const view = projectRef.current;
     const binding = normalizeEosBinding(view.eosBinding ?? defaultEosBinding());
+    if (!resolveEosDepartment(view.departments, binding)) {
+      setStatus(EOS_DEPARTMENT_MISSING);
+      setEosLastPush({ kind: "blocked", text: EOS_DEPARTMENT_MISSING });
+      return;
+    }
     const plan = planEosCuePush(view, binding);
     const messages = plan.commands.map((c) => c.message);
+    if (messages.length === 0) {
+      const text = "No Eos cue labels to push.";
+      setStatus(text);
+      setEosLastPush({ kind: "blocked", text });
+      return;
+    }
     if (!isDesktopShell) {
       setStatus(EOS_SYNC_WEB);
-      setEosLastPush(
-        `${EOS_SYNC_WEB}. Planned ${messages.length} label/notes messages (not sent).`,
-      );
+      setEosLastPush({
+        kind: "planned",
+        text: `${EOS_SYNC_WEB}. Planned ${messages.length} label/notes messages (not sent).`,
+      });
       appendOscLog(
         `[skip] Eos push: ${messages.length} messages — ${EOS_SYNC_WEB}`,
       );
       return;
     }
-    await dispatchOscMessagesToTarget(
+    const report = await dispatchOscMessagesToTarget(
       messages,
       "Eos push",
       {
@@ -4979,11 +5014,13 @@ export function App() {
       },
       "Eos",
     );
-    const summary = binding.dryRun
-      ? `Dry-run: planned ${messages.length} Eos label/notes messages (no looks, no Record).`
-      : `Pushed ${messages.length} Eos label/notes messages to ${binding.host}:${binding.port}.`;
+    const summary = describeOscSend(report, binding, {
+      action: "Eos push",
+      planned: `Dry-run: planned ${messages.length} Eos label/notes messages (no looks, no Record).`,
+      sent: `Pushed ${messages.length} Eos label/notes messages to ${binding.host}:${binding.port}.`,
+    });
     setEosLastPush(summary);
-    setStatus(summary);
+    setStatus(summary.text);
   }, [appendOscLog, dispatchOscMessagesToTarget, isDesktopShell]);
 
   const requestMagicqFeedback = useCallback(async () => {
@@ -5026,47 +5063,67 @@ export function App() {
     appendOscLog(`[${outcome.kind}] MagicQ feedback: ${text}`);
   }, [appendOscLog]);
 
-  const fireEosCuePlan = useCallback(
-    async (plan: Pick<EosFirePlan, "cueLabel" | "message">) => {
+  /** Fire cues crossed together; one status, so a failure is not overwritten. */
+  const fireEosCuePlans = useCallback(
+    async (plans: readonly Pick<EosFirePlan, "cueLabel" | "message">[]) => {
+      if (plans.length === 0) return;
       const binding = eosBindingRef.current;
-      const preview = plan.message.address;
+      const preview = plans.map((p) => p.message.address).join(", ");
       if (!isDesktopShell) {
-        const line = `${EOS_SYNC_WEB}. Planned ${preview} (not sent).`;
-        setEosLastFire(line);
+        setEosLastFire({
+          kind: "planned",
+          text: `${EOS_SYNC_WEB}. Planned ${preview} (not sent).`,
+        });
         setStatus(EOS_SYNC_WEB);
-        appendOscLog(
-          `[skip] Eos fire ${plan.cueLabel}: ${preview} — ${EOS_SYNC_WEB}`,
-        );
+        for (const plan of plans) {
+          appendOscLog(
+            `[skip] Eos fire ${plan.cueLabel}: ${plan.message.address} — ${EOS_SYNC_WEB}`,
+          );
+        }
         return;
       }
-      await dispatchOscMessagesToTarget(
-        [plan.message],
-        `Eos fire ${plan.cueLabel}`,
-        {
-          host: binding.host,
-          port: binding.port,
-          dryRun: binding.dryRun,
-        },
-        "Eos",
-      );
-      const summary = binding.dryRun
-        ? `Dry-run: ${preview}`
-        : `Fired ${preview} → ${binding.host}:${binding.port}`;
+      const reports: OscSendReport[] = [];
+      for (const plan of plans) {
+        reports.push(
+          await dispatchOscMessagesToTarget(
+            [plan.message],
+            `Eos fire ${plan.cueLabel}`,
+            {
+              host: binding.host,
+              port: binding.port,
+              dryRun: binding.dryRun,
+            },
+            "Eos",
+          ),
+        );
+      }
+      const summary = describeOscSend(mergeOscSendReports(reports), binding, {
+        action: "Eos fire",
+        planned: `Dry-run: ${preview}`,
+        sent: `Fired ${preview} → ${binding.host}:${binding.port}`,
+      });
       setEosLastFire(summary);
-      setStatus(summary);
+      setStatus(summary.text);
     },
     [appendOscLog, dispatchOscMessagesToTarget, isDesktopShell],
   );
 
   const fireEosNextCue = useCallback(() => {
+    const block = (text: string) => {
+      setEosLastFire({ kind: "blocked", text });
+      setStatus(text);
+    };
     const view = projectRef.current;
     const binding = normalizeEosBinding(view.eosBinding ?? defaultEosBinding());
+    if (!resolveEosDepartment(view.departments, binding)) {
+      block(EOS_DEPARTMENT_MISSING);
+      return;
+    }
     const t = currentTimeRef.current;
     const rows = bindEosCues(view, binding);
     const next = rows.find((r) => r.tAbs >= t - 1e-6) ?? rows[rows.length - 1];
     if (!next) {
-      setEosLastFire("No bound Eos cue to fire.");
-      setStatus("No bound Eos cue to fire.");
+      block("No bound Eos cue to fire.");
       return;
     }
     const cue = view.cues.find((c) => c.id === next.cueId);
@@ -5080,16 +5137,15 @@ export function App() {
       if (reason && reason !== "fire-disabled") {
         const line = eosFireSkipLogLine(next.label, reason);
         appendOscLog(line);
-        setEosLastFire(line);
-        setStatus(line);
+        block(line);
         return;
       }
     }
-    void fireEosCuePlan({
-      cueLabel: next.label,
-      message: eosCueFireMessage(next.cueList, next.cueNo),
-    });
-  }, [appendOscLog, fireEosCuePlan]);
+    const message = next.cueNo
+      ? eosCueFireMessage(next.cueList, next.cueNo)
+      : null;
+    if (message) void fireEosCuePlans([{ cueLabel: next.label, message }]);
+  }, [appendOscLog, fireEosCuePlans]);
 
   /** Wing desk-pack path — unchanged behavior, uses shared UDP dispatch. */
   const dispatchConsoleOscMessages = useCallback(
@@ -5315,9 +5371,7 @@ export function App() {
         for (const skip of eosCrossing.skips) {
           appendOscLog(eosFireSkipLogLine(skip.cueLabel, skip.reason));
         }
-        for (const plan of eosCrossing.fires) {
-          await fireEosCuePlan(plan);
-        }
+        await fireEosCuePlans(eosCrossing.fires);
       })();
     },
     [
@@ -5326,7 +5380,7 @@ export function App() {
       dispatchOscMessagesToTarget,
       dispatchLibraryMidi,
       sendNetworkDmx,
-      fireEosCuePlan,
+      fireEosCuePlans,
     ],
   );
 
@@ -5354,17 +5408,13 @@ export function App() {
       }
       const eosFollow = parseEosFollowOsc(address, args);
       if (eosFollow) {
-        const rows = bindEosCues(
-          projectRef.current,
-          normalizeEosBinding(
-            projectRef.current.eosBinding ?? defaultEosBinding(),
-          ),
-        );
-        const matched = matchEosFollowToBinding(eosFollow, rows);
         const line = formatEosFollowStatus(eosFollow);
         if (eosFollow.source !== "pending") {
-          setEosFollowStatus(line);
-          setEosFollowCueId(matched?.cueId ?? null);
+          // Eos repeats the active cue every second; keep the old object so an
+          // unchanged report does not re-render the app.
+          setEosDeskCue((prev) =>
+            prev && formatEosFollowStatus(prev) === line ? prev : eosFollow,
+          );
         }
         setOscLastEvent(`${line} (${sourceLabel})`);
         return;
@@ -7775,13 +7825,15 @@ export function App() {
         desktop={isDesktopShell}
         focused={eosIoPanelOpen}
         binding={eosBinding}
+        departments={project.departments}
+        department={resolveEosDepartment(project.departments, eosBinding)}
         rows={eosRows}
         showLocked={eosShowLocked}
         editsLocked={editsLocked}
         lastPush={eosLastPush}
         lastFire={eosLastFire}
-        followStatus={eosFollowStatus}
-        followCueId={eosFollowCueId}
+        followStatus={eosDeskCue ? formatEosFollowStatus(eosDeskCue) : null}
+        followCueId={eosFollowMatch?.cueId ?? null}
         pushCount={eosPushPlan.commands.length}
         onClose={() => setEosIoPanelOpen(false)}
         onBindingChange={patchEosBinding}

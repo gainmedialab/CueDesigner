@@ -56,6 +56,18 @@ export function deleteDepartment(
   return departments.filter((d) => d.id !== id);
 }
 
+/** Department a lighting-desk binding uses until the operator picks one. */
+export function defaultLightingDepartment(
+  departments: readonly Department[],
+): Department | null {
+  const active = departments.filter((d) => !d.archived);
+  return (
+    active.find((d) => d.name.trim().toLowerCase() === "lighting") ??
+    active.find((d) => /\blight|\blx\b/i.test(d.name)) ??
+    null
+  );
+}
+
 /** Absent / true → department library OSC is armed. */
 export function departmentLibraryOscArmed(
   dept: Pick<Department, "oscArmed"> | undefined,
