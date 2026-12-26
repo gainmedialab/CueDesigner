@@ -3,6 +3,7 @@ import { normalizeConsoleTarget } from "./deskPack.js";
 import { normalizeDepartments } from "./departments.js";
 import { normalizeEosBinding } from "./eosSync.js";
 import { normalizeMa3Binding } from "./ma3Sync.js";
+import { normalizeMagicqBinding } from "./magicqFollow.js";
 import { normalizeMidiTargets } from "./midiLibrary.js";
 import { normalizeNetworkIoBinding } from "./networkTimecode.js";
 import {
@@ -272,6 +273,7 @@ export function migrateProjectV1ToV2(raw: Record<string, unknown>): Project {
     ...(defaultMidiTargetId ? { defaultMidiTargetId } : {}),
     ma3Binding: normalizeMa3Binding(raw.ma3Binding),
     eosBinding: normalizeEosBinding(raw.eosBinding),
+    magicqBinding: normalizeMagicqBinding(raw.magicqBinding),
     networkIo: normalizeNetworkIoBinding(raw.networkIo),
     ...(audioIo ? { audioIo } : {}),
     songs: [song],
@@ -404,6 +406,7 @@ function normalizeProjectV2(raw: Record<string, unknown>): Project {
       : {}),
     ma3Binding: normalizeMa3Binding(raw.ma3Binding),
     eosBinding: normalizeEosBinding(raw.eosBinding),
+    magicqBinding: normalizeMagicqBinding(raw.magicqBinding),
     networkIo: normalizeNetworkIoBinding(raw.networkIo),
     ...(audioIo ? { audioIo } : {}),
     songs,

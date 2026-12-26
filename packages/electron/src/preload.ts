@@ -47,6 +47,8 @@ export type CueDesktopFileAction =
   | "ma3-sync"
   /** Window → Eos I/O… */
   | "eos-io"
+  /** Window → MagicQ Follow… */
+  | "magicq-follow"
   /** Window → Art-Net / sACN… */
   | "network-io"
   /** Window → Tempo Track (show / hide tempo lane). */
@@ -115,6 +117,7 @@ const FILE_ACTIONS = new Set<CueDesktopFileAction>([
   "midi-io",
   "ma3-sync",
   "eos-io",
+  "magicq-follow",
   "network-io",
   "tempo-track",
   "sections-track",

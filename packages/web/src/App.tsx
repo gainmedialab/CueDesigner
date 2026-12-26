@@ -149,6 +149,20 @@ import {
   eosFireSkipLogLine,
   EOS_SYNC_WEB,
   EOS_SHOW_LOCK_BLOCKED,
+  updateMagicqBinding,
+  normalizeMagicqBinding,
+  resolveMagicqDepartment,
+  magicqCueRows,
+  matchMagicqCue,
+  magicqFeedbackRequest,
+  magicqRequestBlock,
+  describeMagicqSend,
+  parseMagicqFollowOsc,
+  applyMagicqFollow,
+  formatMagicqFollow,
+  type MagicqBinding,
+  type MagicqFollowState,
+  type MagicqSendOutcome,
   updateNetworkIoBinding,
   defaultNetworkIoBinding,
   normalizeNetworkIoBinding,
@@ -326,6 +340,7 @@ import { AudioIoPanel } from "./AudioIoPanel";
 import { MidiIoPanel } from "./MidiIoPanel";
 import { Ma3SyncPanel } from "./Ma3SyncPanel";
 import { EosIoPanel } from "./EosIoPanel";
+import { MagicqFollowPanel } from "./MagicqFollowPanel";
 import { NetworkIoPanel } from "./NetworkIoPanel";
 import {
   hasNetworkTimecodeUdp,
@@ -681,6 +696,8 @@ export function App() {
   const [ma3SyncPanelOpen, setMa3SyncPanelOpen] = useState(false);
   /** Window → Eos I/O… — OSC fire / follow + limited cue push. */
   const [eosIoPanelOpen, setEosIoPanelOpen] = useState(false);
+  /** Window → MagicQ Follow… — display-only desk reports. */
+  const [magicqPanelOpen, setMagicqPanelOpen] = useState(false);
   /** Window → Art-Net / sACN… — network timecode destinations + thin DMX. */
   const [networkIoPanelOpen, setNetworkIoPanelOpen] = useState(false);
   const [networkDmxStatus, setNetworkDmxStatus] = useState<string | null>(null);
@@ -703,6 +720,14 @@ export function App() {
   const [eosLastFire, setEosLastFire] = useState<string | null>(null);
   const [eosFollowStatus, setEosFollowStatus] = useState<string | null>(null);
   const [eosFollowCueId, setEosFollowCueId] = useState<string | null>(null);
+  const [magicqFollow, setMagicqFollow] = useState<MagicqFollowState>({});
+  const magicqFollowRef = useRef<MagicqFollowState>(magicqFollow);
+  const magicqFlushRef = useRef<number | null>(null);
+  const [magicqLastRequest, setMagicqLastRequest] = useState<{
+    kind: MagicqSendOutcome["kind"];
+    text: string;
+    at: number;
+  } | null>(null);
   const ma3LastBindingsRef = useRef<Ma3CueBinding[]>([]);
   const [libraryMidiInputs, setLibraryMidiInputs] = useState<MidiPortInfo[]>(
     [],
@@ -849,6 +874,8 @@ export function App() {
   ma3SyncPanelOpenRef.current = ma3SyncPanelOpen;
   const eosIoPanelOpenRef = useRef(eosIoPanelOpen);
   eosIoPanelOpenRef.current = eosIoPanelOpen;
+  const magicqPanelOpenRef = useRef(magicqPanelOpen);
+  magicqPanelOpenRef.current = magicqPanelOpen;
   const networkIoPanelOpenRef = useRef(networkIoPanelOpen);
   networkIoPanelOpenRef.current = networkIoPanelOpen;
   /** Same visibility rule as File — native Window menu on macOS Electron. */
@@ -865,6 +892,7 @@ export function App() {
     setMidiIoPanelOpen(false);
     setMa3SyncPanelOpen(false);
     setEosIoPanelOpen(false);
+    setMagicqPanelOpen(false);
     setNetworkIoPanelOpen(false);
     setShellDrawer(null);
     setHelpOpen(false);
@@ -880,6 +908,7 @@ export function App() {
     setMidiIoPanelOpen(false);
     setMa3SyncPanelOpen(false);
     setEosIoPanelOpen(false);
+    setMagicqPanelOpen(false);
     setNetworkIoPanelOpen(false);
     setShellDrawer(null);
     setHelpOpen(false);
@@ -895,6 +924,7 @@ export function App() {
     setAudioIoPanelOpen(false);
     setMa3SyncPanelOpen(false);
     setEosIoPanelOpen(false);
+    setMagicqPanelOpen(false);
     setNetworkIoPanelOpen(false);
     setShellDrawer(null);
     setHelpOpen(false);
@@ -910,6 +940,7 @@ export function App() {
     void refreshUsbDmxPorts();
     setMa3SyncPanelOpen(false);
     setEosIoPanelOpen(false);
+    setMagicqPanelOpen(false);
     setMidiIoPanelOpen(false);
     setAudioIoPanelOpen(false);
     setTimecodePanelOpen(false);
@@ -925,6 +956,24 @@ export function App() {
   const openMa3SyncFromMenu = useCallback(() => {
     setMa3SyncPanelOpen(true);
     setEosIoPanelOpen(false);
+    setMagicqPanelOpen(false);
+    setNetworkIoPanelOpen(false);
+    setMidiIoPanelOpen(false);
+    setAudioIoPanelOpen(false);
+    setTimecodePanelOpen(false);
+    setShellDrawer(null);
+    setHelpOpen(false);
+    setDocsHelpOpen(false);
+    setFileMenuOpen(false);
+    setWindowMenuOpen(false);
+    setHelpMenuOpen(false);
+  }, []);
+
+  /** Window → MagicQ Follow… — display-only desk reports. */
+  const openMagicqFromMenu = useCallback(() => {
+    setMagicqPanelOpen(true);
+    setEosIoPanelOpen(false);
+    setMa3SyncPanelOpen(false);
     setNetworkIoPanelOpen(false);
     setMidiIoPanelOpen(false);
     setAudioIoPanelOpen(false);
@@ -940,6 +989,7 @@ export function App() {
   /** Window → Eos I/O… — fire / follow / limited cue push. */
   const openEosIoFromMenu = useCallback(() => {
     setEosIoPanelOpen(true);
+    setMagicqPanelOpen(false);
     setMa3SyncPanelOpen(false);
     setNetworkIoPanelOpen(false);
     setMidiIoPanelOpen(false);
@@ -2710,6 +2760,12 @@ export function App() {
           setEosIoPanelOpen(false);
           return;
         }
+        if (magicqPanelOpenRef.current) {
+          e.preventDefault();
+          e.stopPropagation();
+          setMagicqPanelOpen(false);
+          return;
+        }
         if (networkIoPanelOpenRef.current) {
           e.preventDefault();
           e.stopPropagation();
@@ -2877,6 +2933,7 @@ export function App() {
       "midi-io",
       "ma3-sync",
       "eos-io",
+      "magicq-follow",
       "network-io",
       "tempo-track",
       "sections-track",
@@ -4444,6 +4501,9 @@ export function App() {
   const eosRows = bindEosCues(project, eosBinding);
   const eosPushPlan = planEosCuePush(project, eosBinding);
 
+  const magicqBinding = normalizeMagicqBinding(project.magicqBinding);
+  const magicqRows = magicqCueRows(project, magicqBinding);
+
   const networkIoBinding = normalizeNetworkIoBinding(
     project.networkIo ?? defaultNetworkIoBinding(),
   );
@@ -4625,6 +4685,15 @@ export function App() {
       return;
     }
     setProject((p) => updateEosBinding(p, patch));
+  }, []);
+
+  const patchMagicqBinding = useCallback((patch: Partial<MagicqBinding>) => {
+    if (editModeRef.current === "show") {
+      setStatus(showModeBlockedStatus("MagicQ binding"));
+      return;
+    }
+    setMagicqLastRequest(null);
+    setProject((p) => updateMagicqBinding(p, patch));
   }, []);
 
   const lockEosShow = useCallback(() => {
@@ -4916,6 +4985,46 @@ export function App() {
     setEosLastPush(summary);
     setStatus(summary);
   }, [appendOscLog, dispatchOscMessagesToTarget, isDesktopShell]);
+
+  const requestMagicqFeedback = useCallback(async () => {
+    const view = projectRef.current;
+    const binding = normalizeMagicqBinding(view.magicqBinding);
+    const { address, args } = magicqFeedbackRequest();
+    const sendOsc = window.cueDesktop?.sendOsc;
+    const blocked = magicqRequestBlock(
+      view.departments,
+      binding,
+      editModeRef.current,
+    );
+    let outcome: MagicqSendOutcome;
+    if (blocked) {
+      outcome = { kind: "blocked", reason: blocked };
+    } else if (!sendOsc) {
+      outcome = { kind: "web" };
+    } else if (binding.dryRun) {
+      outcome = { kind: "dry-run" };
+    } else {
+      try {
+        const result = await sendOsc({
+          host: binding.host,
+          port: binding.port,
+          packetBase64: uint8ArrayToBase64(encodeOscMessage(address, args)),
+        });
+        outcome = result.ok
+          ? { kind: "sent" }
+          : { kind: "failed", error: result.error ?? "UDP send failed" };
+      } catch (err) {
+        outcome = {
+          kind: "failed",
+          error: err instanceof Error ? err.message : String(err),
+        };
+      }
+    }
+    const text = describeMagicqSend(outcome, binding);
+    setMagicqLastRequest({ kind: outcome.kind, text, at: Date.now() });
+    setStatus(`MagicQ: ${text}`);
+    appendOscLog(`[${outcome.kind}] MagicQ feedback: ${text}`);
+  }, [appendOscLog]);
 
   const fireEosCuePlan = useCallback(
     async (plan: Pick<EosFirePlan, "cueLabel" | "message">) => {
@@ -5226,6 +5335,23 @@ export function App() {
   /** Handle one inbound OSC action (desktop UDP or web CustomEvent test). */
   const handleOscAction = useCallback(
     (address: string, sourceLabel: string, args: OscMessage["args"] = []) => {
+      const magicq = parseMagicqFollowOsc(address, args);
+      if (magicq) {
+        magicqFollowRef.current = applyMagicqFollow(
+          magicqFollowRef.current,
+          magicq,
+          Date.now(),
+        );
+        // A moving desk fader streams messages; batch them so playback stays smooth.
+        magicqFlushRef.current ??= window.setTimeout(() => {
+          magicqFlushRef.current = null;
+          setMagicqFollow(magicqFollowRef.current);
+        }, 100);
+        if (magicq.kind === "cue") {
+          setOscLastEvent(`${formatMagicqFollow(magicq)} (${sourceLabel})`);
+        }
+        return;
+      }
       const eosFollow = parseEosFollowOsc(address, args);
       if (eosFollow) {
         const rows = bindEosCues(
@@ -5546,6 +5672,9 @@ export function App() {
       case "eos-io":
         openEosIoFromMenu();
         break;
+      case "magicq-follow":
+        openMagicqFromMenu();
+        break;
       case "network-io":
         openNetworkIoFromMenu();
         break;
@@ -5806,7 +5935,7 @@ export function App() {
                 aria-haspopup="menu"
                 aria-expanded={windowMenuOpen}
                 aria-controls="topbar-window-menu"
-                title="Window menu (Timecode…, Audio I/O…, MIDI I/O…, grandMA3 Sync…, Eos I/O…, Art-Net / sACN…, Tempo / Sections tracks, Cue Library)"
+                title="Window menu (Timecode…, Audio I/O…, MIDI I/O…, grandMA3 Sync…, Eos I/O…, MagicQ Follow…, Art-Net / sACN…, Tempo / Sections tracks, Cue Library)"
                 onClick={() => {
                   setWindowMenuOpen((prev) => !prev);
                   setFileMenuOpen(false);
@@ -5890,6 +6019,19 @@ export function App() {
                       }}
                     >
                       <span>Eos I/O…</span>
+                    </button>
+                  </li>
+                  <li role="none">
+                    <button
+                      type="button"
+                      role="menuitem"
+                      title="Show what a MagicQ desk reports, display only"
+                      data-testid="window-magicq-follow"
+                      onClick={() => {
+                        openMagicqFromMenu();
+                      }}
+                    >
+                      <span>MagicQ Follow…</span>
                     </button>
                   </li>
                   <li role="none">
@@ -7649,6 +7791,28 @@ export function App() {
         onFireNext={fireEosNextCue}
         onLock={lockEosShow}
         onUnlock={unlockEosShow}
+      />
+
+      <MagicqFollowPanel
+        open={magicqPanelOpen}
+        desktop={isDesktopShell}
+        binding={magicqBinding}
+        departments={project.departments}
+        department={resolveMagicqDepartment(project.departments, magicqBinding)}
+        rows={magicqRows}
+        follow={magicqFollow}
+        match={matchMagicqCue(magicqFollow, magicqBinding, magicqRows)}
+        editsLocked={editsLocked}
+        listening={oscListening}
+        listenPort={oscPrefs.listenPort}
+        listenError={oscListenError}
+        lastRequest={magicqLastRequest}
+        onClose={() => setMagicqPanelOpen(false)}
+        onBindingChange={patchMagicqBinding}
+        onRequestFeedback={() => {
+          void requestMagicqFeedback();
+        }}
+        onEnableListen={() => patchOscPrefs({ listenEnabled: true })}
       />
 
       <NetworkIoPanel
