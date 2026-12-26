@@ -4,6 +4,7 @@ import {
   type ConsoleTarget,
 } from "./deskPack.js";
 import { createSeededDepartments } from "./departments.js";
+import { defaultEosBinding, normalizeEosBinding, type EosBinding } from "./eosSync.js";
 import { defaultMa3Binding, normalizeMa3Binding, type Ma3Binding } from "./ma3Sync.js";
 import {
   defaultNetworkIoBinding,
@@ -161,6 +162,7 @@ export function createProject(name = "Untitled Show"): Project {
     oscTargets: [],
     midiTargets: [],
     ma3Binding: defaultMa3Binding(),
+    eosBinding: defaultEosBinding(),
     networkIo: defaultNetworkIoBinding(),
     songs: [song],
     setlists: [setlist],
@@ -282,6 +284,15 @@ export function updateMa3Binding<
   const current = normalizeMa3Binding(project.ma3Binding);
   const next = normalizeMa3Binding({ ...current, ...patch });
   return touchProject({ ...project, ma3Binding: next });
+}
+
+/** Replace the project-level Eos OSC I/O binding. */
+export function updateEosBinding<
+  T extends { eosBinding?: EosBinding; updatedAt: string },
+>(project: T, patch: Partial<EosBinding>): T {
+  const current = normalizeEosBinding(project.eosBinding);
+  const next = normalizeEosBinding({ ...current, ...patch });
+  return touchProject({ ...project, eosBinding: next });
 }
 
 /** Replace the project-level Art-Net / sACN I/O binding. */

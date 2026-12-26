@@ -379,6 +379,7 @@ export function projectViewForSong(
     midiTargets: project.midiTargets,
     defaultMidiTargetId: project.defaultMidiTargetId,
     ma3Binding: project.ma3Binding,
+    eosBinding: project.eosBinding,
     networkIo: project.networkIo,
     songId: song.id,
     songName: song.name,
@@ -497,6 +498,7 @@ export function applyProjectView(
     project.midiTargets === view.midiTargets &&
     project.defaultMidiTargetId === view.defaultMidiTargetId &&
     project.ma3Binding === view.ma3Binding &&
+    project.eosBinding === view.eosBinding &&
     project.networkIo === view.networkIo &&
     project.updatedAt === view.updatedAt;
   if (unchanged) return project;
@@ -513,6 +515,7 @@ export function applyProjectView(
     midiTargets: view.midiTargets,
     defaultMidiTargetId: view.defaultMidiTargetId,
     ma3Binding: view.ma3Binding,
+    eosBinding: view.eosBinding,
     networkIo: view.networkIo,
     setlists,
     songs:

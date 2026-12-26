@@ -37,7 +37,7 @@ export const HELP_SECTIONS: HelpSection[] = [
     bullets: [
       "Primary transport: Play · clock · scrub · Next countdown · Cue at playhead",
       "File menu owns New / Open / Import Audio / Save / Save As… / Share / Export (native on Electron)",
-      "Window menu: Timecode…, Audio I/O…, MIDI I/O…, grandMA3 Sync…, Art-Net / sACN…, Tempo / Sections tracks, Cue Library…, OSC Log…",
+      "Window menu: Timecode…, Audio I/O…, MIDI I/O…, grandMA3 Sync…, Eos I/O…, Art-Net / sACN…, Tempo / Sections tracks, Cue Library…, OSC Log…",
       "Help menu: this panel, Keyboard Shortcuts…, Alpha testing notes",
       "Transport chips: Loop / Grid / OSC Wing / Companion live-ops drawers only",
       "Right column tabs: Inspector / Cues / Library",
@@ -178,6 +178,7 @@ export const HELP_SECTIONS: HelpSection[] = [
       "Library OSC arm: cue disarmed or department OSC off skips that library fire only (OSC, MIDI, and DMX). Wing console fire is unchanged. Show Mode still locks programming edits; armed library OSC still fires, and cue/department arm stays editable as a safety operate control",
       "MIDI actions: note on/off, control change, program change, generic channel message, MSC Go, MSC Load. Window → MIDI I/O… lists ports and project MIDI targets. Desktop enumerates ports and sends. Web: MIDI send needs the desktop app",
       "Window → grandMA3 Sync… — bind SCD cues to a sequence and Timecode pool, then push create/move/label Timecode events over OSC. Does not reorder Sequence cues. Show-lock blocks live directory rewrite until unlocked. Optional Lua watcher is uncertified. Web: Live MA3 sync needs the desktop app. File → Export still writes the grandMA3 macro. Not a certified live desk link — SCD owns timing; the desk owns looks",
+      "Window → Eos I/O… — bind the active song to an Eos cue list, fire /eos/cue/list/cue/fire on playhead, follow desk /eos/out/active/cue as display only, and push labels/notes via /eos/set/cue. Does not Record looks, set levels, create cues, or set fade times. Show-lock blocks push until unlocked. Dry-run default. Web: Live Eos send needs the desktop app. File → Export still writes Eos USITT ASCII. Not a certified live desk link",
       "Window → Art-Net / sACN… — Art-Net TimeCode in/out (UDP 6454) and ETC sACN timecode (UDP 5568, start code 0xD5). Standard sACN has no timecode of its own. Desktop sends and receives. Web: Network timecode needs the desktop app. Thin DMX send is one universe and one trigger channel over Art-Net, sACN DMX (start code 0x00), or USB Open DMX / DMX USB Pro. Cue library DMX actions use Pulse / Hold / Clear. Web can program destinations and cue actions. DMX send needs the desktop app",
       "OSC drawer → Targets: Probe checks desktop UDP send. OSC targets often do not reply — Send OK means the datagram left this machine. Unreachable shows the last error. Web has no UDP probe",
       "Cue Inspector → Console: Wing pack searchable multi-action list; Advanced OSC ▾ shows paths",
@@ -230,6 +231,7 @@ export const HELP_SECTIONS: HelpSection[] = [
     bullets: [
       "MagicQ CSV, grandMA3 macro/TC, grandMA2 TC CSV, Eos ASCII, Hog 4, Avolites, SFX/Finale, FireOne, Generic CSV/TAB",
       "Live grandMA3 Timecode-event sync lives in Window → grandMA3 Sync… (not Export). Export remains the one-shot macro.",
+      "Live Eos OSC fire/follow lives in Window → Eos I/O… (not Export). Export remains the one-shot USITT ASCII cue list.",
       "Multi-format select downloads a zip; pyro/SFX formats require first-time acknowledgement",
       "Prefire / module / pin are planning data for the firing system",
       "Locked copy: Planning and export only — does not arm, enable, or fire hardware",

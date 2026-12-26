@@ -36,6 +36,7 @@ type CueDesktopFileAction =
   | "audio-io"
   | "midi-io"
   | "ma3-sync"
+  | "eos-io"
   | "network-io"
   | "tempo-track"
   | "sections-track"

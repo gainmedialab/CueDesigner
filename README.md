@@ -126,6 +126,7 @@ Same React programmer UI in both shells. Intentional Electron-only I/O:
 | **Live OSC UDP** | Prefs + Record-from-GO + `cuedesigner-osc` CustomEvent test; **no** UDP bind | Node `dgram` listen/send (`setOscListen` / `sendOsc`) |
 | **Library MIDI / MSC** | Program actions; **MIDI send needs the desktop app** | Enumerate ports and send (Window → MIDI I/O…) |
 | **grandMA3 Timecode sync** | Bind + plan; **Live MA3 sync needs the desktop app** | OSC command send (Window → grandMA3 Sync…) |
+| **Eos OSC fire / follow** | Bind + plan; **Live Eos send needs the desktop app** | OSC fire, follow, limited label push (Window → Eos I/O…) |
 | **Art-Net / sACN timecode** | Destinations editable; **Network timecode needs the desktop app** | UDP listen/send (Window → Art-Net / sACN…) |
 | **Thin DMX send** | Program destinations and cue Pulse / Hold / Clear; **DMX send needs the desktop app** | Art-Net, sACN DMX start code `0x00`, or USB Enttec-class (same Window panel) |
 | **LTC / MTC** | Same Chromium Web Audio + Web MIDI; user permission + **HTTPS/localhost** | Same code; session auto-allows mic/MIDI; no background throttle |
@@ -272,6 +273,10 @@ Sync-critical shows should prefer **one interface** or a **macOS Aggregate Devic
 **Window → grandMA3 Sync…** binds the active song’s cues to grandMA3 sequences (one per department, same grouping as the macro export) and a Timecode pool. **Push Timecode events** sends create / move / label commands on the existing OSC path (`/gma3/cmd` by default). It does **not** reorder Sequence cues. File → Export still writes the grandMA3 macro for first-time desk scaffold. ShowCueDesigner owns timing; the desk owns looks. This is **not a certified live desk link**.
 
 **Show-lock** blocks live directory rewrite (push and optional watcher event edits) until the operator unlocks. Show Mode turns the lock on. The optional Lua watcher (`packages/core/fixtures/grandma3/ShowCueDesigner_Watcher.lua`) can report current cue / event edits over OSC; it is uncertified without a desk. **Web:** Live MA3 sync needs the desktop app; the browser can still edit the binding.
+
+### Eos OSC fire / follow
+
+**Window → Eos I/O…** binds the active song’s cues to an Eos cue list (cue numbers match File → Export Eos USITT ASCII). **Fire on playhead** sends public `/eos/cue/<list>/<cue>/fire` when the playhead crosses a bound cue, using the same cue / department arm gates as library OSC. Show Mode still fires armed cues. **Follow** reads desk `/eos/out/active/cue/…` as display only — it does not move the SCD playhead. **Push labels and notes** uses `/eos/set/cue/<list>/<cue>/label` and `/notes`. It does **not** Record looks, write channel levels, create missing cues, or set fade times. File → Export still writes the USITT ASCII scaffold. Dry-run is the default. Show-lock blocks push during an armed show. ShowCueDesigner owns timing; the desk owns looks. This is **not a certified live desk link**. **Web:** Live Eos send needs the desktop app; the browser can still edit the binding.
 
 ## Live OSC (desk GO / record-from-console)
 
