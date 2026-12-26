@@ -7,6 +7,11 @@ import { createSeededDepartments } from "./departments.js";
 import { defaultEosBinding, normalizeEosBinding, type EosBinding } from "./eosSync.js";
 import { defaultMa3Binding, normalizeMa3Binding, type Ma3Binding } from "./ma3Sync.js";
 import {
+  defaultMagicqBinding,
+  normalizeMagicqBinding,
+  type MagicqBinding,
+} from "./magicqFollow.js";
+import {
   defaultNetworkIoBinding,
   normalizeNetworkIoBinding,
   type NetworkIoBinding,
@@ -163,6 +168,7 @@ export function createProject(name = "Untitled Show"): Project {
     midiTargets: [],
     ma3Binding: defaultMa3Binding(),
     eosBinding: defaultEosBinding(),
+    magicqBinding: defaultMagicqBinding(),
     networkIo: defaultNetworkIoBinding(),
     songs: [song],
     setlists: [setlist],
@@ -293,6 +299,15 @@ export function updateEosBinding<
   const current = normalizeEosBinding(project.eosBinding);
   const next = normalizeEosBinding({ ...current, ...patch });
   return touchProject({ ...project, eosBinding: next });
+}
+
+/** Replace the project-level MagicQ follow binding. */
+export function updateMagicqBinding<
+  T extends { magicqBinding?: MagicqBinding; updatedAt: string },
+>(project: T, patch: Partial<MagicqBinding>): T {
+  const current = normalizeMagicqBinding(project.magicqBinding);
+  const next = normalizeMagicqBinding({ ...current, ...patch }, current);
+  return touchProject({ ...project, magicqBinding: next });
 }
 
 /** Replace the project-level Art-Net / sACN I/O binding. */

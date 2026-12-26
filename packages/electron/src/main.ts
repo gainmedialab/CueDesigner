@@ -103,6 +103,8 @@ type BridgedFileAction =
   | "ma3-sync"
   /** Window → Eos I/O… (OSC fire / follow + limited cue push). */
   | "eos-io"
+  /** Window → MagicQ Follow… (display-only desk reports). */
+  | "magicq-follow"
   /** Window → Art-Net / sACN… (network timecode + thin DMX). */
   | "network-io"
   /** Window → Tempo Track (show / hide tempo lane). */
@@ -982,6 +984,11 @@ function installApplicationMenu(): Electron.Menu {
           label: "Eos I/O…",
           click: (_item, browserWindow) =>
             sendFileAction("eos-io", browserWindow),
+        },
+        {
+          label: "MagicQ Follow…",
+          click: (_item, browserWindow) =>
+            sendFileAction("magicq-follow", browserWindow),
         },
         {
           label: "Art-Net / sACN…",

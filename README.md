@@ -127,6 +127,7 @@ Same React programmer UI in both shells. Intentional Electron-only I/O:
 | **Library MIDI / MSC** | Program actions; **MIDI send needs the desktop app** | Enumerate ports and send (Window → MIDI I/O…) |
 | **grandMA3 Timecode sync** | Bind + plan; **Live MA3 sync needs the desktop app** | OSC command send (Window → grandMA3 Sync…) |
 | **Eos OSC fire / follow** | Bind + plan; **Live Eos send needs the desktop app** | OSC fire, follow, limited label push (Window → Eos I/O…) |
+| **MagicQ follow** | Set up binding and cue macros; **Live MagicQ I/O needs the desktop app** | Shows desk playback and cue reports (Window → MagicQ Follow…) |
 | **Art-Net / sACN timecode** | Destinations editable; **Network timecode needs the desktop app** | UDP listen/send (Window → Art-Net / sACN…) |
 | **Thin DMX send** | Program destinations and cue Pulse / Hold / Clear; **DMX send needs the desktop app** | Art-Net, sACN DMX start code `0x00`, or USB Enttec-class (same Window panel) |
 | **LTC / MTC** | Same Chromium Web Audio + Web MIDI; user permission + **HTTPS/localhost** | Same code; session auto-allows mic/MIDI; no background throttle |
@@ -277,6 +278,21 @@ Sync-critical shows should prefer **one interface** or a **macOS Aggregate Devic
 ### Eos OSC fire / follow
 
 **Window → Eos I/O…** binds the active song’s cues to an Eos cue list (cue numbers match File → Export Eos USITT ASCII). **Fire on playhead** sends public `/eos/cue/<list>/<cue>/fire` when the playhead crosses a bound cue, using the same cue / department arm gates as library OSC. Show Mode still fires armed cues. **Follow** reads desk `/eos/out/active/cue/…` as display only — it does not move the SCD playhead. **Push labels and notes** uses `/eos/set/cue/<list>/<cue>/label` and `/notes`. It does **not** Record looks, write channel levels, create missing cues, or set fade times. File → Export still writes the USITT ASCII scaffold. Dry-run is the default. Show-lock blocks push during an armed show. ShowCueDesigner owns timing; the desk owns looks. This is **not a certified live desk link**. **Web:** Live Eos send needs the desktop app; the browser can still edit the binding.
+
+### MagicQ follow
+
+**Window → MagicQ Follow…** shows what a ChamSys MagicQ desk reports, as display only. It never moves the playhead, changes cue times, or runs desk cues. File → Export MagicQ and timecode are still how cue times reach the desk.
+
+MagicQ reports two different things:
+
+- **Fader levels.** **Request Fader Feedback** sends MagicQ's documented `/feedback/pb`, and the desk then reports levels for playbacks 1–10. Those messages have no cue numbers.
+- **Cues.** A MagicQ cue reports itself only if its Macro field sends OSC. The panel lists the macro for each cue, such as `K/cuedesigner/mq/1/5.1` for cue 5.1 on playback 1. It must be the last command in the field.
+
+Desk cues match one department in the active song, Lighting by default, because cue numbers repeat across departments. If two cues in that department share a number, neither is highlighted.
+
+On MagicQ, use Setup → View Settings → Network to set the OSC transmit IP to this computer and the transmit port to the ShowCueDesigner OSC listen port (default 9000). The desk's OSC receive port is usually 8000. MagicQ PC needs to be unlocked for OSC.
+
+Dry-run is the default. With dry-run off, the panel shows whether the request was sent or failed; UDP cannot confirm that the desk received it. This is **not a certified live desk link**. **Web:** Live MagicQ I/O needs the desktop app.
 
 ## Live OSC (desk GO / record-from-console)
 

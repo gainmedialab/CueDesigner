@@ -5263,6 +5263,149 @@ button kbd {
   }
 }
 
+/* Window → MagicQ Follow… — display-only desk reports. */
+.magicq-follow-panel {
+  position: fixed;
+  top: 5.25rem;
+  right: calc(var(--chrome-pad-x) + 0.5rem);
+  z-index: 46;
+  width: min(36rem, calc(100vw - 2rem));
+  max-height: min(calc(100vh - 6.5rem), 48rem);
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+  padding: 0.65rem 0.75rem 0.8rem;
+  border: 1px solid rgba(61, 139, 253, 0.45);
+  border-radius: 10px;
+  background: #161c26;
+  box-shadow:
+    0 16px 36px rgba(0, 0, 0, 0.55),
+    0 0 0 1px rgba(255, 255, 255, 0.04);
+}
+
+.magicq-follow-panel p {
+  margin: 0;
+  font-size: 0.78rem;
+  line-height: 1.4;
+  color: var(--text-muted);
+}
+
+.magicq-follow-panel section,
+.magicq-follow-panel .magicq-follow-note {
+  flex: none;
+  padding: 0.5rem 0.6rem;
+  border: 1px solid rgba(42, 52, 68, 0.85);
+  border-radius: 8px;
+  background: rgba(14, 18, 24, 0.55);
+}
+
+.magicq-follow-panel section {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+}
+
+.magicq-follow-panel h3 {
+  margin: 0;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+.magicq-follow-now {
+  display: flex;
+  align-items: baseline;
+  gap: 0.75rem;
+  font-size: 0.82rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.magicq-follow-now strong {
+  font-size: 1.25rem;
+}
+
+.magicq-follow-pb {
+  color: var(--text-muted);
+}
+
+.magicq-follow-panel p.magicq-follow-match,
+.magicq-follow-hit td {
+  color: #7dcea0;
+}
+
+.magicq-follow-panel .magicq-follow-warn {
+  color: #e8a84a;
+}
+
+.magicq-follow-fields {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.45rem 0.6rem;
+}
+
+.magicq-follow-fields label {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  font-size: 0.74rem;
+  color: var(--text-muted);
+}
+
+.magicq-follow-fields input,
+.magicq-follow-fields select {
+  width: 100%;
+}
+
+.magicq-follow-fields select {
+  color-scheme: dark;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 0.35rem 0.55rem;
+}
+
+.magicq-follow-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+  font-size: 0.78rem;
+}
+
+.magicq-follow-dry {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  color: var(--text-muted);
+}
+
+.magicq-follow-panel table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.76rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.magicq-follow-panel th,
+.magicq-follow-panel td {
+  text-align: left;
+  padding: 0.22rem 0.3rem;
+  border-bottom: 1px solid rgba(42, 52, 68, 0.7);
+}
+
+.magicq-follow-panel td code {
+  user-select: all;
+}
+
+@media (max-width: 720px) {
+  .magicq-follow-fields {
+    grid-template-columns: 1fr;
+  }
+}
+
 /* Window → Art-Net / sACN… — network timecode + thin Art-Net DMX. */
 .network-io-panel {
   position: fixed;
