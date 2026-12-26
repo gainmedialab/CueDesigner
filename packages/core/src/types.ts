@@ -1,5 +1,6 @@
 import type { AudioIoProjectOverrides } from "./audioIo.js";
 import type { ConsoleTarget, CueConsole } from "./deskPack.js";
+import type { EosBinding } from "./eosSync.js";
 import type { Ma3Binding } from "./ma3Sync.js";
 import type { MidiTarget } from "./midiLibrary.js";
 import type { NetworkIoBinding } from "./networkTimecode.js";
@@ -13,6 +14,7 @@ export type {
   ConsoleTarget,
   CueConsole,
   CueOsc,
+  EosBinding,
   Ma3Binding,
   MidiTarget,
   NetworkIoBinding,
@@ -292,6 +294,11 @@ export interface Project {
    */
   ma3Binding?: Ma3Binding;
   /**
+   * Eos OSC fire / follow + limited cue push.
+   * Absent on legacy files — normalized to defaults on load.
+   */
+  eosBinding?: EosBinding;
+  /**
    * Art-Net / sACN timecode destinations + thin one-universe DMX trigger
    * (Art-Net, sACN start code 0x00, or USB dongle).
    * Absent on legacy files — normalized to defaults on load.
@@ -335,6 +342,7 @@ export interface ProjectView {
   midiTargets?: MidiTarget[];
   defaultMidiTargetId?: string;
   ma3Binding?: Ma3Binding;
+  eosBinding?: EosBinding;
   networkIo?: NetworkIoBinding;
   /** Song this view projects. */
   songId: string;

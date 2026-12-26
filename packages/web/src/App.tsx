@@ -134,6 +134,21 @@ import {
   updateMa3Binding,
   defaultMa3Binding,
   normalizeMa3Binding,
+  updateEosBinding,
+  defaultEosBinding,
+  normalizeEosBinding,
+  bindEosCues,
+  planEosCuePush,
+  planEosFiresForCrossing,
+  canRewriteEosDirectory,
+  parseEosFollowOsc,
+  matchEosFollowToBinding,
+  formatEosFollowStatus,
+  eosFireSkipReason,
+  eosCueFireMessage,
+  eosFireSkipLogLine,
+  EOS_SYNC_WEB,
+  EOS_SHOW_LOCK_BLOCKED,
   updateNetworkIoBinding,
   defaultNetworkIoBinding,
   normalizeNetworkIoBinding,
@@ -157,6 +172,8 @@ import {
   ma3WatcherLuaSource,
   MA3_SYNC_WEB,
   MA3_SHOW_LOCK_BLOCKED,
+  type EosBinding,
+  type EosFirePlan,
   cueOscArmOnlyChange,
   departmentLibraryOscArmed,
   setDepartmentOscArmed,
@@ -308,6 +325,7 @@ import { ConsoleCueInspector } from "./ConsoleCueInspector";
 import { AudioIoPanel } from "./AudioIoPanel";
 import { MidiIoPanel } from "./MidiIoPanel";
 import { Ma3SyncPanel } from "./Ma3SyncPanel";
+import { EosIoPanel } from "./EosIoPanel";
 import { NetworkIoPanel } from "./NetworkIoPanel";
 import {
   hasNetworkTimecodeUdp,
@@ -661,6 +679,8 @@ export function App() {
   const [midiIoPanelOpen, setMidiIoPanelOpen] = useState(false);
   /** Window → grandMA3 Sync… — Timecode-event bind / push / show-lock. */
   const [ma3SyncPanelOpen, setMa3SyncPanelOpen] = useState(false);
+  /** Window → Eos I/O… — OSC fire / follow + limited cue push. */
+  const [eosIoPanelOpen, setEosIoPanelOpen] = useState(false);
   /** Window → Art-Net / sACN… — network timecode destinations + thin DMX. */
   const [networkIoPanelOpen, setNetworkIoPanelOpen] = useState(false);
   const [networkDmxStatus, setNetworkDmxStatus] = useState<string | null>(null);
@@ -675,6 +695,14 @@ export function App() {
   ma3ShowLockedRef.current = ma3ShowLocked;
   const [ma3LastPush, setMa3LastPush] = useState<string | null>(null);
   const [ma3WatcherStatus, setMa3WatcherStatus] = useState<string | null>(null);
+  /** C5 — armed show refuses Eos label/notes push until unlocked. */
+  const [eosShowLocked, setEosShowLocked] = useState(false);
+  const eosShowLockedRef = useRef(eosShowLocked);
+  eosShowLockedRef.current = eosShowLocked;
+  const [eosLastPush, setEosLastPush] = useState<string | null>(null);
+  const [eosLastFire, setEosLastFire] = useState<string | null>(null);
+  const [eosFollowStatus, setEosFollowStatus] = useState<string | null>(null);
+  const [eosFollowCueId, setEosFollowCueId] = useState<string | null>(null);
   const ma3LastBindingsRef = useRef<Ma3CueBinding[]>([]);
   const [libraryMidiInputs, setLibraryMidiInputs] = useState<MidiPortInfo[]>(
     [],
@@ -819,6 +847,8 @@ export function App() {
   midiIoPanelOpenRef.current = midiIoPanelOpen;
   const ma3SyncPanelOpenRef = useRef(ma3SyncPanelOpen);
   ma3SyncPanelOpenRef.current = ma3SyncPanelOpen;
+  const eosIoPanelOpenRef = useRef(eosIoPanelOpen);
+  eosIoPanelOpenRef.current = eosIoPanelOpen;
   const networkIoPanelOpenRef = useRef(networkIoPanelOpen);
   networkIoPanelOpenRef.current = networkIoPanelOpen;
   /** Same visibility rule as File — native Window menu on macOS Electron. */
@@ -834,6 +864,7 @@ export function App() {
     setTimecodePanelOpen(true);
     setMidiIoPanelOpen(false);
     setMa3SyncPanelOpen(false);
+    setEosIoPanelOpen(false);
     setNetworkIoPanelOpen(false);
     setShellDrawer(null);
     setHelpOpen(false);
@@ -848,6 +879,7 @@ export function App() {
     setAudioIoPanelOpen(true);
     setMidiIoPanelOpen(false);
     setMa3SyncPanelOpen(false);
+    setEosIoPanelOpen(false);
     setNetworkIoPanelOpen(false);
     setShellDrawer(null);
     setHelpOpen(false);
@@ -862,6 +894,7 @@ export function App() {
     setMidiIoPanelOpen(true);
     setAudioIoPanelOpen(false);
     setMa3SyncPanelOpen(false);
+    setEosIoPanelOpen(false);
     setNetworkIoPanelOpen(false);
     setShellDrawer(null);
     setHelpOpen(false);
@@ -876,6 +909,7 @@ export function App() {
     setNetworkIoPanelOpen(true);
     void refreshUsbDmxPorts();
     setMa3SyncPanelOpen(false);
+    setEosIoPanelOpen(false);
     setMidiIoPanelOpen(false);
     setAudioIoPanelOpen(false);
     setTimecodePanelOpen(false);
@@ -890,6 +924,23 @@ export function App() {
   /** Window → grandMA3 Sync… — Timecode-event bind / push. */
   const openMa3SyncFromMenu = useCallback(() => {
     setMa3SyncPanelOpen(true);
+    setEosIoPanelOpen(false);
+    setNetworkIoPanelOpen(false);
+    setMidiIoPanelOpen(false);
+    setAudioIoPanelOpen(false);
+    setTimecodePanelOpen(false);
+    setShellDrawer(null);
+    setHelpOpen(false);
+    setDocsHelpOpen(false);
+    setFileMenuOpen(false);
+    setWindowMenuOpen(false);
+    setHelpMenuOpen(false);
+  }, []);
+
+  /** Window → Eos I/O… — fire / follow / limited cue push. */
+  const openEosIoFromMenu = useCallback(() => {
+    setEosIoPanelOpen(true);
+    setMa3SyncPanelOpen(false);
     setNetworkIoPanelOpen(false);
     setMidiIoPanelOpen(false);
     setAudioIoPanelOpen(false);
@@ -1071,6 +1122,7 @@ export function App() {
     outputId: midiOutputId,
   };
   const networkIoBindingRef = useRef(defaultNetworkIoBinding());
+  const eosBindingRef = useRef(defaultEosBinding());
   const audioInputRef = useRef<HTMLInputElement>(null);
   const projectInputRef = useRef<HTMLInputElement>(null);
   const sharePackageInputRef = useRef<HTMLInputElement>(null);
@@ -2419,6 +2471,7 @@ export function App() {
   const enterShowMode = useCallback((reason?: string) => {
     setEditMode("show");
     setMa3ShowLocked(true);
+    setEosShowLocked(true);
     setCopyPanelOpen(false);
     setStatus(
       reason
@@ -2651,6 +2704,12 @@ export function App() {
           setMa3SyncPanelOpen(false);
           return;
         }
+        if (eosIoPanelOpenRef.current) {
+          e.preventDefault();
+          e.stopPropagation();
+          setEosIoPanelOpen(false);
+          return;
+        }
         if (networkIoPanelOpenRef.current) {
           e.preventDefault();
           e.stopPropagation();
@@ -2817,6 +2876,7 @@ export function App() {
       "audio-io",
       "midi-io",
       "ma3-sync",
+      "eos-io",
       "network-io",
       "tempo-track",
       "sections-track",
@@ -4377,6 +4437,13 @@ export function App() {
     ma3LastBindingsRef.current,
   );
 
+  const eosBinding = normalizeEosBinding(
+    project.eosBinding ?? defaultEosBinding(),
+  );
+  eosBindingRef.current = eosBinding;
+  const eosRows = bindEosCues(project, eosBinding);
+  const eosPushPlan = planEosCuePush(project, eosBinding);
+
   const networkIoBinding = normalizeNetworkIoBinding(
     project.networkIo ?? defaultNetworkIoBinding(),
   );
@@ -4550,6 +4617,31 @@ export function App() {
     }
     setMa3ShowLocked(false);
     setStatus("Show-lock unlocked — Timecode-event push allowed.");
+  }, []);
+
+  const patchEosBinding = useCallback((patch: Partial<EosBinding>) => {
+    if (editModeRef.current === "show") {
+      setStatus(showModeBlockedStatus("Eos binding"));
+      return;
+    }
+    setProject((p) => updateEosBinding(p, patch));
+  }, []);
+
+  const lockEosShow = useCallback(() => {
+    setEosShowLocked(true);
+    setStatus("Show-lock on — Eos label push blocked.");
+  }, []);
+
+  const unlockEosShow = useCallback(() => {
+    if (
+      !window.confirm(
+        "Unlock show-lock and allow limited Eos cue push? Labels and notes on the bound list can change. Looks stay on the desk.",
+      )
+    ) {
+      return;
+    }
+    setEosShowLocked(false);
+    setStatus("Show-lock unlocked — Eos label push allowed.");
   }, []);
 
   const downloadMa3Watcher = useCallback(() => {
@@ -4788,6 +4880,108 @@ export function App() {
     setStatus(summary);
   }, [appendOscLog, dispatchOscMessagesToTarget, isDesktopShell]);
 
+  const pushEosCueLabels = useCallback(async () => {
+    if (!canRewriteEosDirectory(eosShowLockedRef.current)) {
+      setStatus(EOS_SHOW_LOCK_BLOCKED);
+      setEosLastPush(EOS_SHOW_LOCK_BLOCKED);
+      return;
+    }
+    const view = projectRef.current;
+    const binding = normalizeEosBinding(view.eosBinding ?? defaultEosBinding());
+    const plan = planEosCuePush(view, binding);
+    const messages = plan.commands.map((c) => c.message);
+    if (!isDesktopShell) {
+      setStatus(EOS_SYNC_WEB);
+      setEosLastPush(
+        `${EOS_SYNC_WEB}. Planned ${messages.length} label/notes messages (not sent).`,
+      );
+      appendOscLog(
+        `[skip] Eos push: ${messages.length} messages — ${EOS_SYNC_WEB}`,
+      );
+      return;
+    }
+    await dispatchOscMessagesToTarget(
+      messages,
+      "Eos push",
+      {
+        host: binding.host,
+        port: binding.port,
+        dryRun: binding.dryRun,
+      },
+      "Eos",
+    );
+    const summary = binding.dryRun
+      ? `Dry-run: planned ${messages.length} Eos label/notes messages (no looks, no Record).`
+      : `Pushed ${messages.length} Eos label/notes messages to ${binding.host}:${binding.port}.`;
+    setEosLastPush(summary);
+    setStatus(summary);
+  }, [appendOscLog, dispatchOscMessagesToTarget, isDesktopShell]);
+
+  const fireEosCuePlan = useCallback(
+    async (plan: Pick<EosFirePlan, "cueLabel" | "message">) => {
+      const binding = eosBindingRef.current;
+      const preview = plan.message.address;
+      if (!isDesktopShell) {
+        const line = `${EOS_SYNC_WEB}. Planned ${preview} (not sent).`;
+        setEosLastFire(line);
+        setStatus(EOS_SYNC_WEB);
+        appendOscLog(
+          `[skip] Eos fire ${plan.cueLabel}: ${preview} — ${EOS_SYNC_WEB}`,
+        );
+        return;
+      }
+      await dispatchOscMessagesToTarget(
+        [plan.message],
+        `Eos fire ${plan.cueLabel}`,
+        {
+          host: binding.host,
+          port: binding.port,
+          dryRun: binding.dryRun,
+        },
+        "Eos",
+      );
+      const summary = binding.dryRun
+        ? `Dry-run: ${preview}`
+        : `Fired ${preview} → ${binding.host}:${binding.port}`;
+      setEosLastFire(summary);
+      setStatus(summary);
+    },
+    [appendOscLog, dispatchOscMessagesToTarget, isDesktopShell],
+  );
+
+  const fireEosNextCue = useCallback(() => {
+    const view = projectRef.current;
+    const binding = normalizeEosBinding(view.eosBinding ?? defaultEosBinding());
+    const t = currentTimeRef.current;
+    const rows = bindEosCues(view, binding);
+    const next = rows.find((r) => r.tAbs >= t - 1e-6) ?? rows[rows.length - 1];
+    if (!next) {
+      setEosLastFire("No bound Eos cue to fire.");
+      setStatus("No bound Eos cue to fire.");
+      return;
+    }
+    const cue = view.cues.find((c) => c.id === next.cueId);
+    if (cue) {
+      const reason = eosFireSkipReason(
+        cue,
+        { ...binding, fireEnabled: true },
+        view.departments,
+        editModeRef.current,
+      );
+      if (reason && reason !== "fire-disabled") {
+        const line = eosFireSkipLogLine(next.label, reason);
+        appendOscLog(line);
+        setEosLastFire(line);
+        setStatus(line);
+        return;
+      }
+    }
+    void fireEosCuePlan({
+      cueLabel: next.label,
+      message: eosCueFireMessage(next.cueList, next.cueNo),
+    });
+  }, [appendOscLog, fireEosCuePlan]);
+
   /** Wing desk-pack path — unchanged behavior, uses shared UDP dispatch. */
   const dispatchConsoleOscMessages = useCallback(
     async (messages: OscMessage[], context: string) => {
@@ -4906,6 +5100,13 @@ export function App() {
         projectRef.current.departments,
         editModeRef.current,
       );
+      const eosCrossing = planEosFiresForCrossing(
+        projectRef.current,
+        prevT,
+        nextT,
+        eosBindingRef.current,
+        editModeRef.current,
+      );
       const libSkips = listLibraryOscSkipsForCrossing(
         cues,
         prevT,
@@ -4919,6 +5120,8 @@ export function App() {
         libPlans.length === 0 &&
         midiPlans.length === 0 &&
         dmxPlans.length === 0 &&
+        eosCrossing.fires.length === 0 &&
+        eosCrossing.skips.length === 0 &&
         libSkips.length === 0
       ) {
         return;
@@ -5000,6 +5203,12 @@ export function App() {
             `[sent] ${context}: ${plan.preview} ch ${plan.channel}=${plan.value}`,
           );
         }
+        for (const skip of eosCrossing.skips) {
+          appendOscLog(eosFireSkipLogLine(skip.cueLabel, skip.reason));
+        }
+        for (const plan of eosCrossing.fires) {
+          await fireEosCuePlan(plan);
+        }
       })();
     },
     [
@@ -5008,6 +5217,7 @@ export function App() {
       dispatchOscMessagesToTarget,
       dispatchLibraryMidi,
       sendNetworkDmx,
+      fireEosCuePlan,
     ],
   );
 
@@ -5016,6 +5226,23 @@ export function App() {
   /** Handle one inbound OSC action (desktop UDP or web CustomEvent test). */
   const handleOscAction = useCallback(
     (address: string, sourceLabel: string, args: OscMessage["args"] = []) => {
+      const eosFollow = parseEosFollowOsc(address, args);
+      if (eosFollow) {
+        const rows = bindEosCues(
+          projectRef.current,
+          normalizeEosBinding(
+            projectRef.current.eosBinding ?? defaultEosBinding(),
+          ),
+        );
+        const matched = matchEosFollowToBinding(eosFollow, rows);
+        const line = formatEosFollowStatus(eosFollow);
+        if (eosFollow.source !== "pending") {
+          setEosFollowStatus(line);
+          setEosFollowCueId(matched?.cueId ?? null);
+        }
+        setOscLastEvent(`${line} (${sourceLabel})`);
+        return;
+      }
       const action = resolveOscAddress(address, {
         recordFromGo: oscPrefsRef.current.recordFromGo,
       });
@@ -5197,15 +5424,20 @@ export function App() {
       );
     });
     const onTest = (ev: Event) => {
-      const detail = (ev as CustomEvent<{ address?: string; packetBase64?: string }>)
-        .detail;
+      const detail = (
+        ev as CustomEvent<{
+          address?: string;
+          packetBase64?: string;
+          args?: OscMessage["args"];
+        }>
+      ).detail;
       if (!detail) return;
       if (typeof detail.packetBase64 === "string") {
         handleOscPacketBytes(base64ToUint8Array(detail.packetBase64), "test");
         return;
       }
       if (typeof detail.address === "string") {
-        handleOscAction(detail.address, "test");
+        handleOscAction(detail.address, "test", detail.args ?? []);
       }
     };
     window.addEventListener("cuedesigner-osc", onTest);
@@ -5310,6 +5542,9 @@ export function App() {
         break;
       case "ma3-sync":
         openMa3SyncFromMenu();
+        break;
+      case "eos-io":
+        openEosIoFromMenu();
         break;
       case "network-io":
         openNetworkIoFromMenu();
@@ -5571,7 +5806,7 @@ export function App() {
                 aria-haspopup="menu"
                 aria-expanded={windowMenuOpen}
                 aria-controls="topbar-window-menu"
-                title="Window menu (Timecode…, Audio I/O…, MIDI I/O…, grandMA3 Sync…, Art-Net / sACN…, Tempo / Sections tracks, Cue Library)"
+                title="Window menu (Timecode…, Audio I/O…, MIDI I/O…, grandMA3 Sync…, Eos I/O…, Art-Net / sACN…, Tempo / Sections tracks, Cue Library)"
                 onClick={() => {
                   setWindowMenuOpen((prev) => !prev);
                   setFileMenuOpen(false);
@@ -5642,6 +5877,19 @@ export function App() {
                       }}
                     >
                       <span>grandMA3 Sync…</span>
+                    </button>
+                  </li>
+                  <li role="none">
+                    <button
+                      type="button"
+                      role="menuitem"
+                      title="Eos OSC fire, follow, and limited cue push"
+                      data-testid="window-eos-io"
+                      onClick={() => {
+                        openEosIoFromMenu();
+                      }}
+                    >
+                      <span>Eos I/O…</span>
                     </button>
                   </li>
                   <li role="none">
@@ -7378,6 +7626,29 @@ export function App() {
         onLock={lockMa3Show}
         onUnlock={unlockMa3Show}
         onDownloadWatcher={downloadMa3Watcher}
+      />
+
+      <EosIoPanel
+        open={eosIoPanelOpen}
+        desktop={isDesktopShell}
+        focused={eosIoPanelOpen}
+        binding={eosBinding}
+        rows={eosRows}
+        showLocked={eosShowLocked}
+        editsLocked={editsLocked}
+        lastPush={eosLastPush}
+        lastFire={eosLastFire}
+        followStatus={eosFollowStatus}
+        followCueId={eosFollowCueId}
+        pushCount={eosPushPlan.commands.length}
+        onClose={() => setEosIoPanelOpen(false)}
+        onBindingChange={patchEosBinding}
+        onPush={() => {
+          void pushEosCueLabels();
+        }}
+        onFireNext={fireEosNextCue}
+        onLock={lockEosShow}
+        onUnlock={unlockEosShow}
       />
 
       <NetworkIoPanel

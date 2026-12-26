@@ -37,6 +37,7 @@
     "test:ltc-mtc-polish": "npm run build -w @cuedesigner/core && node packages/core/scripts/test-ltc-mtc-polish.mjs && node packages/core/scripts/smoke-timecode-io.mjs",
     "test:audio-io": "npm run build -w @cuedesigner/core && node packages/core/scripts/test-audio-io.mjs && node packages/web/scripts/test-audio-io-prefs.mjs && node packages/web/scripts/test-audio-io-ui.mjs",
     "test:ma3-sync": "npm run build -w @cuedesigner/core && node packages/core/scripts/test-ma3-sync.mjs && node packages/web/scripts/test-ma3-sync-ui.mjs",
+    "test:eos-sync": "npm run build -w @cuedesigner/core && node packages/core/scripts/test-eos-sync.mjs && node packages/web/scripts/test-eos-sync-ui.mjs",
     "test:network-timecode": "npm run build -w @cuedesigner/core && node packages/core/scripts/test-network-timecode.mjs && node packages/web/scripts/test-network-timecode-ui.mjs",
     "test:desktop-web-parity": "node packages/web/scripts/test-platform-caps.mjs && npm run test:osc && npm run test:shortcuts",
     "dev:web": "npm run dev -w @cuedesigner/web",

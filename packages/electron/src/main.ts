@@ -101,6 +101,8 @@ type BridgedFileAction =
   | "midi-io"
   /** Window → grandMA3 Sync… (Timecode-event bind / push). */
   | "ma3-sync"
+  /** Window → Eos I/O… (OSC fire / follow + limited cue push). */
+  | "eos-io"
   /** Window → Art-Net / sACN… (network timecode + thin DMX). */
   | "network-io"
   /** Window → Tempo Track (show / hide tempo lane). */
@@ -975,6 +977,11 @@ function installApplicationMenu(): Electron.Menu {
           label: "grandMA3 Sync…",
           click: (_item, browserWindow) =>
             sendFileAction("ma3-sync", browserWindow),
+        },
+        {
+          label: "Eos I/O…",
+          click: (_item, browserWindow) =>
+            sendFileAction("eos-io", browserWindow),
         },
         {
           label: "Art-Net / sACN…",

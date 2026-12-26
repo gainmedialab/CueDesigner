@@ -5108,6 +5108,161 @@ button kbd {
   }
 }
 
+/* Window → Eos I/O… — OSC fire / follow + limited cue push. */
+.eos-io-panel {
+  position: fixed;
+  top: 5.25rem;
+  right: calc(var(--chrome-pad-x) + 0.5rem);
+  z-index: 46;
+  width: min(44rem, calc(100vw - 2rem));
+  max-height: min(88vh, 48rem);
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+  padding: 0.65rem 0.75rem 0.8rem;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: #161c26;
+  box-shadow:
+    0 16px 36px rgba(0, 0, 0, 0.55),
+    0 0 0 1px rgba(255, 255, 255, 0.04);
+}
+
+.eos-io-panel.focused {
+  border-color: rgba(61, 139, 253, 0.45);
+}
+
+.eos-io-lead,
+.eos-io-web-note,
+.eos-io-empty,
+.eos-io-status,
+.eos-io-lock-note {
+  margin: 0;
+  font-size: 0.78rem;
+  line-height: 1.4;
+  color: var(--text-muted);
+}
+
+.eos-io-web-note,
+.eos-io-lock-note {
+  padding: 0.55rem 0.6rem;
+  border: 1px solid rgba(42, 52, 68, 0.85);
+  border-radius: 8px;
+  background: rgba(14, 18, 24, 0.55);
+}
+
+.eos-io-lock-note {
+  color: #e8a84a;
+  border-color: rgba(232, 168, 74, 0.45);
+}
+
+.eos-io-bind,
+.eos-io-map,
+.eos-io-fire,
+.eos-io-follow,
+.eos-io-lock,
+.eos-io-push {
+  padding: 0.5rem 0.6rem;
+  border: 1px solid rgba(42, 52, 68, 0.85);
+  border-radius: 8px;
+  background: rgba(14, 18, 24, 0.55);
+}
+
+.eos-io-bind h3,
+.eos-io-map h3,
+.eos-io-fire h3,
+.eos-io-follow h3,
+.eos-io-lock h3,
+.eos-io-push h3 {
+  margin: 0 0 0.35rem;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+.eos-io-fields {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.45rem 0.6rem;
+}
+
+.eos-io-fields label {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  font-size: 0.74rem;
+  color: var(--text-muted);
+}
+
+.eos-io-fields input[type="text"],
+.eos-io-fields input[type="number"] {
+  width: 100%;
+}
+
+.eos-io-dry {
+  flex-direction: row !important;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.eos-io-map table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.76rem;
+}
+
+.eos-io-map th,
+.eos-io-map td {
+  text-align: left;
+  padding: 0.22rem 0.3rem;
+  border-bottom: 1px solid rgba(42, 52, 68, 0.7);
+}
+
+.eos-io-map tr.eos-io-follow td {
+  color: #7dcea0;
+}
+
+.eos-io-lock-row {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0.35rem 0;
+}
+
+.eos-io-lock-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.12rem 0.45rem;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.eos-io-lock-chip.locked {
+  color: #e8a84a;
+  border: 1px solid rgba(232, 168, 74, 0.5);
+}
+
+.eos-io-lock-chip.open {
+  color: #7dcea0;
+  border: 1px solid rgba(125, 206, 160, 0.45);
+}
+
+.eos-io-push-btn {
+  margin-top: 0.35rem;
+}
+
+@media (max-width: 720px) {
+  .eos-io-fields {
+    grid-template-columns: 1fr;
+  }
+}
+
 /* Window → Art-Net / sACN… — network timecode + thin Art-Net DMX. */
 .network-io-panel {
   position: fixed;
