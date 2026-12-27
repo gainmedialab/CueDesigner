@@ -161,6 +161,21 @@ import {
   applyMagicqFollow,
   formatMagicqFollow,
   type MagicqBinding,
+  DESK_GO_KINDS,
+  DESK_GO_PROFILES,
+  deskGoRows,
+  deskGoSkipText,
+  describeDeskGo,
+  hogGoMessage,
+  normalizeDeskGoBindings,
+  planDeskGoForCrossing,
+  planNextDeskGo,
+  resolveBoundDepartment,
+  updateDeskGoBinding,
+  type DeskGoBinding,
+  type DeskGoKind,
+  type DeskGoPlan,
+  type DeskGoResult,
   type MagicqFollowState,
   type MagicqSendOutcome,
   updateNetworkIoBinding,
@@ -348,6 +363,7 @@ import { MidiIoPanel } from "./MidiIoPanel";
 import { Ma3SyncPanel } from "./Ma3SyncPanel";
 import { EosIoPanel } from "./EosIoPanel";
 import { MagicqFollowPanel } from "./MagicqFollowPanel";
+import { DeskGoPanel, type DeskGoStatus } from "./DeskGoPanel";
 import { NetworkIoPanel } from "./NetworkIoPanel";
 import {
   hasNetworkTimecodeUdp,
@@ -510,6 +526,11 @@ function DeptRowEditIcon({ done }: { done: boolean }) {
     </svg>
   );
 }
+
+const NO_DESK_GO_STATUS: Record<DeskGoKind, DeskGoStatus> = {
+  hog: { last: null, failure: null },
+  avolites: { last: null, failure: null },
+};
 
 export function App() {
   // ── State ──────────────────────────────────────────────────────────
@@ -705,6 +726,8 @@ export function App() {
   const [eosIoPanelOpen, setEosIoPanelOpen] = useState(false);
   /** Window → MagicQ Follow… — display-only desk reports. */
   const [magicqPanelOpen, setMagicqPanelOpen] = useState(false);
+  /** Window → Hog Go… / Avolites Go… — which desk's panel is open. */
+  const [deskGoPanel, setDeskGoPanel] = useState<DeskGoKind | null>(null);
   /** Window → Art-Net / sACN… — network timecode destinations + thin DMX. */
   const [networkIoPanelOpen, setNetworkIoPanelOpen] = useState(false);
   const [networkDmxStatus, setNetworkDmxStatus] = useState<string | null>(null);
@@ -726,6 +749,9 @@ export function App() {
   const [eosLastPush, setEosLastPush] = useState<OscSendStatus | null>(null);
   const [eosLastFire, setEosLastFire] = useState<OscSendStatus | null>(null);
   const [eosDeskCue, setEosDeskCue] = useState<EosFollowMessage | null>(null);
+  const [deskGoStatus, setDeskGoStatus] = useState<
+    Record<DeskGoKind, DeskGoStatus>
+  >(NO_DESK_GO_STATUS);
   const [magicqFollow, setMagicqFollow] = useState<MagicqFollowState>({});
   const magicqFollowRef = useRef<MagicqFollowState>(magicqFollow);
   const magicqFlushRef = useRef<number | null>(null);
@@ -882,6 +908,8 @@ export function App() {
   eosIoPanelOpenRef.current = eosIoPanelOpen;
   const magicqPanelOpenRef = useRef(magicqPanelOpen);
   magicqPanelOpenRef.current = magicqPanelOpen;
+  const deskGoPanelRef = useRef(deskGoPanel);
+  deskGoPanelRef.current = deskGoPanel;
   const networkIoPanelOpenRef = useRef(networkIoPanelOpen);
   networkIoPanelOpenRef.current = networkIoPanelOpen;
   /** Same visibility rule as File — native Window menu on macOS Electron. */
@@ -900,6 +928,7 @@ export function App() {
     setEosIoPanelOpen(false);
     setMagicqPanelOpen(false);
     setNetworkIoPanelOpen(false);
+    setDeskGoPanel(null);
     setShellDrawer(null);
     setHelpOpen(false);
     setDocsHelpOpen(false);
@@ -916,6 +945,7 @@ export function App() {
     setEosIoPanelOpen(false);
     setMagicqPanelOpen(false);
     setNetworkIoPanelOpen(false);
+    setDeskGoPanel(null);
     setShellDrawer(null);
     setHelpOpen(false);
     setDocsHelpOpen(false);
@@ -932,6 +962,7 @@ export function App() {
     setEosIoPanelOpen(false);
     setMagicqPanelOpen(false);
     setNetworkIoPanelOpen(false);
+    setDeskGoPanel(null);
     setShellDrawer(null);
     setHelpOpen(false);
     setDocsHelpOpen(false);
@@ -943,6 +974,7 @@ export function App() {
   /** Window → Art-Net / sACN… — network timecode + thin DMX. */
   const openNetworkIoFromMenu = useCallback(() => {
     setNetworkIoPanelOpen(true);
+    setDeskGoPanel(null);
     void refreshUsbDmxPorts();
     setMa3SyncPanelOpen(false);
     setEosIoPanelOpen(false);
@@ -964,6 +996,7 @@ export function App() {
     setEosIoPanelOpen(false);
     setMagicqPanelOpen(false);
     setNetworkIoPanelOpen(false);
+    setDeskGoPanel(null);
     setMidiIoPanelOpen(false);
     setAudioIoPanelOpen(false);
     setTimecodePanelOpen(false);
@@ -981,6 +1014,7 @@ export function App() {
     setEosIoPanelOpen(false);
     setMa3SyncPanelOpen(false);
     setNetworkIoPanelOpen(false);
+    setDeskGoPanel(null);
     setMidiIoPanelOpen(false);
     setAudioIoPanelOpen(false);
     setTimecodePanelOpen(false);
@@ -996,6 +1030,25 @@ export function App() {
   const openEosIoFromMenu = useCallback(() => {
     setEosIoPanelOpen(true);
     setMagicqPanelOpen(false);
+    setMa3SyncPanelOpen(false);
+    setNetworkIoPanelOpen(false);
+    setDeskGoPanel(null);
+    setMidiIoPanelOpen(false);
+    setAudioIoPanelOpen(false);
+    setTimecodePanelOpen(false);
+    setShellDrawer(null);
+    setHelpOpen(false);
+    setDocsHelpOpen(false);
+    setFileMenuOpen(false);
+    setWindowMenuOpen(false);
+    setHelpMenuOpen(false);
+  }, []);
+
+  /** Window → Hog Go… / Avolites Go… — live Go for one department. */
+  const openDeskGoFromMenu = useCallback((kind: DeskGoKind) => {
+    setDeskGoPanel(kind);
+    setMagicqPanelOpen(false);
+    setEosIoPanelOpen(false);
     setMa3SyncPanelOpen(false);
     setNetworkIoPanelOpen(false);
     setMidiIoPanelOpen(false);
@@ -2772,6 +2825,12 @@ export function App() {
           setMagicqPanelOpen(false);
           return;
         }
+        if (deskGoPanelRef.current) {
+          e.preventDefault();
+          e.stopPropagation();
+          setDeskGoPanel(null);
+          return;
+        }
         if (networkIoPanelOpenRef.current) {
           e.preventDefault();
           e.stopPropagation();
@@ -2940,6 +2999,8 @@ export function App() {
       "ma3-sync",
       "eos-io",
       "magicq-follow",
+      "hog-go",
+      "avolites-go",
       "network-io",
       "tempo-track",
       "sections-track",
@@ -3562,6 +3623,7 @@ export function App() {
     onDiskMediaRef.current.clear();
     mediaSourcesRef.current = sources;
     resetSongTransientState();
+    setDeskGoStatus(NO_DESK_GO_STATUS);
     setActiveDeptId(next.departments[0]?.id ?? "");
     setPlaceDeptIds(next.departments[0]?.id ? [next.departments[0].id] : []);
     docRef.current = next;
@@ -3892,6 +3954,7 @@ export function App() {
     setActiveDeptId(p.departments[0]?.id ?? "");
     setPlaceDeptIds(p.departments[0]?.id ? [p.departments[0].id] : []);
     resetSongTransientState();
+    setDeskGoStatus(NO_DESK_GO_STATUS);
     setStatus("New project created.");
   };
 
@@ -4513,6 +4576,11 @@ export function App() {
   const magicqBinding = normalizeMagicqBinding(project.magicqBinding);
   const magicqRows = magicqCueRows(project, magicqBinding);
 
+  const deskGoBindings = normalizeDeskGoBindings(
+    project.deskGo,
+    project.departments,
+  );
+
   const networkIoBinding = normalizeNetworkIoBinding(
     project.networkIo ?? defaultNetworkIoBinding(),
   );
@@ -4708,6 +4776,23 @@ export function App() {
     setMagicqLastRequest(null);
     setProject((p) => updateMagicqBinding(p, patch));
   }, []);
+
+  const patchDeskGoBinding = useCallback(
+    (kind: DeskGoKind, patch: Partial<DeskGoBinding>) => {
+      if (editModeRef.current === "show") {
+        setStatus(
+          showModeBlockedStatus(`${DESK_GO_PROFILES[kind].name} Go setup`),
+        );
+        return;
+      }
+      setDeskGoStatus((prev) => ({
+        ...prev,
+        [kind]: { ...prev[kind], last: null },
+      }));
+      setProject((p) => updateDeskGoBinding(p, kind, patch));
+    },
+    [],
+  );
 
   const lockEosShow = useCallback(() => {
     setEosShowLocked(true);
@@ -5147,6 +5232,105 @@ export function App() {
     if (message) void fireEosCuePlans([{ cueLabel: next.label, message }]);
   }, [appendOscLog, fireEosCuePlans]);
 
+  const noteDeskGo = useCallback(
+    (kind: DeskGoKind, status: OscSendStatus) => {
+      const entry = { ...status, at: Date.now() };
+      setDeskGoStatus((prev) => ({
+        ...prev,
+        [kind]:
+          status.kind === "failed"
+            ? { last: null, failure: entry }
+            : { ...prev[kind], last: entry },
+      }));
+      setStatus(status.text);
+      appendOscLog(`[${status.kind}] ${status.text}`);
+    },
+    [appendOscLog],
+  );
+
+  /** Send Go for cues crossed together; one status, so a failure shows. */
+  const sendDeskGoPlans = useCallback(
+    async (
+      kind: DeskGoKind,
+      binding: DeskGoBinding,
+      plans: readonly DeskGoPlan[],
+    ) => {
+      if (plans.length === 0) return;
+      const { name, web } = DESK_GO_PROFILES[kind];
+      if (!isDesktopShell) {
+        const cues = plans.map((p) => p.cueNo).join(", ");
+        noteDeskGo(kind, {
+          kind: "planned",
+          text: `${web}. Go for cue ${cues} was not sent.`,
+        });
+        return;
+      }
+      // Handed over together: main runs Titan Gos in order against one deadline,
+      // so a slow desk drops the later cues instead of running them late.
+      const send = async (plan: DeskGoPlan): Promise<DeskGoResult> => {
+        let error: string | null = null;
+        if (kind === "hog") {
+          const report = await dispatchOscMessagesToTarget(
+            [hogGoMessage(plan.cueList, plan.cueNo)],
+            `Hog Go ${plan.cueLabel}`,
+            binding,
+            "Hog",
+          );
+          error = report.failures[0]?.error ?? null;
+        } else if (!binding.dryRun) {
+          try {
+            const result = await window.cueDesktop?.titanGo?.({
+              host: binding.host,
+              port: binding.port,
+              cueList: plan.cueList,
+              cueNo: plan.cueNo,
+            });
+            if (!result) error = "This desktop build cannot reach Titan.";
+            else if (!result.ok) error = result.error;
+          } catch (err) {
+            error = err instanceof Error ? err.message : String(err);
+          }
+          appendOscLog(
+            error
+              ? `[fail] ${name} Go ${plan.cueLabel}: ${error}`
+              : `[sent] ${name} Go ${plan.cueLabel} → ${binding.host}:${binding.port}`,
+          );
+        }
+        return { plan, error };
+      };
+      const results = await Promise.all(plans.map(send));
+      noteDeskGo(kind, describeDeskGo(kind, binding, results));
+    },
+    [appendOscLog, dispatchOscMessagesToTarget, isDesktopShell, noteDeskGo],
+  );
+
+  const sendNextDeskGo = useCallback(
+    (kind: DeskGoKind) => {
+      const view = projectRef.current;
+      const binding = normalizeDeskGoBindings(view.deskGo, view.departments)[
+        kind
+      ];
+      const next = planNextDeskGo(
+        kind,
+        view,
+        currentTimeRef.current,
+        binding,
+        editModeRef.current,
+      );
+      if (next && !("reason" in next)) {
+        void sendDeskGoPlans(kind, binding, [next]);
+        return;
+      }
+      noteDeskGo(kind, {
+        kind: "blocked",
+        text: next
+          ? deskGoSkipText(kind, next)
+          : `${DESK_GO_PROFILES[kind].name} Go not sent: no cue at or after the playhead.`,
+      });
+    },
+    [noteDeskGo, sendDeskGoPlans],
+  );
+
   /** Wing desk-pack path — unchanged behavior, uses shared UDP dispatch. */
   const dispatchConsoleOscMessages = useCallback(
     async (messages: OscMessage[], context: string) => {
@@ -5272,6 +5456,26 @@ export function App() {
         eosBindingRef.current,
         editModeRef.current,
       );
+      // Outside the chain below, so a slow desk or library action cannot hold
+      // these up, and a slow Titan cannot hold up anything else.
+      const deskGo = normalizeDeskGoBindings(
+        projectRef.current.deskGo,
+        projectRef.current.departments,
+      );
+      for (const kind of DESK_GO_KINDS) {
+        const crossing = planDeskGoForCrossing(
+          kind,
+          projectRef.current,
+          prevT,
+          nextT,
+          deskGo[kind],
+          editModeRef.current,
+        );
+        for (const skip of crossing.skips) {
+          appendOscLog(`[skip] ${deskGoSkipText(kind, skip)}`);
+        }
+        void sendDeskGoPlans(kind, deskGo[kind], crossing.plans);
+      }
       const libSkips = listLibraryOscSkipsForCrossing(
         cues,
         prevT,
@@ -5381,6 +5585,7 @@ export function App() {
       dispatchLibraryMidi,
       sendNetworkDmx,
       fireEosCuePlans,
+      sendDeskGoPlans,
     ],
   );
 
@@ -5725,6 +5930,12 @@ export function App() {
       case "magicq-follow":
         openMagicqFromMenu();
         break;
+      case "hog-go":
+        openDeskGoFromMenu("hog");
+        break;
+      case "avolites-go":
+        openDeskGoFromMenu("avolites");
+        break;
       case "network-io":
         openNetworkIoFromMenu();
         break;
@@ -5985,7 +6196,7 @@ export function App() {
                 aria-haspopup="menu"
                 aria-expanded={windowMenuOpen}
                 aria-controls="topbar-window-menu"
-                title="Window menu (Timecode…, Audio I/O…, MIDI I/O…, grandMA3 Sync…, Eos I/O…, MagicQ Follow…, Art-Net / sACN…, Tempo / Sections tracks, Cue Library)"
+                title="Window menu (Timecode…, Audio I/O…, MIDI I/O…, grandMA3 Sync…, Eos I/O…, MagicQ Follow…, Hog Go…, Avolites Go…, Art-Net / sACN…, Tempo / Sections tracks, Cue Library)"
                 onClick={() => {
                   setWindowMenuOpen((prev) => !prev);
                   setFileMenuOpen(false);
@@ -6084,6 +6295,21 @@ export function App() {
                       <span>MagicQ Follow…</span>
                     </button>
                   </li>
+                  {DESK_GO_KINDS.map((kind) => (
+                    <li role="none" key={kind}>
+                      <button
+                        type="button"
+                        role="menuitem"
+                        title={`Run ${DESK_GO_PROFILES[kind].name} cues from the timeline`}
+                        data-testid={`window-${kind}-go`}
+                        onClick={() => {
+                          openDeskGoFromMenu(kind);
+                        }}
+                      >
+                        <span>{DESK_GO_PROFILES[kind].name} Go…</span>
+                      </button>
+                    </li>
+                  ))}
                   <li role="none">
                     <button
                       type="button"
@@ -7866,6 +8092,32 @@ export function App() {
         }}
         onEnableListen={() => patchOscPrefs({ listenEnabled: true })}
       />
+
+      {deskGoPanel ? (
+        <DeskGoPanel
+          key={deskGoPanel}
+          kind={deskGoPanel}
+          desktop={isDesktopShell}
+          binding={deskGoBindings[deskGoPanel]}
+          departments={project.departments}
+          department={resolveBoundDepartment(
+            project.departments,
+            deskGoBindings[deskGoPanel],
+          )}
+          rows={deskGoRows(deskGoPanel, project, deskGoBindings[deskGoPanel])}
+          editsLocked={editsLocked}
+          status={deskGoStatus[deskGoPanel]}
+          onClose={() => setDeskGoPanel(null)}
+          onBindingChange={(patch) => patchDeskGoBinding(deskGoPanel, patch)}
+          onGo={() => sendNextDeskGo(deskGoPanel)}
+          onClearFailure={() =>
+            setDeskGoStatus((prev) => ({
+              ...prev,
+              [deskGoPanel]: { ...prev[deskGoPanel], failure: null },
+            }))
+          }
+        />
+      ) : null}
 
       <NetworkIoPanel
         open={networkIoPanelOpen}
@@ -10286,6 +10538,21 @@ export function App() {
 
       <footer className="footer">
         <span className="footer-status">{status}</span>
+        {DESK_GO_KINDS.map((kind) => {
+          const failure = deskGoStatus[kind].failure;
+          return failure ? (
+            <button
+              key={kind}
+              type="button"
+              className="footer-desk-failure"
+              title={failure.text}
+              data-testid={`footer-${kind}-go-failed`}
+              onClick={() => openDeskGoFromMenu(kind)}
+            >
+              {DESK_GO_PROFILES[kind].name} Go failed
+            </button>
+          ) : null;
+        })}
         <span className="footer-sep" aria-hidden>
           ·
         </span>

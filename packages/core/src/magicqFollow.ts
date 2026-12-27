@@ -16,8 +16,8 @@
 import type { OscArg, OscMessage } from "./osc.js";
 import { normalizeOscAddress } from "./osc.js";
 import {
-  defaultLightingDepartment,
   departmentLibraryOscArmed,
+  resolveBoundDepartment,
 } from "./departments.js";
 import { cueExportName, resolveExportCues } from "./export/helpers.js";
 import { showModeAllowsLibraryOscFire, type AppEditMode } from "./showMode.js";
@@ -137,10 +137,7 @@ export function resolveMagicqDepartment(
   departments: readonly Department[],
   binding: MagicqBinding,
 ): Department | null {
-  if (binding.departmentId) {
-    return departments.find((d) => d.id === binding.departmentId) ?? null;
-  }
-  return defaultLightingDepartment(departments);
+  return resolveBoundDepartment(departments, binding);
 }
 
 /**

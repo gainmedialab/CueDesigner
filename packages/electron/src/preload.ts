@@ -49,6 +49,9 @@ export type CueDesktopFileAction =
   | "eos-io"
   /** Window → MagicQ Follow… */
   | "magicq-follow"
+  /** Window → Hog Go… / Avolites Go… */
+  | "hog-go"
+  | "avolites-go"
   /** Window → Art-Net / sACN… */
   | "network-io"
   /** Window → Tempo Track (show / hide tempo lane). */
@@ -118,6 +121,8 @@ const FILE_ACTIONS = new Set<CueDesktopFileAction>([
   "ma3-sync",
   "eos-io",
   "magicq-follow",
+  "hog-go",
+  "avolites-go",
   "network-io",
   "tempo-track",
   "sections-track",
@@ -256,6 +261,15 @@ contextBridge.exposeInMainWorld("cueDesktop", {
     packetBase64: string;
   }): Promise<{ ok: true } | { ok: false; error: string }> {
     return ipcRenderer.invoke("cue:osc-send", opts);
+  },
+  /** Run one cue in one Avolites Titan cue list (WebAPI, desktop only). */
+  titanGo(opts: {
+    host: string;
+    port: number;
+    cueList: number;
+    cueNo: string;
+  }): Promise<{ ok: true } | { ok: false; error: string }> {
+    return ipcRenderer.invoke("cue:titan-go", opts);
   },
   /** UDP health probe for a project OSC target (desktop only). */
   probeOscTarget(opts: {

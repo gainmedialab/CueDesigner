@@ -5,6 +5,13 @@ import {
 } from "./deskPack.js";
 import { createSeededDepartments } from "./departments.js";
 import {
+  normalizeDeskGoBinding,
+  normalizeDeskGoBindings,
+  type DeskGoBinding,
+  type DeskGoBindings,
+  type DeskGoKind,
+} from "./deskGo.js";
+import {
   defaultEosBinding,
   normalizeEosBinding,
   pinEosDepartment,
@@ -32,6 +39,7 @@ import {
   syncTempoMapPrimaryBpm,
 } from "./tempoMap.js";
 import {
+  type Department,
   PROJECT_SCHEMA_VERSION,
   type MediaRef,
   type Project,
@@ -175,6 +183,7 @@ export function createProject(name = "Untitled Show"): Project {
     ma3Binding: defaultMa3Binding(),
     eosBinding: pinEosDepartment(defaultEosBinding(), departments),
     magicqBinding: defaultMagicqBinding(),
+    deskGo: normalizeDeskGoBindings(undefined, departments),
     networkIo: defaultNetworkIoBinding(),
     songs: [song],
     setlists: [setlist],
@@ -314,6 +323,23 @@ export function updateMagicqBinding<
   const current = normalizeMagicqBinding(project.magicqBinding);
   const next = normalizeMagicqBinding({ ...current, ...patch }, current);
   return touchProject({ ...project, magicqBinding: next });
+}
+
+/** Change one desk's live Go binding (Hog or Avolites). */
+export function updateDeskGoBinding<
+  T extends {
+    deskGo?: DeskGoBindings;
+    departments: Department[];
+    updatedAt: string;
+  },
+>(project: T, kind: DeskGoKind, patch: Partial<DeskGoBinding>): T {
+  const all = normalizeDeskGoBindings(project.deskGo, project.departments);
+  const next = normalizeDeskGoBinding(
+    kind,
+    { ...all[kind], ...patch },
+    all[kind],
+  );
+  return touchProject({ ...project, deskGo: { ...all, [kind]: next } });
 }
 
 /** Replace the project-level Art-Net / sACN I/O binding. */

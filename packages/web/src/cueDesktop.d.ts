@@ -38,6 +38,8 @@ type CueDesktopFileAction =
   | "ma3-sync"
   | "eos-io"
   | "magicq-follow"
+  | "hog-go"
+  | "avolites-go"
   | "network-io"
   | "tempo-track"
   | "sections-track"
@@ -150,6 +152,13 @@ interface CueDesktopBridge {
     host: string;
     port: number;
     packetBase64: string;
+  }): Promise<{ ok: true } | { ok: false; error: string }>;
+  /** Run one cue in one Avolites Titan cue list (desktop only). */
+  titanGo?(opts: {
+    host: string;
+    port: number;
+    cueList: number;
+    cueNo: string;
   }): Promise<{ ok: true } | { ok: false; error: string }>;
   probeOscTarget?(opts: {
     host: string;

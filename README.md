@@ -128,6 +128,7 @@ Same React programmer UI in both shells. Intentional Electron-only I/O:
 | **grandMA3 Timecode sync** | Bind + plan; **Live MA3 sync needs the desktop app** | OSC command send (Window → grandMA3 Sync…) |
 | **Eos OSC fire / follow** | Bind + plan; **Live Eos send needs the desktop app** | OSC fire, follow, limited label push (Window → Eos I/O…) |
 | **MagicQ follow** | Set up binding and cue macros; **Live MagicQ I/O needs the desktop app** | Shows desk playback and cue reports (Window → MagicQ Follow…) |
+| **Hog and Avolites Go** | Set up each desk; **live Go needs the desktop app** | Runs desk cues from the timeline (Window → Hog Go… / Avolites Go…) |
 | **Art-Net / sACN timecode** | Destinations editable; **Network timecode needs the desktop app** | UDP listen/send (Window → Art-Net / sACN…) |
 | **Thin DMX send** | Program destinations and cue Pulse / Hold / Clear; **DMX send needs the desktop app** | Art-Net, sACN DMX start code `0x00`, or USB Enttec-class (same Window panel) |
 | **LTC / MTC** | Same Chromium Web Audio + Web MIDI; user permission + **HTTPS/localhost** | Same code; session auto-allows mic/MIDI; no background throttle |
@@ -293,6 +294,24 @@ Desk cues match one department in the active song, Lighting by default, because 
 On MagicQ, use Setup → View Settings → Network to set the OSC transmit IP to this computer and the transmit port to the ShowCueDesigner OSC listen port (default 9000). The desk's OSC receive port is usually 8000. MagicQ PC needs to be unlocked for OSC.
 
 Dry-run is the default. With dry-run off, the panel shows whether the request was sent or failed; UDP cannot confirm that the desk received it. This is **not a certified live desk link**. **Web:** Live MagicQ I/O needs the desktop app.
+
+### Hog and Avolites Go
+
+File → Export writes the Hog and Avolites cue lists, as before. **Window → Hog Go…** and **Window → Avolites Go…** can then run those cues from the timeline. Each desk is set up for one department, Lighting by default, because cue numbers repeat across departments.
+
+| Desk | What Go sends | Desk setup |
+|------|---------------|------------|
+| **Hog** | OSC over UDP: `/hog/playback/go/0/1.5.1` runs cue 5.1 in cuelist 1 | Setup → Network → right-click the console → Settings → Open Sound Control. Turn on OSC In and match the port (7001 here). |
+| **Avolites Titan** | WebAPI over HTTP, port 4430: checks that the cue exists, sets it as the next cue, then plays the cue list | Titan 12 or later; T1 has no WebAPI. Give the cue list playback a User Number with Set Legend. |
+
+**Go Next Cue** sends the first cue at or after the playhead. **Go on playhead** is off by default; turn it on to send Go as the playhead crosses each cue. Both skip disarmed cues, departments with OSC off, and cue numbers the desk cannot use. Show Mode locks the setup but still sends Go for armed cues. Dry-run is on by default.
+
+A failed Go stays in the panel, with its time, until you clear it. The status bar shows it even when the panel is closed.
+
+- **Hog:** UDP cannot confirm that the desk received the Go. Hog's CSV import numbers cues 1, 2, 3… in time order, so check that desk cue numbers match ShowCueDesigner. Exporting one file per department helps.
+- **Avolites:** if the cue is missing, nothing runs. If Titan does not start the cue within 2 seconds, the Go is dropped. If the cue list is paused, Titan's Play command resumes it instead of running the cue. The Go uses three requests, so avoid pressing Go on the same cue list at the same moment.
+
+This is **not a certified live desk link**, and it has not been tested on a Hog or Avolites desk. It does not read the desk's cue list or record looks. **Web:** live Go needs the desktop app.
 
 ## Live OSC (desk GO / record-from-console)
 
