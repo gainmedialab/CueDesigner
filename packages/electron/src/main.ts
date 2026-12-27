@@ -34,6 +34,7 @@ import {
 } from "./oscUdp";
 import { probeOscTarget } from "./oscTargetProbe";
 import { titanGo } from "./titanGo";
+import { sendRaw } from "./rawSend";
 import {
   sendNetworkPacket,
   setArtNetListen,
@@ -111,6 +112,8 @@ type BridgedFileAction =
   | "avolites-go"
   /** Window → Art-Net / sACN… (network timecode + thin DMX). */
   | "network-io"
+  /** Window → Raw UDP / TCP… (targets for library raw actions). */
+  | "raw-io"
   /** Window → Tempo Track (show / hide tempo lane). */
   | "tempo-track"
   /** Window → Sections Track. */
@@ -590,6 +593,24 @@ function wireOscIpc(): void {
         cueNo: String(raw?.cueNo ?? ""),
       }),
   );
+  ipcMain.handle(
+    "cue:raw-send",
+    async (
+      _event,
+      raw: {
+        transport?: unknown;
+        host?: unknown;
+        port?: unknown;
+        payloadBase64?: unknown;
+      },
+    ) =>
+      sendRaw({
+        transport: String(raw?.transport ?? ""),
+        host: String(raw?.host ?? ""),
+        port: Number(raw?.port),
+        payload: Buffer.from(String(raw?.payloadBase64 ?? ""), "base64"),
+      }),
+  );
   // Sequoia Local Network — re-arm probe + open Privacy settings from OSC UI.
   ipcMain.handle("cue:local-network-probe", (_event, raw?: { force?: unknown }) => {
     probeLocalNetworkAccessOnce({ force: Boolean(raw?.force) });
@@ -1026,6 +1047,11 @@ function installApplicationMenu(): Electron.Menu {
           label: "Art-Net / sACN…",
           click: (_item, browserWindow) =>
             sendFileAction("network-io", browserWindow),
+        },
+        {
+          label: "Raw UDP / TCP…",
+          click: (_item, browserWindow) =>
+            sendFileAction("raw-io", browserWindow),
         },
         {
           label: "Tempo Track",

@@ -41,6 +41,7 @@ type CueDesktopFileAction =
   | "hog-go"
   | "avolites-go"
   | "network-io"
+  | "raw-io"
   | "tempo-track"
   | "sections-track"
   | "osc-log"
@@ -159,6 +160,13 @@ interface CueDesktopBridge {
     port: number;
     cueList: number;
     cueNo: string;
+  }): Promise<{ ok: true } | { ok: false; error: string }>;
+  /** Send one raw UDP datagram or TCP payload (desktop only). */
+  sendRaw?(opts: {
+    transport: "udp" | "tcp";
+    host: string;
+    port: number;
+    payloadBase64: string;
   }): Promise<{ ok: true } | { ok: false; error: string }>;
   probeOscTarget?(opts: {
     host: string;

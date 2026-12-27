@@ -7,6 +7,7 @@ import type { MagicqBinding } from "./magicqFollow.js";
 import type { MidiTarget } from "./midiLibrary.js";
 import type { NetworkIoBinding } from "./networkTimecode.js";
 import type { CueOsc, OscTarget } from "./oscLibrary.js";
+import type { RawTarget } from "./rawLibrary.js";
 
 /** Schema version for project migrations. */
 export const PROJECT_SCHEMA_VERSION = 2 as const;
@@ -22,6 +23,7 @@ export type {
   MidiTarget,
   NetworkIoBinding,
   OscTarget,
+  RawTarget,
 };
 
 export type FrameRate =
@@ -68,9 +70,9 @@ export interface Department {
   /** Soft-deleted departments keep cues but hide from UI */
   archived?: boolean;
   /**
-   * Library OSC / MIDI / DMX arm for this department.
+   * Library OSC / MIDI / DMX / raw arm for this department.
    * Absent / true → armed (library cues on this track may fire).
-   * false → skip library OSC, MIDI, and DMX for every cue on this department.
+   * false → skip library OSC, MIDI, DMX, and raw for every cue on this department.
    * Wing console fire is unchanged.
    */
   oscArmed?: boolean;
@@ -97,7 +99,7 @@ export interface Cue {
    */
   console?: CueConsole;
   /**
-   * Optional personal-library OSC / MIDI / DMX binding (actionId + target / overrides).
+   * Optional personal-library OSC / MIDI / DMX / raw binding (actionId + target / overrides).
    * Break-link stores a detached snapshot on the cue.
    */
   osc?: CueOsc;
@@ -292,6 +294,13 @@ export interface Project {
   /** Preferred MidiTarget.id when a MIDI cue omits targetId. */
   defaultMidiTargetId?: string;
   /**
+   * UDP / TCP destinations for personal-library raw actions.
+   * Absent on legacy files — normalized to [].
+   */
+  rawTargets?: RawTarget[];
+  /** Preferred RawTarget.id when a raw cue omits targetId. */
+  defaultRawTargetId?: string;
+  /**
    * grandMA3 Timecode-event sync binding (pool slots + OSC host).
    * Absent on legacy files — normalized to defaults on load.
    */
@@ -354,6 +363,8 @@ export interface ProjectView {
   defaultOscTargetId?: string;
   midiTargets?: MidiTarget[];
   defaultMidiTargetId?: string;
+  rawTargets?: RawTarget[];
+  defaultRawTargetId?: string;
   ma3Binding?: Ma3Binding;
   eosBinding?: EosBinding;
   magicqBinding?: MagicqBinding;

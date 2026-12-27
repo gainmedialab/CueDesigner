@@ -378,6 +378,8 @@ export function projectViewForSong(
     defaultOscTargetId: project.defaultOscTargetId,
     midiTargets: project.midiTargets,
     defaultMidiTargetId: project.defaultMidiTargetId,
+    rawTargets: project.rawTargets,
+    defaultRawTargetId: project.defaultRawTargetId,
     ma3Binding: project.ma3Binding,
     eosBinding: project.eosBinding,
     magicqBinding: project.magicqBinding,
@@ -499,6 +501,8 @@ export function applyProjectView(
     project.defaultOscTargetId === view.defaultOscTargetId &&
     project.midiTargets === view.midiTargets &&
     project.defaultMidiTargetId === view.defaultMidiTargetId &&
+    project.rawTargets === view.rawTargets &&
+    project.defaultRawTargetId === view.defaultRawTargetId &&
     project.ma3Binding === view.ma3Binding &&
     project.eosBinding === view.eosBinding &&
     project.magicqBinding === view.magicqBinding &&
@@ -518,6 +522,8 @@ export function applyProjectView(
     defaultOscTargetId: view.defaultOscTargetId,
     midiTargets: view.midiTargets,
     defaultMidiTargetId: view.defaultMidiTargetId,
+    rawTargets: view.rawTargets,
+    defaultRawTargetId: view.defaultRawTargetId,
     ma3Binding: view.ma3Binding,
     eosBinding: view.eosBinding,
     magicqBinding: view.magicqBinding,

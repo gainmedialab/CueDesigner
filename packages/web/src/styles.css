@@ -4960,6 +4960,29 @@ button kbd {
   gap: 0.35rem;
 }
 
+.raw-io-target-row input[type="text"] {
+  width: 8.5rem;
+}
+
+.raw-io-target-row .raw-io-port input {
+  width: 4.5rem;
+}
+
+.raw-io-target-row select {
+  min-width: 0;
+}
+
+.raw-io-failure {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+}
+
+.raw-io-failure p {
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+
 @media (max-width: 720px) {
   .midi-io-ports {
     grid-template-columns: 1fr;

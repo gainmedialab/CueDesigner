@@ -131,6 +131,7 @@ Same React programmer UI in both shells. Intentional Electron-only I/O:
 | **Hog and Avolites Go** | Set up each desk; **live Go needs the desktop app** | Runs desk cues from the timeline (Window → Hog Go… / Avolites Go…) |
 | **Art-Net / sACN timecode** | Destinations editable; **Network timecode needs the desktop app** | UDP listen/send (Window → Art-Net / sACN…) |
 | **Thin DMX send** | Program destinations and cue Pulse / Hold / Clear; **DMX send needs the desktop app** | Art-Net, sACN DMX start code `0x00`, or USB Enttec-class (same Window panel) |
+| **Library raw UDP / TCP** | Program actions and targets; **Raw UDP / TCP send needs the desktop app** | UDP or TCP send (Window → Raw UDP / TCP…) |
 | **LTC / MTC** | Same Chromium Web Audio + Web MIDI; user permission + **HTTPS/localhost** | Same code; session auto-allows mic/MIDI; no background throttle |
 | **Show Mode / exports / tempo MIDI / cue #** | Shared | Shared |
 
@@ -270,6 +271,12 @@ Sync-critical shows should prefer **one interface** or a **macOS Aggregate Devic
 
 **Thin DMX send** is one universe and one trigger channel (Pulse / Hold / Clear). Output can be Art-Net OpDmx, sACN DMX (ANSI E1.31 start code `0x00`, not ETC timecode `0xD5`), or a desktop USB dongle (Open DMX or DMX USB Pro). Dry-run is the default. Cue library actions can fire the same trigger with the library OSC / MIDI arm gates. Show Mode still fires armed DMX cues. This is not a lighting programmer or fixture patch, and not a multi-universe desk. **Web:** destinations and cue actions stay editable; **DMX send needs the desktop app**.
 
+### Raw UDP / TCP (advanced)
+
+For devices that OSC, MIDI, and DMX do not cover. A raw library action (`action.kind` `raw`) holds the exact bytes: text with an optional CR / LF ending, or hex, up to 1400 bytes. **Window → Raw UDP / TCP…** holds the project targets (UDP or TCP, host, port) saved in the `.socd`. New targets start in Dry-run. The same **Armed** / department **OSC on** gates as library OSC apply, and Show Mode still fires armed cues.
+
+TCP opens a connection for each send, then closes it; replies are ignored. UDP cannot confirm delivery. If a target is removed, its cues send nothing until you choose another. A send that cannot start within 2 seconds is dropped, not sent late. A failed send stays in the footer until you clear it. This is **not a certified live device link**. Do not use it to arm or fire pyro or SFX. **Web:** Raw UDP / TCP send needs the desktop app.
+
 ### grandMA3 Timecode-event sync
 
 **Window → grandMA3 Sync…** binds the active song’s cues to grandMA3 sequences (one per department, same grouping as the macro export) and a Timecode pool. **Push Timecode events** sends create / move / label commands on the existing OSC path (`/gma3/cmd` by default). It does **not** reorder Sequence cues. File → Export still writes the grandMA3 macro for first-time desk scaffold. ShowCueDesigner owns timing; the desk owns looks. This is **not a certified live desk link**.
@@ -353,9 +360,9 @@ Tiny samples: [`packages/core/fixtures/osc-library-import.sample.json`](packages
 
 ## OSC arm + target health
 
-Cue Inspector **Armed** and each department **OSC on / OSC off** skip **library** OSC and MIDI (`armed` / `oscArmed` absent means armed). Wing console fire is unchanged.
+Cue Inspector **Armed** and each department **OSC on / OSC off** skip **library** OSC, MIDI, DMX, and raw sends (`armed` / `oscArmed` absent means armed). Wing console fire is unchanged.
 
-Show Mode still locks programming edits. Armed library OSC and MIDI still fire in Show Mode, matching Wing console operate behavior. Cue and department arm stay editable in Show Mode so an operator can disarm without exiting.
+Show Mode still locks programming edits. Armed library OSC, MIDI, DMX, and raw still fire in Show Mode, matching Wing console operate behavior. Cue and department arm stay editable in Show Mode so an operator can disarm without exiting.
 
 OSC Wing → **Targets** → **Probe** is a desktop UDP send check. Most OSC devices never reply, so **Send OK** means the datagram left this machine, not that the desk received it. A failed send shows **Unreachable** and the last error. Web shows that the probe needs the desktop app.
 

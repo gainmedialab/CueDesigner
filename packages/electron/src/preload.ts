@@ -54,6 +54,8 @@ export type CueDesktopFileAction =
   | "avolites-go"
   /** Window → Art-Net / sACN… */
   | "network-io"
+  /** Window → Raw UDP / TCP… */
+  | "raw-io"
   /** Window → Tempo Track (show / hide tempo lane). */
   | "tempo-track"
   /** Window → Sections Track. */
@@ -124,6 +126,7 @@ const FILE_ACTIONS = new Set<CueDesktopFileAction>([
   "hog-go",
   "avolites-go",
   "network-io",
+  "raw-io",
   "tempo-track",
   "sections-track",
   "osc-log",
@@ -270,6 +273,15 @@ contextBridge.exposeInMainWorld("cueDesktop", {
     cueNo: string;
   }): Promise<{ ok: true } | { ok: false; error: string }> {
     return ipcRenderer.invoke("cue:titan-go", opts);
+  },
+  /** Send one raw UDP datagram or TCP payload to a project target. */
+  sendRaw(opts: {
+    transport: "udp" | "tcp";
+    host: string;
+    port: number;
+    payloadBase64: string;
+  }): Promise<{ ok: true } | { ok: false; error: string }> {
+    return ipcRenderer.invoke("cue:raw-send", opts);
   },
   /** UDP health probe for a project OSC target (desktop only). */
   probeOscTarget(opts: {

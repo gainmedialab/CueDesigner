@@ -6,6 +6,7 @@ import { normalizeEosBinding, pinEosDepartment } from "./eosSync.js";
 import { normalizeMa3Binding } from "./ma3Sync.js";
 import { normalizeMagicqBinding } from "./magicqFollow.js";
 import { normalizeMidiTargets } from "./midiLibrary.js";
+import { normalizeRawTargets } from "./rawLibrary.js";
 import { normalizeNetworkIoBinding } from "./networkTimecode.js";
 import {
   normalizeCueOsc,
@@ -226,6 +227,17 @@ function songNameFromMedia(media: MediaRef | null, fallback: string): string {
   return base || fallback;
 }
 
+function rawTargetFields(
+  raw: Record<string, unknown>,
+): Pick<Project, "rawTargets" | "defaultRawTargetId"> {
+  const rawTargets = normalizeRawTargets(raw.rawTargets);
+  const chosen = rawTargets.find((t) => t.id === raw.defaultRawTargetId);
+  return {
+    rawTargets,
+    ...(chosen ? { defaultRawTargetId: chosen.id } : {}),
+  };
+}
+
 /**
  * Lossless v1 → v2 migration: the single song's media / cues / sections /
  * timing / `showTcOffsetSec` move onto `songs[0]`, and a Default Setlist
@@ -272,6 +284,7 @@ export function migrateProjectV1ToV2(raw: Record<string, unknown>): Project {
     ...(defaultOscTargetId ? { defaultOscTargetId } : {}),
     midiTargets,
     ...(defaultMidiTargetId ? { defaultMidiTargetId } : {}),
+    ...rawTargetFields(raw),
     ma3Binding: normalizeMa3Binding(raw.ma3Binding),
     eosBinding: pinEosDepartment(
       normalizeEosBinding(raw.eosBinding),
@@ -412,6 +425,7 @@ function normalizeProjectV2(raw: Record<string, unknown>): Project {
     )
       ? { defaultMidiTargetId: raw.defaultMidiTargetId as string }
       : {}),
+    ...rawTargetFields(raw),
     ma3Binding: normalizeMa3Binding(raw.ma3Binding),
     eosBinding: pinEosDepartment(
       normalizeEosBinding(raw.eosBinding),
