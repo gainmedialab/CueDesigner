@@ -238,6 +238,20 @@ export function bindEosCues(
   });
 }
 
+/** Bound cues that share one Eos cue, in show order. Display only. */
+export function eosSharedCueNumbers(
+  rows: readonly EosCueBinding[],
+): { cueNo: string; rows: EosCueBinding[] }[] {
+  const byNumber = new Map<string, EosCueBinding[]>();
+  for (const row of rows) {
+    if (!row.cueNo) continue;
+    byNumber.set(row.cueNo, [...(byNumber.get(row.cueNo) ?? []), row]);
+  }
+  return [...byNumber]
+    .filter(([, shared]) => shared.length > 1)
+    .map(([cueNo, shared]) => ({ cueNo, rows: shared }));
+}
+
 /** Public Eos fire address, or null when the cue number is not an Eos one. */
 export function eosCueFireAddress(
   cueList: number,

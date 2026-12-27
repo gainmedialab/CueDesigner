@@ -5085,6 +5085,16 @@ export function App() {
       binding,
       ma3LastBindingsRef.current,
     );
+    for (const row of plan.bindings) {
+      if (row.cueNo) continue;
+      appendOscLog(`[skip] MA3 TC ${row.label}: not a grandMA3 cue number`);
+    }
+    if (messages.length === 0) {
+      const text = "No grandMA3 cues to push.";
+      setStatus(text);
+      setMa3LastPush({ kind: "blocked", text });
+      return;
+    }
     if (!isDesktopShell) {
       setStatus(MA3_SYNC_WEB);
       setMa3LastPush({

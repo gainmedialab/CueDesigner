@@ -35,6 +35,7 @@ assert.match(panel, /does not send OSC|EOS_SYNC_WEB/);
 
 assert.match(panel, /eos-io-department"/);
 assert.match(panel, /EOS_DEPARTMENT_MISSING/);
+assert.match(panel, /eos-io-shared-numbers/);
 
 // Fire and push lines come from the send report, never straight from dispatch.
 const ma3Panel = read("packages/web/src/Ma3SyncPanel.tsx");

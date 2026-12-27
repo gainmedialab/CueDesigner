@@ -14,6 +14,7 @@ import {
   EOS_SHOW_LOCK_BLOCKED,
   EOS_SYNC_UNCERTIFIED,
   EOS_SYNC_WEB,
+  eosSharedCueNumbers,
 } from "@cuedesigner/core";
 
 export interface EosIoPanelProps {
@@ -86,6 +87,8 @@ export function EosIoPanel({
   if (!open) return null;
 
   const bindDisabled = editsLocked;
+  const shared = eosSharedCueNumbers(rows);
+  const sharedNumbers = new Set(shared.map((s) => s.cueNo));
 
   return (
     <div
@@ -235,6 +238,24 @@ export function EosIoPanel({
 
       <section className="eos-io-map" data-testid="eos-io-map">
         <h3>Cue map</h3>
+        {shared.length > 0 ? (
+          <div
+            role="alert"
+            className="eos-io-status io-status-warn"
+            data-testid="eos-io-shared-numbers"
+          >
+            {shared.map((s) => (
+              <p key={s.cueNo}>
+                Eos cue {s.cueNo} is used by {s.rows.length} cues:{" "}
+                {s.rows.map((r) => r.label).join(", ")}.
+              </p>
+            ))}
+            <p>
+              Each of them fires the same Eos cue, and label push keeps only the
+              last label. Renumber them if they should be different Eos cues.
+            </p>
+          </div>
+        ) : null}
         {!department ? (
           <p className="eos-io-empty">Choose a department to list its cues.</p>
         ) : rows.length === 0 ? (
@@ -258,9 +279,15 @@ export function EosIoPanel({
                   className={followCueId === r.cueId ? "eos-io-follow" : undefined}
                 >
                   <td>{r.label}</td>
-                  <td>
+                  <td
+                    className={
+                      !r.cueNo || sharedNumbers.has(r.cueNo)
+                        ? "io-status-warn"
+                        : undefined
+                    }
+                  >
                     {r.cueNo
-                      ? `List ${r.cueList} Cue ${r.cueNo}`
+                      ? `List ${r.cueList} Cue ${r.cueNo}${sharedNumbers.has(r.cueNo) ? " (shared)" : ""}`
                       : "Not an Eos cue number"}
                   </td>
                   <td>{r.eventTimeSec.toFixed(3)}s</td>
