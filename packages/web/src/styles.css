@@ -5174,6 +5174,14 @@ button kbd {
   overflow-wrap: anywhere;
 }
 
+.eos-io-map div.io-status-warn {
+  margin-bottom: 0.4rem;
+}
+
+.eos-io-map .io-status-warn p {
+  margin: 0;
+}
+
 .eos-io-bind,
 .eos-io-map,
 .eos-io-fire,

@@ -18,6 +18,7 @@ import {
   deserializeProject,
   exportGrandMA3,
   isMa3SequenceReorderCommand,
+  ma3CueNumber,
   ma3CommandToOscMessage,
   ma3WatcherLuaSource,
   normalizeMa3Binding,
@@ -157,6 +158,62 @@ const binding = defaultMa3Binding();
   const osc = ma3CommandToOscMessage('Set 1 "TIME" "10.000"', binding);
   assert.equal(osc.address, "/gma3/cmd");
   assert.equal(osc.args[0]?.type, "s");
+}
+
+// --- only grandMA3 cue numbers are pushed ---
+{
+  for (const [raw, expected] of [
+    ["5", "5"],
+    ["5.10", "5.1"],
+    ["0.001", "0.001"],
+    ["9999.999", "9999.999"],
+    ["5A", null],
+    ["A5", null],
+    ["5,1", null],
+    ["10000", null],
+    ["0", null],
+    ["", null],
+  ]) {
+    assert.equal(ma3CueNumber(raw), expected, `ma3CueNumber(${raw})`);
+  }
+
+  const cue = (id, cueNoDept, tAbs) => ({
+    ...createCue({ id, tAbs, departmentId: lighting.id, cueNoDept: "1", label: id }),
+    cueNoDept,
+  });
+  const withMiddle = (cueNoDept) => ({
+    ...project,
+    cues: [cue("one", "1", 1), cue("odd", cueNoDept, 2), cue("six", "6", 3)],
+  });
+  const full = planMa3TimecodeSync(withMiddle("2"), binding).commands;
+  // `A5` used to be pushed as cue 2, its position in the list.
+  for (const cueNoDept of ["5A", "A5", "", "10000"]) {
+    const odd = planMa3TimecodeSync(withMiddle(cueNoDept), binding);
+    assert.equal(odd.bindings[1].cueNo, null);
+    // The other cues keep their event slots, so they match the export macro.
+    assert.deepEqual(
+      odd.commands,
+      full.filter((c) => c.cueId !== "odd"),
+    );
+    const only = planMa3TimecodeSync(
+      { ...project, cues: [cue("odd", cueNoDept, 2)] },
+      binding,
+    );
+    assert.deepEqual(only.commands, []);
+    // Once renumbered, a cue that was never pushed is new to the desk.
+    const fixed = planMa3TimecodeSync(withMiddle("2"), binding, odd.bindings);
+    assert.ok(
+      fixed.commands
+        .filter((c) => c.cueId === "odd")
+        .every((c) => c.op === "create"),
+    );
+  }
+
+  // The export keeps the number as typed.
+  assert.match(
+    exportGrandMA3(withMiddle("5A"))[0].content,
+    /Sequence 1 Cue 5A/,
+  );
 }
 
 assert.equal(isMa3SequenceReorderCommand("Move Sequence 1 Cue 2 At 3"), true);

@@ -31,6 +31,8 @@ assert.match(panel, /Show-lock/);
 assert.match(panel, /does not\s+reorder Sequence cues/);
 assert.match(panel, /Download watcher plugin/);
 assert.match(panel, /grandMA3 macro/);
+assert.match(panel, /Not a grandMA3 cue number/);
+assert.match(panel, /ma3-sync-skipped/);
 
 const help = read("packages/web/src/helpContent.ts");
 assert.match(help, /grandMA3 Sync/);

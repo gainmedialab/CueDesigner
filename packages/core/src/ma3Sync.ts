@@ -13,11 +13,8 @@
 
 import type { OscArg, OscMessage } from "./osc.js";
 import { normalizeOscAddress } from "./osc.js";
-import {
-  cueExportName,
-  deskCueNumber,
-  resolveExportCues,
-} from "./export/helpers.js";
+import { eosCueNumber } from "./eosSync.js";
+import { cueExportName, resolveExportCues } from "./export/helpers.js";
 import type { Cue, ProjectView } from "./types.js";
 
 /** Public grandMA3 OSC input: command-line string on this address. */
@@ -67,8 +64,8 @@ export interface Ma3CueBinding {
   departmentId: string;
   departmentName: string;
   sequenceIndex: number;
-  /** Desk cue number on the sequence (same as export). */
-  cueNo: string;
+  /** Desk cue number, or null when the SCD number is not a grandMA3 one. */
+  cueNo: string | null;
   /** 1-based Timecode track (one track per sequence group). */
   track: number;
   /** 1-based Timecode event index on that track. */
@@ -169,8 +166,18 @@ function maQuote(value: string): string {
 }
 
 /**
+ * Canonical grandMA3 cue number, or null when the desk cannot use it. The
+ * grandMA3 manual ("Cue Keyword") gives the same 0.001–9999.999 as Eos.
+ */
+export function ma3CueNumber(raw: string): string | null {
+  return eosCueNumber(raw);
+}
+
+/**
  * C1 — map SCD cues to MA3 sequences + Timecode events.
  * Grouping matches grandMA3 export: one sequence per department with cues.
+ * A cue without a usable number keeps its event slot, so the other cues still
+ * line up with the events that the export macro created.
  */
 export function bindMa3Cues(
   project: ProjectView,
@@ -204,7 +211,7 @@ export function bindMa3Cues(
   groups.forEach((g, gi) => {
     const track = gi + 1;
     g.cues.forEach((r, i) => {
-      const cueNo = deskCueNumber(r.cue, i + 1);
+      const cueNo = ma3CueNumber(r.cue.cueNoDept ?? "");
       out.push({
         cueId: r.cue.id,
         departmentId: r.cue.departmentId,
@@ -251,12 +258,15 @@ export function planMa3TimecodeSync(
 ): Ma3TimecodePlan {
   const b = normalizeMa3Binding(binding);
   const bindings = bindMa3Cues(project, b);
-  const prevByCue = new Map(previous.map((p) => [p.cueId, p]));
+  const sendable = bindings.filter((row) => row.cueNo);
+  const prevByCue = new Map(
+    previous.filter((p) => p.cueNo).map((p) => [p.cueId, p]),
+  );
   const commands: Ma3TimecodeCommand[] = [];
   const slot = b.timecodePoolSlot;
   const poolName = pool(b);
 
-  if (bindings.length === 0) {
+  if (sendable.length === 0) {
     return { bindings, commands, sequenceReorderCommands: [] };
   }
 
@@ -266,7 +276,7 @@ export function planMa3TimecodeSync(
     command: `Store DataPool "${poolName}" Timecode ${slot} /Merge`,
   });
 
-  for (const row of bindings) {
+  for (const row of sendable) {
     const prev = prevByCue.get(row.cueId);
     const nav = navToEvent(b, row);
     const isNew = !prev;
