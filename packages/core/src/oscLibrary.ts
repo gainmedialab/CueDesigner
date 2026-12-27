@@ -1592,7 +1592,7 @@ export function planCueLibraryRawFire(
       ok: false,
       error: cue.osc.targetId
         ? "Its raw target was removed. Choose one in the cue Inspector."
-        : "Add a target in Window → Raw UDP / TCP….",
+        : "It has no raw target. Add one in Window → Raw UDP / TCP…",
     };
   }
   return { ...base, ok: true, target, bytes: encoded.bytes };

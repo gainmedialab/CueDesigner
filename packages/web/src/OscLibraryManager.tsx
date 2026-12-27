@@ -650,9 +650,10 @@ export function OscLibraryManager({
                     {formatRawActionPreview(rawDraft)}
                   </p>
                   <p className="console-inspector-hint">
-                    Advanced. These exact bytes go to the cue’s target in Window
-                    → Raw UDP / TCP…. Text is sent as typed, so \r and \n are
-                    not converted. Send needs the desktop app.
+                    Advanced. Sends these exact bytes to the target chosen on the
+                    cue. Text is sent as typed, so \r and \n are not converted.
+                    Set up targets in Window → Raw UDP / TCP… Send needs the
+                    desktop app.
                   </p>
                 </div>
               ) : null}

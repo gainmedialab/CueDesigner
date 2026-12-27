@@ -4983,6 +4983,11 @@ button kbd {
   overflow-wrap: anywhere;
 }
 
+.raw-io-failure button {
+  padding: 0.3rem 0.6rem;
+  font-size: 0.78rem;
+}
+
 @media (max-width: 720px) {
   .midi-io-ports {
     grid-template-columns: 1fr;
