@@ -36,6 +36,11 @@ import { probeOscTarget } from "./oscTargetProbe";
 import { titanGo } from "./titanGo";
 import { sendRaw } from "./rawSend";
 import {
+  getCompanionRemoteStatus,
+  startCompanionRemote,
+  stopCompanionRemote,
+} from "./companionRemote";
+import {
   sendNetworkPacket,
   setArtNetListen,
   setSacnListen,
@@ -114,6 +119,8 @@ type BridgedFileAction =
   | "network-io"
   /** Window → Raw UDP / TCP… (targets for library raw actions). */
   | "raw-io"
+  /** Window → Companion Remote… (transport-only OSC listener). */
+  | "companion-remote"
   /** Window → Tempo Track (show / hide tempo lane). */
   | "tempo-track"
   /** Window → Sections Track. */
@@ -611,6 +618,32 @@ function wireOscIpc(): void {
         payload: Buffer.from(String(raw?.payloadBase64 ?? ""), "base64"),
       }),
   );
+  // Companion Remote: these are the only ways the listener starts or stops.
+  const toWindows = (channel: string, payload: unknown) => {
+    for (const win of BrowserWindow.getAllWindows()) {
+      if (!win.isDestroyed()) win.webContents.send(channel, payload);
+    }
+  };
+  ipcMain.handle("cue:companion-remote-status", () =>
+    getCompanionRemoteStatus(),
+  );
+  ipcMain.handle(
+    "cue:companion-remote-start",
+    (
+      _event,
+      raw: { scope?: unknown; port?: unknown; allowedIp?: unknown },
+    ) =>
+      startCompanionRemote(
+        {
+          scope: String(raw?.scope ?? "") as "local" | "network",
+          port: Number(raw?.port),
+          allowedIp: String(raw?.allowedIp ?? ""),
+        },
+        (event) => toWindows("cue:companion-remote-event", event),
+        (status) => toWindows("cue:companion-remote-changed", status),
+      ),
+  );
+  ipcMain.handle("cue:companion-remote-stop", () => stopCompanionRemote());
   // Sequoia Local Network — re-arm probe + open Privacy settings from OSC UI.
   ipcMain.handle("cue:local-network-probe", (_event, raw?: { force?: unknown }) => {
     probeLocalNetworkAccessOnce({ force: Boolean(raw?.force) });
@@ -1052,6 +1085,11 @@ function installApplicationMenu(): Electron.Menu {
           label: "Raw UDP / TCP…",
           click: (_item, browserWindow) =>
             sendFileAction("raw-io", browserWindow),
+        },
+        {
+          label: "Companion Remote…",
+          click: (_item, browserWindow) =>
+            sendFileAction("companion-remote", browserWindow),
         },
         {
           label: "Tempo Track",
@@ -1579,6 +1617,7 @@ app.whenReady().then(() => {
 
 app.on("window-all-closed", () => {
   shutdownOscUdp();
+  stopCompanionRemote();
   shutdownNetworkUdp();
   shutdownUsbDmx();
   if (process.platform !== "darwin") app.quit();
@@ -1586,6 +1625,7 @@ app.on("window-all-closed", () => {
 
 app.on("before-quit", () => {
   shutdownOscUdp();
+  stopCompanionRemote();
   shutdownNetworkUdp();
   shutdownUsbDmx();
 });

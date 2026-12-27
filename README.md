@@ -132,6 +132,7 @@ Same React programmer UI in both shells. Intentional Electron-only I/O:
 | **Art-Net / sACN timecode** | Destinations editable; **Network timecode needs the desktop app** | UDP listen/send (Window → Art-Net / sACN…) |
 | **Thin DMX send** | Program destinations and cue Pulse / Hold / Clear; **DMX send needs the desktop app** | Art-Net, sACN DMX start code `0x00`, or USB Enttec-class (same Window panel) |
 | **Library raw UDP / TCP** | Program actions and targets; **Raw UDP / TCP send needs the desktop app** | UDP or TCP send (Window → Raw UDP / TCP…) |
+| **Companion Remote** | Setup steps only; **Companion Remote needs the desktop app** | Transport from Companion buttons over OSC (Window → Companion Remote…) |
 | **LTC / MTC** | Same Chromium Web Audio + Web MIDI; user permission + **HTTPS/localhost** | Same code; session auto-allows mic/MIDI; no background throttle |
 | **Show Mode / exports / tempo MIDI / cue #** | Shared | Shared |
 
@@ -319,6 +320,30 @@ A failed Go stays in the panel, with its time, until you clear it. The status ba
 - **Avolites:** if the cue is missing, nothing runs. If Titan does not start the cue within 2 seconds, the Go is dropped. If the cue list is paused, Titan's Play command resumes it instead of running the cue. The Go uses three requests, so avoid pressing Go on the same cue list at the same moment.
 
 This is **not a certified live desk link**, and it has not been tested on a Hog or Avolites desk. It does not read the desk's cue list or record looks. **Web:** live Go needs the desktop app.
+
+## Companion Remote (transport from Companion buttons)
+
+**Window → Companion Remote…** lets [Bitfocus Companion](https://bitfocus.io/companion) buttons run the transport. It needs no custom Companion module: use the **Generic: OSC** connection, which Companion 4 and later installs from its module store ([generic-osc](https://bitfocus.io/connections/generic-osc)).
+
+1. In ShowCueDesigner, open **Window → Companion Remote…** and choose **Start Listening**.
+2. In Companion, open **Connections**, add **Generic: OSC**, and set **Target Hostname or IP** to `127.0.0.1`, **Target Port** to `9010` and **Protocol** to UDP.
+3. On a button, add the press action **Send message without arguments** and set **OSC Path** to one of these:
+
+| Path | Same as |
+|------|---------|
+| `/cuedesigner/transport/play` · `pause` · `toggle` | The Play / Pause button |
+| `/cuedesigner/transport/stop` | Pause, then return to start |
+| `/cuedesigner/transport/home` | The ⇤ button |
+| `/cuedesigner/song/previous` · `next` | The ‹ and › song buttons |
+
+- **Off by default:** the listener is off each time the app opens. Its settings stay on this computer and are never saved in a project, so opening a project cannot start it.
+- **Who can send:** by default it binds `127.0.0.1`, so only this computer can send. For Companion on another computer, choose **Another computer** and enter its IP address. The port then opens on all IPv4 interfaces and messages from other addresses are ignored. OSC has no password and a UDP address can be faked, so use a trusted show network.
+- **Gates:** Play is the app's own Play. Cue **Armed**, department **OSC on**, Dry-run and Show Mode apply as they do on screen. The commands cannot place, edit, arm or disarm anything.
+- **Ignored:** unknown paths, messages with arguments, and anything over 20 messages a second. While **Export** is open only Pause and Stop work. While Sync follows timecode only the song commands work. A command held up for more than a second, for example behind a confirm box, is dropped.
+- **Song audio:** Play is ignored until the song's audio has loaded. If one button changes song and then plays, add a Companion **Wait** between the two.
+- **No reply:** Companion cannot tell whether a message arrived. The panel shows the last command, and **Window → OSC Log…** lists them.
+
+This is a convenience. Do not make it the only way to run a show. The **Companion** chip below is a separate listener on port 9000 that can also place cues.
 
 ## Live OSC (desk GO / record-from-console)
 

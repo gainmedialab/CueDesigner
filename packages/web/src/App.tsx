@@ -115,6 +115,8 @@ import {
   OSC_PATHS,
   WING_OSC_DEFAULT_PORT,
   clampOscPort,
+  companionRemoteBlock,
+  parseCompanionRemotePacket,
   decodeOscPacket,
   deskPackForTargetKind,
   encodeOscMessage,
@@ -255,6 +257,7 @@ import {
   type Ma3CueBinding,
   type OscLibrary,
   type OscMessage,
+  type OscTransportCommand,
   type OscTarget,
   type OscTargetHealth,
   type MediaRef,
@@ -283,6 +286,7 @@ import {
   type ChangeEvent,
   type PointerEvent as ReactPointerEvent,
 } from "react";
+import { flushSync } from "react-dom";
 import {
   Metronome,
   drawWaveform,
@@ -345,6 +349,9 @@ type MediaSources = {
   >;
 };
 
+/** Older remote commands are dropped, not run late. */
+const COMPANION_REMOTE_MAX_DELAY_MS = 1000;
+
 const ShortcutSettings = lazy(() =>
   import("./ShortcutSettings").then((m) => ({ default: m.ShortcutSettings })),
 );
@@ -372,6 +379,15 @@ import { MagicqFollowPanel } from "./MagicqFollowPanel";
 import { DeskGoPanel, type DeskGoStatus } from "./DeskGoPanel";
 import { NetworkIoPanel } from "./NetworkIoPanel";
 import { RawIoPanel } from "./RawIoPanel";
+import {
+  CompanionRemotePanel,
+  type CompanionRemoteLine,
+} from "./CompanionRemotePanel";
+import {
+  loadCompanionRemotePrefs,
+  saveCompanionRemotePrefs,
+  type CompanionRemotePrefs,
+} from "./companionRemotePrefs";
 import {
   hasNetworkTimecodeUdp,
   hasUsbDmxSerial,
@@ -743,6 +759,23 @@ export function App() {
   const [rawIoPanelOpen, setRawIoPanelOpen] = useState(false);
   const [rawSendStatus, setRawSendStatus] =
     useState<DeskGoStatus>(NO_SEND_STATUS);
+  /** Window → Companion Remote… — settings are per machine, never the project. */
+  const [companionRemoteOpen, setCompanionRemoteOpen] = useState(false);
+  const [companionRemotePrefs, setCompanionRemotePrefs] = useState(
+    loadCompanionRemotePrefs,
+  );
+  const [companionRemoteListening, setCompanionRemoteListening] =
+    useState(false);
+  const [companionRemoteError, setCompanionRemoteError] = useState<
+    string | null
+  >(null);
+  const [companionRemoteLast, setCompanionRemoteLast] =
+    useState<CompanionRemoteLine | null>(null);
+  const [companionRemoteIgnored, setCompanionRemoteIgnored] =
+    useState<CompanionRemoteLine | null>(null);
+  const companionRemoteEventRef = useRef<
+    (event: CueDesktopCompanionRemoteEvent) => void
+  >(() => undefined);
   const [networkDmxStatus, setNetworkDmxStatus] = useState<string | null>(null);
   const networkDmxSeqRef = useRef(0);
   const [usbDmxPorts, setUsbDmxPorts] = useState<
@@ -927,6 +960,8 @@ export function App() {
   networkIoPanelOpenRef.current = networkIoPanelOpen;
   const rawIoPanelOpenRef = useRef(rawIoPanelOpen);
   rawIoPanelOpenRef.current = rawIoPanelOpen;
+  const companionRemoteOpenRef = useRef(companionRemoteOpen);
+  companionRemoteOpenRef.current = companionRemoteOpen;
   /** Same visibility rule as File — native Window menu on macOS Electron. */
   const showInAppWindowMenu = showInAppFileMenu;
   /**
@@ -945,6 +980,7 @@ export function App() {
     setNetworkIoPanelOpen(false);
     setDeskGoPanel(null);
     setRawIoPanelOpen(false);
+    setCompanionRemoteOpen(false);
     setShellDrawer(null);
     setHelpOpen(false);
     setDocsHelpOpen(false);
@@ -963,6 +999,7 @@ export function App() {
     setNetworkIoPanelOpen(false);
     setDeskGoPanel(null);
     setRawIoPanelOpen(false);
+    setCompanionRemoteOpen(false);
     setShellDrawer(null);
     setHelpOpen(false);
     setDocsHelpOpen(false);
@@ -981,6 +1018,7 @@ export function App() {
     setNetworkIoPanelOpen(false);
     setDeskGoPanel(null);
     setRawIoPanelOpen(false);
+    setCompanionRemoteOpen(false);
     setShellDrawer(null);
     setHelpOpen(false);
     setDocsHelpOpen(false);
@@ -994,6 +1032,7 @@ export function App() {
     setNetworkIoPanelOpen(true);
     setDeskGoPanel(null);
     setRawIoPanelOpen(false);
+    setCompanionRemoteOpen(false);
     void refreshUsbDmxPorts();
     setMa3SyncPanelOpen(false);
     setEosIoPanelOpen(false);
@@ -1017,6 +1056,7 @@ export function App() {
     setNetworkIoPanelOpen(false);
     setDeskGoPanel(null);
     setRawIoPanelOpen(false);
+    setCompanionRemoteOpen(false);
     setMidiIoPanelOpen(false);
     setAudioIoPanelOpen(false);
     setTimecodePanelOpen(false);
@@ -1036,6 +1076,7 @@ export function App() {
     setNetworkIoPanelOpen(false);
     setDeskGoPanel(null);
     setRawIoPanelOpen(false);
+    setCompanionRemoteOpen(false);
     setMidiIoPanelOpen(false);
     setAudioIoPanelOpen(false);
     setTimecodePanelOpen(false);
@@ -1055,6 +1096,7 @@ export function App() {
     setNetworkIoPanelOpen(false);
     setDeskGoPanel(null);
     setRawIoPanelOpen(false);
+    setCompanionRemoteOpen(false);
     setMidiIoPanelOpen(false);
     setAudioIoPanelOpen(false);
     setTimecodePanelOpen(false);
@@ -1070,6 +1112,7 @@ export function App() {
   const openDeskGoFromMenu = useCallback((kind: DeskGoKind) => {
     setDeskGoPanel(kind);
     setRawIoPanelOpen(false);
+    setCompanionRemoteOpen(false);
     setMagicqPanelOpen(false);
     setEosIoPanelOpen(false);
     setMa3SyncPanelOpen(false);
@@ -1088,6 +1131,27 @@ export function App() {
   /** Window → Raw UDP / TCP… — targets for library raw actions. */
   const openRawIoFromMenu = useCallback(() => {
     setRawIoPanelOpen(true);
+    setCompanionRemoteOpen(false);
+    setDeskGoPanel(null);
+    setMagicqPanelOpen(false);
+    setEosIoPanelOpen(false);
+    setMa3SyncPanelOpen(false);
+    setNetworkIoPanelOpen(false);
+    setMidiIoPanelOpen(false);
+    setAudioIoPanelOpen(false);
+    setTimecodePanelOpen(false);
+    setShellDrawer(null);
+    setHelpOpen(false);
+    setDocsHelpOpen(false);
+    setFileMenuOpen(false);
+    setWindowMenuOpen(false);
+    setHelpMenuOpen(false);
+  }, []);
+
+  /** Window → Companion Remote… — transport-only OSC listener. */
+  const openCompanionRemoteFromMenu = useCallback(() => {
+    setCompanionRemoteOpen(true);
+    setRawIoPanelOpen(false);
     setDeskGoPanel(null);
     setMagicqPanelOpen(false);
     setEosIoPanelOpen(false);
@@ -2470,7 +2534,8 @@ export function App() {
     if (!audio || !mediaUrl) return;
     // LTC/MTC are chase-only — never start file transport from Play/Space.
     if (syncSource !== "internal") return;
-    if (playing) {
+    // The element, not React state: a Stop right after Play must see it running.
+    if (!audio.paused) {
       const pauseT = audio.currentTime;
       audio.pause();
       setPlaying(false);
@@ -2505,19 +2570,27 @@ export function App() {
         await playP;
         setPlaying(true);
       } catch (err) {
+        // Paused again before playback began.
+        if (err instanceof DOMException && err.name === "AbortError") return;
         setStatus(`Playback failed: ${err instanceof Error ? err.message : String(err)}`);
       }
     }
-  }, [mediaUrl, playing, syncSource]);
+  }, [mediaUrl, syncSource]);
 
   const togglePlayRef = useRef(togglePlay);
   togglePlayRef.current = togglePlay;
-  const playingRef = useRef(playing);
-  playingRef.current = playing;
   const zoomAroundPlayheadRef = useRef(zoomAroundPlayhead);
   zoomAroundPlayheadRef.current = zoomAroundPlayhead;
   const seekRef = useRef(seek);
   seekRef.current = seek;
+  /** Remote transport, through the same Play and Return to start as the UI. */
+  const runTransportCommand = useCallback((command: OscTransportCommand) => {
+    const running = Boolean(audioRef.current && !audioRef.current.paused);
+    if (command === "toggle" || running !== (command === "play")) {
+      void togglePlayRef.current();
+    }
+    if (command === "stop") seekRef.current(0);
+  }, []);
   const oscPrefsRef = useRef(oscPrefs);
   oscPrefsRef.current = oscPrefs;
   const projectRef = useRef(project);
@@ -2884,6 +2957,12 @@ export function App() {
           e.preventDefault();
           e.stopPropagation();
           setRawIoPanelOpen(false);
+          return;
+        }
+        if (companionRemoteOpenRef.current) {
+          e.preventDefault();
+          e.stopPropagation();
+          setCompanionRemoteOpen(false);
           return;
         }
         if (cueLibraryOpenRef.current) {
@@ -5819,16 +5898,7 @@ export function App() {
           setOscLastEvent(`Transport ignored (chase) ← ${address}`);
           return;
         }
-        if (action.command === "toggle") {
-          void togglePlayRef.current();
-        } else if (action.command === "play") {
-          if (!playingRef.current) void togglePlayRef.current();
-        } else if (action.command === "pause") {
-          if (playingRef.current) void togglePlayRef.current();
-        } else if (action.command === "stop") {
-          if (playingRef.current) void togglePlayRef.current();
-          seekRef.current(0);
-        }
+        runTransportCommand(action.command);
         setOscLastEvent(`Transport ${action.command} ← ${address}`);
         return;
       }
@@ -5837,7 +5907,7 @@ export function App() {
         setOscLastEvent(`deskGo received (no local action)`);
       }
     },
-    [],
+    [runTransportCommand],
   );
 
   const handleOscPacketBytes = useCallback(
@@ -5954,6 +6024,82 @@ export function App() {
     };
   }, [handleOscAction, handleOscPacketBytes]);
 
+  const patchCompanionRemotePrefs = (patch: Partial<CompanionRemotePrefs>) => {
+    const next = { ...companionRemotePrefs, ...patch };
+    setCompanionRemotePrefs(next);
+    saveCompanionRemotePrefs(next);
+    setCompanionRemoteError(null);
+  };
+
+  const showCompanionRemoteStatus = useCallback(
+    (status: CueDesktopCompanionRemoteStatus) => {
+      setCompanionRemoteListening(status.listening);
+      setCompanionRemoteError(status.error);
+      if (status.listening) {
+        const { scope, port, allowedIp } = status;
+        setCompanionRemotePrefs({ scope, port, allowedIp });
+      }
+    },
+    [],
+  );
+
+  companionRemoteEventRef.current = ({
+    packetBase64,
+    fromAddress,
+    receivedAt,
+  }) => {
+    const ignore = (reason: string) => {
+      const text = `${reason} (${fromAddress})`;
+      setCompanionRemoteIgnored({ at: receivedAt, text });
+      appendOscLog(`[remote] ignored: ${text}`);
+    };
+    if (packetBase64 == null) {
+      ignore("sender is not the allowed computer");
+      return;
+    }
+    const message = parseCompanionRemotePacket(base64ToUint8Array(packetBase64));
+    if ("ignored" in message) {
+      ignore(message.ignored);
+      return;
+    }
+    const { id, label } = message.command;
+    const slot = songSwitcherLabel(docRef.current);
+    // A system confirm box freezes this window. Do not run what queued behind it.
+    const block =
+      Date.now() - receivedAt > COMPANION_REMOTE_MAX_DELAY_MS
+        ? "it arrived while the app was busy"
+        : companionRemoteBlock(id, {
+            dialogOpen: exportOpen,
+            chasing: chaseOnly,
+            // The player gets its source just after the state changes.
+            hasAudio: mediaUrl != null && audioRef.current?.src === mediaUrl,
+            canStepBack: slot.slot > 1,
+            canStepForward: slot.slot < slot.total,
+          });
+    if (block) {
+      ignore(`${label}: ${block}`);
+      return;
+    }
+    if (id === "previousSong") stepSong(-1);
+    else if (id === "nextSong") stepSong(1);
+    else if (id === "home") seek(0);
+    else runTransportCommand(id);
+    setCompanionRemoteLast({ at: receivedAt, text: `${label} (${fromAddress})` });
+    appendOscLog(`[remote] ${label} (${fromAddress})`);
+  };
+
+  useEffect(() => {
+    const desktop = window.cueDesktop;
+    // The listener outlives a window reload, so ask before showing Off.
+    void desktop?.getCompanionRemoteStatus?.().then(showCompanionRemoteStatus);
+    return desktop?.onCompanionRemote?.(
+      // Commit each command before the next one, so "next song" then "play"
+      // cannot start the previous song's audio.
+      (event) => flushSync(() => companionRemoteEventRef.current(event)),
+      showCompanionRemoteStatus,
+    );
+  }, [showCompanionRemoteStatus]);
+
   const loopChipMeta = loopArmed
     ? "On"
     : loopA != null || loopB != null
@@ -6067,6 +6213,9 @@ export function App() {
         break;
       case "raw-io":
         openRawIoFromMenu();
+        break;
+      case "companion-remote":
+        openCompanionRemoteFromMenu();
         break;
       case "tempo-track":
         openTempoTrackFromMenu();
@@ -6325,7 +6474,7 @@ export function App() {
                 aria-haspopup="menu"
                 aria-expanded={windowMenuOpen}
                 aria-controls="topbar-window-menu"
-                title="Window menu (Timecode…, Audio I/O…, MIDI I/O…, grandMA3 Sync…, Eos I/O…, MagicQ Follow…, Hog Go…, Avolites Go…, Art-Net / sACN…, Raw UDP / TCP…, Tempo / Sections tracks, Cue Library)"
+                title="Window menu (Timecode…, Audio I/O…, MIDI I/O…, grandMA3 Sync…, Eos I/O…, MagicQ Follow…, Hog Go…, Avolites Go…, Art-Net / sACN…, Raw UDP / TCP…, Companion Remote…, Tempo / Sections tracks, Cue Library)"
                 onClick={() => {
                   setWindowMenuOpen((prev) => !prev);
                   setFileMenuOpen(false);
@@ -6463,6 +6612,19 @@ export function App() {
                       }}
                     >
                       <span>Raw UDP / TCP…</span>
+                    </button>
+                  </li>
+                  <li role="none">
+                    <button
+                      type="button"
+                      role="menuitem"
+                      title="Play, stop and change songs from Bitfocus Companion"
+                      data-testid="window-companion-remote"
+                      onClick={() => {
+                        openCompanionRemoteFromMenu();
+                      }}
+                    >
+                      <span>Companion Remote…</span>
                     </button>
                   </li>
                   <li role="none">
@@ -8303,6 +8465,29 @@ export function App() {
           onClearFailure={() =>
             setRawSendStatus((prev) => ({ ...prev, failure: null }))
           }
+        />
+      ) : null}
+
+      {companionRemoteOpen ? (
+        <CompanionRemotePanel
+          desktop={isDesktopShell}
+          prefs={companionRemotePrefs}
+          listening={companionRemoteListening}
+          error={companionRemoteError}
+          lastCommand={companionRemoteLast}
+          lastIgnored={companionRemoteIgnored}
+          onPrefsChange={patchCompanionRemotePrefs}
+          onStart={() => {
+            void window.cueDesktop
+              ?.startCompanionRemote?.(companionRemotePrefs)
+              .then(showCompanionRemoteStatus);
+          }}
+          onStop={() => {
+            void window.cueDesktop
+              ?.stopCompanionRemote?.()
+              .then(showCompanionRemoteStatus);
+          }}
+          onClose={() => setCompanionRemoteOpen(false)}
         />
       ) : null}
 
@@ -10721,6 +10906,17 @@ export function App() {
             onClick={openRawIoFromMenu}
           >
             Raw send failed
+          </button>
+        ) : null}
+        {companionRemoteListening ? (
+          <button
+            type="button"
+            className="footer-remote-on"
+            title="Companion Remote is listening"
+            data-testid="footer-companion-remote"
+            onClick={openCompanionRemoteFromMenu}
+          >
+            Remote on · UDP {companionRemotePrefs.port}
           </button>
         ) : null}
         <span className="footer-sep" aria-hidden>
