@@ -22,6 +22,7 @@ import {
   eosCueNotesMessage,
   eosCueNumber,
   eosFireSkipReason,
+  eosSharedCueNumbers,
   exportEosAscii,
   isEosUnsafePushMessage,
   matchEosFollowToBinding,
@@ -320,6 +321,49 @@ assert.equal(
       "cue-number",
     );
   }
+}
+
+// --- shared numbers in the department are reported, and still sent ---
+{
+  const cue = (id, cueNoDept, tAbs, departmentId = lighting.id) => ({
+    ...createCue({ id, tAbs, departmentId, cueNoDept: "1", label: id }),
+    cueNoDept,
+  });
+  const twins = {
+    ...project,
+    cues: [
+      cue("a", "5.1", 1),
+      cue("b", "7", 2),
+      cue("c", "5.10", 3),
+      cue("bad1", "5A", 4),
+      cue("bad2", "5A", 5),
+      cue("other-dept", "7", 6, pyro.id),
+    ],
+  };
+  const on = { ...binding, fireEnabled: true };
+  assert.deepEqual(
+    eosSharedCueNumbers(bindEosCues(twins, on)).map((s) => [
+      s.cueNo,
+      s.rows.map((r) => r.cueId),
+    ]),
+    [["5.1", ["a", "c"]]],
+  );
+  assert.deepEqual(eosSharedCueNumbers(bindEosCues(project, on)), []);
+  assert.deepEqual(
+    planEosFiresForCrossing(twins, 0, 10, on).fires.map((f) => [
+      f.cueId,
+      f.message.address,
+    ]),
+    [
+      ["a", "/eos/cue/1/5.1/fire"],
+      ["b", "/eos/cue/1/7/fire"],
+      ["c", "/eos/cue/1/5.1/fire"],
+    ],
+  );
+  assert.deepEqual(
+    planEosCuePush(twins, on).commands.map((c) => c.cueId),
+    ["a", "b", "c"],
+  );
 }
 
 // --- active-cue text: the duration and percent are not part of the label ---

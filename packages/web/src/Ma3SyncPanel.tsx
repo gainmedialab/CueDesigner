@@ -53,6 +53,7 @@ export function Ma3SyncPanel({
   if (!open) return null;
 
   const bindDisabled = editsLocked;
+  const skipped = rows.filter((r) => !r.cueNo).length;
 
   return (
     <div
@@ -198,11 +199,15 @@ export function Ma3SyncPanel({
               {rows.map((r) => (
                 <tr key={r.cueId} data-testid={`ma3-sync-row-${r.cueId}`}>
                   <td>{r.label}</td>
-                  <td>
-                    Seq {r.sequenceIndex} Cue {r.cueNo}
+                  <td className={r.cueNo ? undefined : "io-status-warn"}>
+                    {r.cueNo
+                      ? `Seq ${r.sequenceIndex} Cue ${r.cueNo}`
+                      : "Not a grandMA3 cue number"}
                   </td>
                   <td>
-                    TC {r.timecodeSlot}.{r.track}.{r.eventIndex}
+                    {r.cueNo
+                      ? `TC ${r.timecodeSlot}.${r.track}.${r.eventIndex}`
+                      : "Skipped"}
                   </td>
                   <td>{r.eventTimeSec.toFixed(3)}s</td>
                 </tr>
@@ -254,6 +259,15 @@ export function Ma3SyncPanel({
           <code>{binding.oscCommandAddress}</code> via the existing OSC UDP
           path. {commandCount} command{commandCount === 1 ? "" : "s"} planned.
         </p>
+        {skipped > 0 ? (
+          <p
+            className="ma3-sync-status io-status-warn"
+            data-testid="ma3-sync-skipped"
+          >
+            {skipped === 1 ? "1 cue is" : `${skipped} cues are`} skipped: push
+            needs a cue number from 0.001 to 9999.999.
+          </p>
+        ) : null}
         <button
           type="button"
           className="ma3-sync-push-btn"
