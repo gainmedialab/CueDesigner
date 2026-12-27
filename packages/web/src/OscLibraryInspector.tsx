@@ -10,19 +10,24 @@ import {
   findMidiTarget,
   findOscAction,
   findOscTarget,
+  findRawTarget,
   formatOscMessagePreview,
   isConsoleNumericDraft,
   isImportedLibraryAction,
   isDmxLibraryAction,
   isMidiLibraryAction,
+  isRawLibraryAction,
   isWingLibraryAction,
+  libraryActionKind,
   linkCueOsc,
   liveWingLibraryActionName,
   parseConsoleNumericParam,
+  rawTargetAddress,
   relinkCueOsc,
   resolveCueDmxAction,
   resolveCueMidiAction,
   resolveCueOscAction,
+  resolveCueRawAction,
   searchOscActions,
   summarizeCueOsc,
   wingCatalogActionForLibrary,
@@ -33,6 +38,7 @@ import {
   type OscLibrary,
   type OscPackParams,
   type OscTarget,
+  type RawTarget,
 } from "@cuedesigner/core";
 import { useMemo, useState } from "react";
 
@@ -42,6 +48,8 @@ type Props = {
   defaultTargetId?: string;
   midiTargets?: readonly MidiTarget[];
   defaultMidiTargetId?: string;
+  rawTargets?: readonly RawTarget[];
+  defaultRawTargetId?: string;
   value: CueOsc | undefined;
   disabled?: boolean;
   /** Arm stays editable in Show Mode (operate / safety). */
@@ -165,6 +173,8 @@ export function OscLibraryInspector({
   defaultTargetId,
   midiTargets = [],
   defaultMidiTargetId,
+  rawTargets = [],
+  defaultRawTargetId,
   value,
   disabled,
   armDisabled,
@@ -182,6 +192,7 @@ export function OscLibraryInspector({
   const bindingKind = value ? cueOscBindingKind(value, library) : "osc";
   const midiBinding = bindingKind === "midi";
   const dmxBinding = bindingKind === "dmx";
+  const rawBinding = bindingKind === "raw";
   const resolved = value && bindingKind === "osc"
     ? resolveCueOscAction(value, library, encodeOscLibraryDevicePackAction)
     : null;
@@ -189,6 +200,7 @@ export function OscLibraryInspector({
     value && midiBinding ? resolveCueMidiAction(value, library) : null;
   const dmxResolved =
     value && dmxBinding ? resolveCueDmxAction(value, library) : null;
+  const rawResolved = value ? resolveCueRawAction(value, library) : null;
   const linkedAction =
     value && !value.detached
       ? findOscAction(library, value.actionId)
@@ -220,11 +232,14 @@ export function OscLibraryInspector({
           if (departmentArmed === false) return `${base} · dept disarmed`;
           return base;
         })();
-  const target = value && !midiBinding
+  const target = value && !midiBinding && !rawBinding
     ? findOscTarget(targets, value.targetId, defaultTargetId)
     : undefined;
   const midiTarget = value && midiBinding
     ? findMidiTarget(midiTargets, value.targetId, defaultMidiTargetId)
+    : undefined;
+  const rawTarget = value && rawBinding
+    ? findRawTarget(rawTargets, value.targetId, defaultRawTargetId)
     : undefined;
   const catalog = linkedAction
     ? wingCatalogActionForLibrary(linkedAction)
@@ -241,32 +256,24 @@ export function OscLibraryInspector({
     const packParamsNext = isWingLibraryAction(action)
       ? defaultPackParamsForLibraryAction(action)
       : undefined;
-    const midiAction = isMidiLibraryAction(action);
-    const dmxAction = isDmxLibraryAction(action);
     const next = value
       ? relinkCueOsc(value, action.id)
-      : linkCueOsc({
-          actionId: action.id,
-          targetId: midiAction
-            ? (defaultMidiTargetId ?? midiTargets[0]?.id)
-            : dmxAction
-              ? undefined
-              : (defaultTargetId ?? targets[0]?.id),
-          packParams: packParamsNext,
-        });
+      : linkCueOsc({ actionId: action.id, packParams: packParamsNext });
     // Preserve target / armed from prior binding when re-picking the same kind.
     const prevKind = value ? cueOscBindingKind(value, library) : null;
-    const nextKind = midiAction ? "midi" : dmxAction ? "dmx" : "osc";
-    if (value?.targetId && prevKind === nextKind) next.targetId = value.targetId;
-    else if (midiAction) {
-      const midiId = defaultMidiTargetId ?? midiTargets[0]?.id;
-      if (midiId) next.targetId = midiId;
-      else delete next.targetId;
-    } else if (dmxAction) {
-      delete next.targetId;
-    } else if (!next.targetId && (defaultTargetId || targets[0]?.id)) {
-      next.targetId = defaultTargetId ?? targets[0]!.id;
-    }
+    const nextKind = libraryActionKind(action);
+    const defaultTargets = {
+      osc: defaultTargetId ?? targets[0]?.id,
+      midi: defaultMidiTargetId ?? midiTargets[0]?.id,
+      dmx: undefined,
+      raw: defaultRawTargetId ?? rawTargets[0]?.id,
+    };
+    const targetId =
+      value?.targetId && prevKind === nextKind
+        ? value.targetId
+        : defaultTargets[nextKind];
+    if (targetId) next.targetId = targetId;
+    else delete next.targetId;
     if (value?.armed !== undefined) next.armed = value.armed;
     if (packParamsNext) next.packParams = packParamsNext;
     else delete next.packParams;
@@ -279,6 +286,8 @@ export function OscLibraryInspector({
     ? midiResolved.preview
     : dmxResolved
       ? dmxResolved.preview
+      : rawResolved
+      ? rawResolved.preview
       : resolved != null
         ? resolved.messages
             .map((m) => formatOscMessagePreview(m))
@@ -298,7 +307,7 @@ export function OscLibraryInspector({
         )}
       </div>
       <p className="console-inspector-hint">
-        Personal OSC / MIDI / DMX and Wing pack actions (this device). Linked
+        Personal OSC / MIDI / DMX / raw and Wing pack actions (this device). Linked
         cues follow library edits; Break link freezes the recipe on the cue.
       </p>
 
@@ -309,6 +318,7 @@ export function OscLibraryInspector({
               {liveName ??
                 midiResolved?.name ??
                 dmxResolved?.name ??
+                rawResolved?.name ??
                 resolved?.name ??
                 value.actionId}
               {value.detached ? " (detached)" : ""}
@@ -349,6 +359,10 @@ export function OscLibraryInspector({
                       dmx: dmxResolved.dmx,
                     });
                     onChange(next);
+                    return;
+                  }
+                  if (rawResolved) {
+                    onChange(detachCueOsc(value, library));
                     return;
                   }
                   if (!resolved) return;
@@ -401,7 +415,7 @@ export function OscLibraryInspector({
           ) : null}
           {value.armed === false ? (
             <p className="console-inspector-hint" data-testid="osc-library-disarmed-note">
-              Cue disarmed — playhead crossing skips library OSC / MIDI / DMX for this cue.
+              Cue disarmed — playhead crossing skips library OSC / MIDI / DMX / raw for this cue.
             </p>
           ) : null}
 
@@ -433,6 +447,43 @@ export function OscLibraryInspector({
               Fires the thin DMX trigger in Window → Art-Net / sACN…. Send needs
               the desktop app.
             </p>
+          ) : rawBinding ? (
+            <>
+              <label className="console-param">
+                Raw target
+                <select
+                  disabled={disabled || rawTargets.length === 0}
+                  value={rawTarget?.id ?? ""}
+                  data-testid="osc-library-raw-target"
+                  onChange={(e) => {
+                    if (disabled) return;
+                    onChange({ ...value, targetId: e.target.value });
+                  }}
+                >
+                  {rawTarget ? null : (
+                    <option value="" disabled>
+                      {rawTargets.length === 0
+                        ? "Add a target in Raw UDP / TCP…"
+                        : "Target removed. Choose one…"}
+                    </option>
+                  )}
+                  {rawTargets.map((t) => (
+                    <option key={t.id} value={t.id}>
+                      {t.name} ({rawTargetAddress(t)}
+                      {t.dryRun ? ", dry-run" : ""})
+                    </option>
+                  ))}
+                </select>
+              </label>
+              {rawTarget ? null : (
+                <p
+                  className="console-inspector-hint"
+                  data-testid="osc-library-raw-target-missing"
+                >
+                  Nothing is sent until this cue has a raw target.
+                </p>
+              )}
+            </>
           ) : midiBinding ? (
             <label className="console-param">
               MIDI target
@@ -496,6 +547,10 @@ export function OscLibraryInspector({
               {preview}
               {dmxBinding
                 ? " → DMX output"
+                : rawBinding
+                ? rawTarget
+                  ? ` → ${rawTargetAddress(rawTarget)}`
+                  : ""
                 : midiBinding
                   ? midiTarget
                     ? ` → ${midiTarget.portName || midiTarget.name}`
@@ -558,7 +613,9 @@ export function OscLibraryInspector({
                             ? " · MIDI"
                             : isDmxLibraryAction(a)
                               ? " · DMX"
-                              : ""}
+                              : isRawLibraryAction(a)
+                                ? " · Raw"
+                                : ""}
                     </span>
                     <span className="console-picker-meta mono">{a.address}</span>
                   </button>

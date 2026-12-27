@@ -29,6 +29,7 @@ import {
   type NetworkIoBinding,
 } from "./networkTimecode.js";
 import { normalizeMidiTargets, type MidiTarget } from "./midiLibrary.js";
+import { normalizeRawTargets, type RawTarget } from "./rawLibrary.js";
 import {
   normalizeOscTargets,
   type OscTarget,
@@ -180,6 +181,7 @@ export function createProject(name = "Untitled Show"): Project {
     consoleTarget: { ...DEFAULT_CONSOLE_TARGET },
     oscTargets: [],
     midiTargets: [],
+    rawTargets: [],
     ma3Binding: defaultMa3Binding(),
     eosBinding: pinEosDepartment(defaultEosBinding(), departments),
     magicqBinding: defaultMagicqBinding(),
@@ -296,6 +298,24 @@ export function updateMidiTargets<
     delete (out as { defaultMidiTargetId?: string }).defaultMidiTargetId;
   }
   return touchProject(out);
+}
+
+/** Replace project-level raw UDP / TCP targets. The default stays valid. */
+export function updateRawTargets<
+  T extends {
+    rawTargets?: RawTarget[];
+    defaultRawTargetId?: string;
+    updatedAt: string;
+  },
+>(project: T, targets: RawTarget[], defaultRawTargetId?: string): T {
+  const rawTargets = normalizeRawTargets(targets);
+  const has = (id: string | undefined) => rawTargets.some((t) => t.id === id);
+  const nextDefault = [defaultRawTargetId, project.defaultRawTargetId].find(has);
+  return touchProject({
+    ...project,
+    rawTargets,
+    defaultRawTargetId: nextDefault ?? rawTargets[0]?.id,
+  });
 }
 
 /** Replace the project-level grandMA3 Timecode sync binding. */

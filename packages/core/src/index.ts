@@ -22,6 +22,7 @@ export * from "./osc.js";
 export * from "./oscLibrary.js";
 export * from "./midiLibrary.js";
 export * from "./dmxLibrary.js";
+export * from "./rawLibrary.js";
 export * from "./ma3Sync.js";
 export * from "./eosSync.js";
 export * from "./oscSend.js";

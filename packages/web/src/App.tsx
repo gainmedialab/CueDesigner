@@ -193,6 +193,12 @@ import {
   SACN_UDP_PORT,
   DMX_SEND_WEB,
   planLibraryDmxFiresForCrossing,
+  planLibraryRawFiresForCrossing,
+  describeRawSend,
+  updateRawTargets,
+  type RawLibraryFirePlan,
+  type RawSendOutcome,
+  type RawTarget,
   bindMa3Cues,
   planMa3TimecodeOsc,
   canRewriteMa3Directory,
@@ -365,6 +371,7 @@ import { EosIoPanel } from "./EosIoPanel";
 import { MagicqFollowPanel } from "./MagicqFollowPanel";
 import { DeskGoPanel, type DeskGoStatus } from "./DeskGoPanel";
 import { NetworkIoPanel } from "./NetworkIoPanel";
+import { RawIoPanel } from "./RawIoPanel";
 import {
   hasNetworkTimecodeUdp,
   hasUsbDmxSerial,
@@ -527,9 +534,11 @@ function DeptRowEditIcon({ done }: { done: boolean }) {
   );
 }
 
+const NO_SEND_STATUS: DeskGoStatus = { last: null, failure: null };
+
 const NO_DESK_GO_STATUS: Record<DeskGoKind, DeskGoStatus> = {
-  hog: { last: null, failure: null },
-  avolites: { last: null, failure: null },
+  hog: NO_SEND_STATUS,
+  avolites: NO_SEND_STATUS,
 };
 
 export function App() {
@@ -730,6 +739,10 @@ export function App() {
   const [deskGoPanel, setDeskGoPanel] = useState<DeskGoKind | null>(null);
   /** Window → Art-Net / sACN… — network timecode destinations + thin DMX. */
   const [networkIoPanelOpen, setNetworkIoPanelOpen] = useState(false);
+  /** Window → Raw UDP / TCP… — targets for library raw actions. */
+  const [rawIoPanelOpen, setRawIoPanelOpen] = useState(false);
+  const [rawSendStatus, setRawSendStatus] =
+    useState<DeskGoStatus>(NO_SEND_STATUS);
   const [networkDmxStatus, setNetworkDmxStatus] = useState<string | null>(null);
   const networkDmxSeqRef = useRef(0);
   const [usbDmxPorts, setUsbDmxPorts] = useState<
@@ -912,6 +925,8 @@ export function App() {
   deskGoPanelRef.current = deskGoPanel;
   const networkIoPanelOpenRef = useRef(networkIoPanelOpen);
   networkIoPanelOpenRef.current = networkIoPanelOpen;
+  const rawIoPanelOpenRef = useRef(rawIoPanelOpen);
+  rawIoPanelOpenRef.current = rawIoPanelOpen;
   /** Same visibility rule as File — native Window menu on macOS Electron. */
   const showInAppWindowMenu = showInAppFileMenu;
   /**
@@ -929,6 +944,7 @@ export function App() {
     setMagicqPanelOpen(false);
     setNetworkIoPanelOpen(false);
     setDeskGoPanel(null);
+    setRawIoPanelOpen(false);
     setShellDrawer(null);
     setHelpOpen(false);
     setDocsHelpOpen(false);
@@ -946,6 +962,7 @@ export function App() {
     setMagicqPanelOpen(false);
     setNetworkIoPanelOpen(false);
     setDeskGoPanel(null);
+    setRawIoPanelOpen(false);
     setShellDrawer(null);
     setHelpOpen(false);
     setDocsHelpOpen(false);
@@ -963,6 +980,7 @@ export function App() {
     setMagicqPanelOpen(false);
     setNetworkIoPanelOpen(false);
     setDeskGoPanel(null);
+    setRawIoPanelOpen(false);
     setShellDrawer(null);
     setHelpOpen(false);
     setDocsHelpOpen(false);
@@ -975,6 +993,7 @@ export function App() {
   const openNetworkIoFromMenu = useCallback(() => {
     setNetworkIoPanelOpen(true);
     setDeskGoPanel(null);
+    setRawIoPanelOpen(false);
     void refreshUsbDmxPorts();
     setMa3SyncPanelOpen(false);
     setEosIoPanelOpen(false);
@@ -997,6 +1016,7 @@ export function App() {
     setMagicqPanelOpen(false);
     setNetworkIoPanelOpen(false);
     setDeskGoPanel(null);
+    setRawIoPanelOpen(false);
     setMidiIoPanelOpen(false);
     setAudioIoPanelOpen(false);
     setTimecodePanelOpen(false);
@@ -1015,6 +1035,7 @@ export function App() {
     setMa3SyncPanelOpen(false);
     setNetworkIoPanelOpen(false);
     setDeskGoPanel(null);
+    setRawIoPanelOpen(false);
     setMidiIoPanelOpen(false);
     setAudioIoPanelOpen(false);
     setTimecodePanelOpen(false);
@@ -1033,6 +1054,7 @@ export function App() {
     setMa3SyncPanelOpen(false);
     setNetworkIoPanelOpen(false);
     setDeskGoPanel(null);
+    setRawIoPanelOpen(false);
     setMidiIoPanelOpen(false);
     setAudioIoPanelOpen(false);
     setTimecodePanelOpen(false);
@@ -1047,6 +1069,26 @@ export function App() {
   /** Window → Hog Go… / Avolites Go… — live Go for one department. */
   const openDeskGoFromMenu = useCallback((kind: DeskGoKind) => {
     setDeskGoPanel(kind);
+    setRawIoPanelOpen(false);
+    setMagicqPanelOpen(false);
+    setEosIoPanelOpen(false);
+    setMa3SyncPanelOpen(false);
+    setNetworkIoPanelOpen(false);
+    setMidiIoPanelOpen(false);
+    setAudioIoPanelOpen(false);
+    setTimecodePanelOpen(false);
+    setShellDrawer(null);
+    setHelpOpen(false);
+    setDocsHelpOpen(false);
+    setFileMenuOpen(false);
+    setWindowMenuOpen(false);
+    setHelpMenuOpen(false);
+  }, []);
+
+  /** Window → Raw UDP / TCP… — targets for library raw actions. */
+  const openRawIoFromMenu = useCallback(() => {
+    setRawIoPanelOpen(true);
+    setDeskGoPanel(null);
     setMagicqPanelOpen(false);
     setEosIoPanelOpen(false);
     setMa3SyncPanelOpen(false);
@@ -2829,12 +2871,19 @@ export function App() {
           e.preventDefault();
           e.stopPropagation();
           setDeskGoPanel(null);
+    setRawIoPanelOpen(false);
           return;
         }
         if (networkIoPanelOpenRef.current) {
           e.preventDefault();
           e.stopPropagation();
           setNetworkIoPanelOpen(false);
+          return;
+        }
+        if (rawIoPanelOpenRef.current) {
+          e.preventDefault();
+          e.stopPropagation();
+          setRawIoPanelOpen(false);
           return;
         }
         if (cueLibraryOpenRef.current) {
@@ -3002,6 +3051,7 @@ export function App() {
       "hog-go",
       "avolites-go",
       "network-io",
+      "raw-io",
       "tempo-track",
       "sections-track",
       "osc-log",
@@ -3624,6 +3674,7 @@ export function App() {
     mediaSourcesRef.current = sources;
     resetSongTransientState();
     setDeskGoStatus(NO_DESK_GO_STATUS);
+    setRawSendStatus(NO_SEND_STATUS);
     setActiveDeptId(next.departments[0]?.id ?? "");
     setPlaceDeptIds(next.departments[0]?.id ? [next.departments[0].id] : []);
     docRef.current = next;
@@ -3955,6 +4006,7 @@ export function App() {
     setPlaceDeptIds(p.departments[0]?.id ? [p.departments[0].id] : []);
     resetSongTransientState();
     setDeskGoStatus(NO_DESK_GO_STATUS);
+    setRawSendStatus(NO_SEND_STATUS);
     setStatus("New project created.");
   };
 
@@ -4549,6 +4601,13 @@ export function App() {
   const patchMidiTargets = useCallback(
     (targets: MidiTarget[], defaultTargetId?: string | null) => {
       setProject((p) => updateMidiTargets(p, targets, defaultTargetId));
+    },
+    [],
+  );
+
+  const patchRawTargets = useCallback(
+    (targets: RawTarget[], defaultTargetId?: string) => {
+      setProject((p) => updateRawTargets(p, targets, defaultTargetId));
     },
     [],
   );
@@ -5405,6 +5464,48 @@ export function App() {
     [appendOscLog, isDesktopShell],
   );
 
+  const sendRawPlan = useCallback(
+    async (plan: RawLibraryFirePlan) => {
+      let outcome: RawSendOutcome = { kind: "web" };
+      if (plan.ok && plan.target.dryRun) {
+        outcome = { kind: "dry-run" };
+      } else if (plan.ok && isDesktopShell) {
+        const { transport, host, port } = plan.target;
+        try {
+          const result = await window.cueDesktop?.sendRaw?.({
+            transport,
+            host,
+            port,
+            payloadBase64: uint8ArrayToBase64(plan.bytes),
+          });
+          outcome = {
+            kind: "done",
+            error: !result
+              ? "This desktop build cannot send raw UDP / TCP."
+              : result.ok
+                ? null
+                : result.error,
+          };
+        } catch (err) {
+          outcome = {
+            kind: "done",
+            error: err instanceof Error ? err.message : String(err),
+          };
+        }
+      }
+      const status = describeRawSend(plan, outcome);
+      const entry = { ...status, at: Date.now() };
+      setRawSendStatus((prev) =>
+        status.kind === "failed"
+          ? { last: null, failure: entry }
+          : { ...prev, last: entry },
+      );
+      setStatus(status.text);
+      appendOscLog(`[${status.kind}] ${status.text}`);
+    },
+    [appendOscLog, isDesktopShell],
+  );
+
   const fireConsoleCuesCrossing = useCallback(
     (prevT: number, nextT: number) => {
       const cues = projectRef.current.cues;
@@ -5485,6 +5586,20 @@ export function App() {
           appendOscLog(`[skip] ${deskGoSkipText(kind, skip)}`);
         }
         void sendDeskGoPlans(kind, deskGo[kind], crossing.plans);
+      }
+      // Also outside the chain: a TCP device that does not answer must not hold
+      // up the desks, and they must not hold up raw sends.
+      for (const plan of planLibraryRawFiresForCrossing(
+        cues,
+        prevT,
+        nextT,
+        oscLibraryRef.current,
+        projectRef.current.rawTargets ?? [],
+        projectRef.current.defaultRawTargetId,
+        projectRef.current.departments,
+        editModeRef.current,
+      )) {
+        void sendRawPlan(plan);
       }
       const libSkips = listLibraryOscSkipsForCrossing(
         cues,
@@ -5596,6 +5711,7 @@ export function App() {
       sendNetworkDmx,
       fireEosCuePlans,
       sendDeskGoPlans,
+      sendRawPlan,
     ],
   );
 
@@ -5949,6 +6065,9 @@ export function App() {
       case "network-io":
         openNetworkIoFromMenu();
         break;
+      case "raw-io":
+        openRawIoFromMenu();
+        break;
       case "tempo-track":
         openTempoTrackFromMenu();
         break;
@@ -6206,7 +6325,7 @@ export function App() {
                 aria-haspopup="menu"
                 aria-expanded={windowMenuOpen}
                 aria-controls="topbar-window-menu"
-                title="Window menu (Timecode…, Audio I/O…, MIDI I/O…, grandMA3 Sync…, Eos I/O…, MagicQ Follow…, Hog Go…, Avolites Go…, Art-Net / sACN…, Tempo / Sections tracks, Cue Library)"
+                title="Window menu (Timecode…, Audio I/O…, MIDI I/O…, grandMA3 Sync…, Eos I/O…, MagicQ Follow…, Hog Go…, Avolites Go…, Art-Net / sACN…, Raw UDP / TCP…, Tempo / Sections tracks, Cue Library)"
                 onClick={() => {
                   setWindowMenuOpen((prev) => !prev);
                   setFileMenuOpen(false);
@@ -6331,6 +6450,19 @@ export function App() {
                       }}
                     >
                       <span>Art-Net / sACN…</span>
+                    </button>
+                  </li>
+                  <li role="none">
+                    <button
+                      type="button"
+                      role="menuitem"
+                      title="Advanced: targets for raw UDP and TCP library actions"
+                      data-testid="window-raw-io"
+                      onClick={() => {
+                        openRawIoFromMenu();
+                      }}
+                    >
+                      <span>Raw UDP / TCP…</span>
                     </button>
                   </li>
                   <li role="none">
@@ -8159,6 +8291,21 @@ export function App() {
         }}
       />
 
+      {rawIoPanelOpen ? (
+        <RawIoPanel
+          desktop={isDesktopShell}
+          targets={project.rawTargets ?? []}
+          defaultTargetId={project.defaultRawTargetId}
+          editsLocked={editsLocked}
+          status={rawSendStatus}
+          onClose={() => setRawIoPanelOpen(false)}
+          onTargetsChange={patchRawTargets}
+          onClearFailure={() =>
+            setRawSendStatus((prev) => ({ ...prev, failure: null }))
+          }
+        />
+      ) : null}
+
       {/* ── Shell drawers: Loop / Grid / OSC Wing / Companion ── */}
       {shellDrawer === "loop" ? (
       <div
@@ -9122,13 +9269,13 @@ export function App() {
                     aria-pressed={departmentLibraryOscArmed(d)}
                     aria-label={
                       departmentLibraryOscArmed(d)
-                        ? `Disarm library OSC / MIDI / DMX for ${d.name}`
-                        : `Arm library OSC / MIDI / DMX for ${d.name}`
+                        ? `Disarm library OSC / MIDI / DMX / raw for ${d.name}`
+                        : `Arm library OSC / MIDI / DMX / raw for ${d.name}`
                     }
                     title={
                       departmentLibraryOscArmed(d)
-                        ? "Library OSC / MIDI / DMX armed for this department — click to disarm (Wing console unchanged)"
-                        : "Library OSC / MIDI / DMX disarmed for this department — click to arm"
+                        ? "Library OSC / MIDI / DMX / raw armed for this department — click to disarm (Wing console unchanged)"
+                        : "Library OSC / MIDI / DMX / raw disarmed for this department — click to arm"
                     }
                     disabled={!canArmLibraryOsc(editMode)}
                     onClick={(ev) => {
@@ -10235,6 +10382,8 @@ export function App() {
                 defaultTargetId={project.defaultOscTargetId}
                 midiTargets={project.midiTargets ?? []}
                 defaultMidiTargetId={project.defaultMidiTargetId}
+                rawTargets={project.rawTargets ?? []}
+                defaultRawTargetId={project.defaultRawTargetId}
                 value={selectedCue.osc}
                 disabled={editsLocked}
                 armDisabled={!canArmLibraryOsc(editMode)}
@@ -10563,6 +10712,17 @@ export function App() {
             </button>
           ) : null;
         })}
+        {rawSendStatus.failure ? (
+          <button
+            type="button"
+            className="footer-desk-failure"
+            title={rawSendStatus.failure.text}
+            data-testid="footer-raw-failed"
+            onClick={openRawIoFromMenu}
+          >
+            Raw send failed
+          </button>
+        ) : null}
         <span className="footer-sep" aria-hidden>
           ·
         </span>

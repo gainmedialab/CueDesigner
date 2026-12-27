@@ -7,14 +7,19 @@ import {
   createMidiAction,
   createOscAction,
   createOscTarget,
+  createRawAction,
   defaultDmxActionPayload,
   defaultMidiActionPayload,
+  defaultRawActionPayload,
   DMX_TRIGGER_MODE_LABELS,
   DMX_TRIGGER_MODES,
+  encodeRawPayload,
   formatDmxActionPreview,
   formatMidiActionPreview,
+  formatRawActionPreview,
   isDmxLibraryAction,
   isMidiLibraryAction,
+  isRawLibraryAction,
   MIDI_MESSAGE_KIND_LABELS,
   MIDI_MESSAGE_KINDS,
   OSC_TARGET_HEALTH_UDP_NOTE,
@@ -25,6 +30,8 @@ import {
   isWingLibraryAction,
   libraryHasWingDevicePack,
   OSC_LIBRARY_FILE_EXTENSION,
+  RAW_FORMAT_LABELS,
+  RAW_LINE_ENDING_LABELS,
   removeOscAction,
   searchOscActions,
   serializeOscLibraryPack,
@@ -32,6 +39,7 @@ import {
   wingPackActionCount,
   type DmxActionPayload,
   type DmxTriggerMode,
+  type LibraryActionKind,
   type MidiActionPayload,
   type MidiMessageKind,
   type OscAction,
@@ -39,6 +47,9 @@ import {
   type OscLibrary,
   type OscTarget,
   type OscTargetHealth,
+  type RawActionPayload,
+  type RawFormat,
+  type RawLineEnding,
   oscTargetHealthLabel,
 } from "@cuedesigner/core";
 import { useMemo, useRef, useState } from "react";
@@ -127,13 +138,17 @@ export function OscLibraryManager({
   const [addressDraft, setAddressDraft] = useState("/");
   const [argsDraft, setArgsDraft] = useState("");
   const [creating, setCreating] = useState(false);
-  const [kindDraft, setKindDraft] = useState<"osc" | "midi" | "dmx">("osc");
+  const [kindDraft, setKindDraft] = useState<LibraryActionKind>("osc");
   const [midiDraft, setMidiDraft] = useState<MidiActionPayload>(
     defaultMidiActionPayload("noteOn"),
   );
   const [dmxDraft, setDmxDraft] = useState<DmxActionPayload>(
     defaultDmxActionPayload("pulse"),
   );
+  const [rawDraft, setRawDraft] = useState<RawActionPayload>(
+    defaultRawActionPayload,
+  );
+  const rawDraftResult = encodeRawPayload(rawDraft);
   const fileRef = useRef<HTMLInputElement>(null);
   const [importNote, setImportNote] = useState<string | null>(null);
 
@@ -143,7 +158,7 @@ export function OscLibraryManager({
   );
   const wingPackLoaded = libraryHasWingDevicePack(library);
 
-  const beginCreate = (kind: "osc" | "midi" | "dmx" = "osc") => {
+  const beginCreate = (kind: LibraryActionKind = "osc") => {
     setCreating(true);
     setEditingId(null);
     setKindDraft(kind);
@@ -152,12 +167,15 @@ export function OscLibraryManager({
         ? "New MIDI action"
         : kind === "dmx"
           ? "New DMX action"
-          : "New action",
+          : kind === "raw"
+            ? "New raw action"
+            : "New action",
     );
     setAddressDraft("/");
     setArgsDraft("");
     setMidiDraft(defaultMidiActionPayload("noteOn"));
     setDmxDraft(defaultDmxActionPayload("pulse"));
+    setRawDraft(defaultRawActionPayload());
   };
 
   const beginEdit = (action: OscAction) => {
@@ -179,6 +197,11 @@ export function OscLibraryManager({
       setArgsDraft("");
       return;
     }
+    if (isRawLibraryAction(action)) {
+      setKindDraft("raw");
+      setRawDraft(action.raw ?? defaultRawActionPayload());
+      return;
+    }
     setKindDraft("osc");
     setAddressDraft(action.address);
     setArgsDraft(formatArgsDraft(action.args));
@@ -192,7 +215,25 @@ export function OscLibraryManager({
         ? "MIDI action"
         : kindDraft === "dmx"
           ? "DMX action"
-          : "OSC action");
+          : kindDraft === "raw"
+            ? "Raw action"
+            : "OSC action");
+    if (kindDraft === "raw") {
+      if (!rawDraftResult.ok) return;
+      const prev = library.actions.find((a) => a.id === editingId);
+      if (!creating && !prev) return;
+      const action = createRawAction({
+        id: prev?.id ?? crypto.randomUUID(),
+        name,
+        raw: rawDraft,
+        category: prev?.category,
+        notes: prev?.notes,
+      });
+      onLibraryChange(upsertOscAction(library, action));
+      setCreating(false);
+      setEditingId(null);
+      return;
+    }
     if (kindDraft === "dmx") {
       if (creating) {
         const action = createDmxAction({
@@ -353,7 +394,7 @@ export function OscLibraryManager({
         <span className="osc-group-label">Library</span>
         <div className="osc-group-controls osc-lib-controls">
           <p className="console-inspector-hint">
-            Personal OSC, MIDI, and DMX actions
+            Personal OSC, MIDI, DMX, and raw actions
             {desktopUserData
               ? " (desktop userData)"
               : " (this browser profile)"}
@@ -362,7 +403,8 @@ export function OscLibraryManager({
             id, name, address, args, category, notes. Re-import updates matching
             imported ids. Import Wing pack recalls the in-app catalog into this
             library for every project. MIDI fire uses Window → MIDI I/O…
-            DMX fire uses Window → Art-Net / sACN…
+            DMX fire uses Window → Art-Net / sACN… Raw fire uses Window → Raw
+            UDP / TCP…
           </p>
           {importNote ? (
             <p className="console-inspector-hint" data-testid="osc-library-import-note">
@@ -400,6 +442,8 @@ export function OscLibraryManager({
                         <span className="osc-lib-pack-badge">MIDI</span>
                       ) : isDmxLibraryAction(a) ? (
                         <span className="osc-lib-pack-badge">DMX</span>
+                      ) : isRawLibraryAction(a) ? (
+                        <span className="osc-lib-pack-badge">Raw</span>
                       ) : null}
                     </span>
                     <span className="mono">
@@ -442,9 +486,7 @@ export function OscLibraryManager({
                   disabled={disabled || Boolean(editingId)}
                   data-testid="osc-library-kind"
                   onChange={(e) => {
-                    const raw = e.target.value;
-                    const next =
-                      raw === "midi" ? "midi" : raw === "dmx" ? "dmx" : "osc";
+                    const next = e.target.value as LibraryActionKind;
                     setKindDraft(next);
                     if (next === "midi") {
                       setMidiDraft(defaultMidiActionPayload("noteOn"));
@@ -457,6 +499,7 @@ export function OscLibraryManager({
                   <option value="osc">OSC</option>
                   <option value="midi">MIDI</option>
                   <option value="dmx">DMX</option>
+                  <option value="raw">Raw UDP / TCP</option>
                 </select>
               </label>
               {kindDraft === "dmx" ? (
@@ -526,6 +569,90 @@ export function OscLibraryManager({
                   <p className="console-inspector-hint">
                     Uses the one-universe output in Window → Art-Net / sACN….
                     Empty channel / value follow that panel. Send needs the
+                    desktop app.
+                  </p>
+                </div>
+              ) : null}
+              {kindDraft === "raw" ? (
+                <div
+                  className="osc-lib-midi-fields"
+                  data-testid="osc-library-raw-fields"
+                >
+                  <label className="console-param">
+                    Format
+                    <select
+                      value={rawDraft.format}
+                      disabled={disabled}
+                      data-testid="osc-library-raw-format"
+                      onChange={(e) =>
+                        setRawDraft((prev) => ({
+                          ...prev,
+                          format: e.target.value as RawFormat,
+                        }))
+                      }
+                    >
+                      {Object.entries(RAW_FORMAT_LABELS).map(([id, label]) => (
+                        <option key={id} value={id}>
+                          {label}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <label className="console-param">
+                    Payload
+                    <input
+                      type="text"
+                      className="mono"
+                      value={rawDraft.data}
+                      disabled={disabled}
+                      spellCheck={false}
+                      autoComplete="off"
+                      placeholder={
+                        rawDraft.format === "hex" ? "02 4F 0D" : "POWER ON"
+                      }
+                      data-testid="osc-library-raw-data"
+                      onChange={(e) =>
+                        setRawDraft((prev) => ({
+                          ...prev,
+                          data: e.target.value,
+                        }))
+                      }
+                    />
+                  </label>
+                  {rawDraft.format === "text" ? (
+                    <label className="console-param">
+                      Line ending
+                      <select
+                        value={rawDraft.lineEnding}
+                        disabled={disabled}
+                        data-testid="osc-library-raw-line-ending"
+                        onChange={(e) =>
+                          setRawDraft((prev) => ({
+                            ...prev,
+                            lineEnding: e.target.value as RawLineEnding,
+                          }))
+                        }
+                      >
+                        {Object.entries(RAW_LINE_ENDING_LABELS).map(
+                          ([id, label]) => (
+                            <option key={id} value={id}>
+                              {label}
+                            </option>
+                          ),
+                        )}
+                      </select>
+                    </label>
+                  ) : null}
+                  <p
+                    className="osc-lib-preview mono"
+                    data-testid="osc-library-raw-preview"
+                  >
+                    {formatRawActionPreview(rawDraft)}
+                  </p>
+                  <p className="console-inspector-hint">
+                    Advanced. Sends these exact bytes to the target chosen on the
+                    cue. Text is sent as typed, so \r and \n are not converted.
+                    Set up targets in Window → Raw UDP / TCP… Send needs the
                     desktop app.
                   </p>
                 </div>
@@ -776,7 +903,8 @@ export function OscLibraryManager({
                     {formatMidiActionPreview(midiDraft)}
                   </p>
                 </div>
-              ) : (
+              ) : null}
+              {kindDraft === "osc" ? (
                 <>
                   <label className="console-param">
                     Address
@@ -803,11 +931,13 @@ export function OscLibraryManager({
                     />
                   </label>
                 </>
-              )}
+              ) : null}
               <div className="console-action-tools">
                 <button
                   type="button"
-                  disabled={disabled}
+                  disabled={
+                    disabled || (kindDraft === "raw" && !rawDraftResult.ok)
+                  }
                   data-testid="osc-library-save-action"
                   onClick={commitEditor}
                 >
@@ -853,6 +983,15 @@ export function OscLibraryManager({
                 onClick={() => beginCreate("dmx")}
               >
                 New DMX action…
+              </button>
+              <button
+                type="button"
+                className="console-add"
+                disabled={disabled}
+                data-testid="osc-library-new-raw-action"
+                onClick={() => beginCreate("raw")}
+              >
+                New raw action…
               </button>
               <button
                 type="button"
