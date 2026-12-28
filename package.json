@@ -35,6 +35,7 @@
     "test:desk-exports": "npm run build -w @cuedesigner/core && node packages/core/scripts/test-desk-exports.mjs",
     "test:pyro-safety": "npm run build -w @cuedesigner/core && node packages/core/scripts/test-pyro-safety-copy.mjs && node packages/web/scripts/test-pyro-safety-prefs.mjs",
     "test:ltc-mtc-polish": "npm run build -w @cuedesigner/core && node packages/core/scripts/test-ltc-mtc-polish.mjs && node packages/core/scripts/smoke-timecode-io.mjs",
+    "test:timecode-chase": "npm run build -w @cuedesigner/core && node packages/core/scripts/test-timecode-chase.mjs && node packages/web/scripts/test-timecode-sync-engine.mjs && node packages/web/scripts/test-timecode-chase-ui.mjs",
     "test:audio-io": "npm run build -w @cuedesigner/core && node packages/core/scripts/test-audio-io.mjs && node packages/web/scripts/test-audio-io-prefs.mjs && node packages/web/scripts/test-audio-io-ui.mjs",
     "test:ma3-sync": "npm run build -w @cuedesigner/core && node packages/core/scripts/test-ma3-sync.mjs && node packages/web/scripts/test-ma3-sync-ui.mjs",
     "test:magicq-follow": "npm run build -w @cuedesigner/core && node packages/core/scripts/test-magicq-follow.mjs && node packages/web/scripts/test-magicq-follow-ui.mjs",

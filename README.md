@@ -133,7 +133,7 @@ Same React programmer UI in both shells. Intentional Electron-only I/O:
 | **Thin DMX send** | Program destinations and cue Pulse / Hold / Clear; **DMX send needs the desktop app** | Art-Net, sACN DMX start code `0x00`, or USB Enttec-class (same Window panel) |
 | **Library raw UDP / TCP** | Program actions and targets; **Raw UDP / TCP send needs the desktop app** | UDP or TCP send (Window → Raw UDP / TCP…) |
 | **Companion Remote** | Setup steps only; **Companion Remote needs the desktop app** | Transport from Companion buttons over OSC (Window → Companion Remote…) |
-| **LTC / MTC** | Same Chromium Web Audio + Web MIDI; user permission + **HTTPS/localhost** | Same code; session auto-allows mic/MIDI; no background throttle |
+| **LTC / MTC** | Same Chromium Web Audio + Web MIDI; user permission + **HTTPS/localhost**. Followed as a **Preview**; **lock error and correction need the desktop app** | Same code; session auto-allows mic/MIDI; no background throttle |
 | **Show Mode / exports / tempo MIDI / cue #** | Shared | Shared |
 
 Gen device pickers prompt for mic/MIDI only when you open **Gen** (not on every page load). LTC out fails closed if the browser cannot bind `setSinkId` (never emit on default speakers).
@@ -227,7 +227,17 @@ Open the **Sync** drawer (trailing chip shows lock state when collapsed). **Sync
 | **Art-Net** | ArtTimeCode opcode `0x9700` on UDP 6454 | **Chase-only.** Desktop UDP. Destinations in **Window → Art-Net / sACN…**. |
 | **sACN** | ETC timecode start code `0xD5` on UDP 5568 | **Chase-only.** Standard E1.31 has no timecode. Default universe **63999**. Desktop UDP. |
 
-**Chase-only rules (LTC/MTC):** switching away from Internal **pauses** file audio immediately. **Play / Pause / Space** (and scrub / home) are disabled — the playhead follows decoded show TC minus **TC offset** when **Locked** (or **Freewheel** over short dropouts — ~8 frame periods, then unlock after ~40). Freewheel keeps the Sync TC readout advancing; signal return re-locks without a full re-lock countdown. Unlocked external sources hold the last playhead (no file transport). Soft-seek keeps paused media aligned so returning to Internal resumes at the chase position. **FPS≠** warns on stream vs project rate (including LTC DF bit vs project DF, and MTC 23.976↔24 / 29.97 NDF↔30 caveats).
+**Chase-only rules (LTC/MTC):** switching away from Internal **pauses** file audio immediately. **Play / Pause / Space** (and scrub / home) are disabled — the playhead follows decoded show TC minus **TC offset** when **Locked** (or **Freewheel** after ~8 silent frame periods, for the time you set). Freewheel keeps the Sync TC readout advancing and cues firing; signal return re-locks without a full re-lock countdown. Unlocked external sources hold the last playhead (no file transport). Soft-seek keeps paused media aligned so returning to Internal resumes at the chase position. **FPS≠** warns on stream vs project rate (including LTC DF bit vs project DF, and MTC 23.976↔24 / 29.97 NDF↔30 caveats).
+
+**Freewheel, lock error, correction** (Timecode panel, all four chase sources; saved per computer, not in the `.socd`):
+
+| Setting | Default | Range | What it does |
+|---------|---------|-------|--------------|
+| **Keep running for** | 2 s | 0–3600 s (0 = off) | How long the clock runs on after the signal is lost, counted from the last good frame. **Stop Freewheel** ends it early. |
+| **Correct incoming timecode** | Off | On / Off | Follows a steady clock fitted to the last 10 s instead of each raw frame. Ignores stray frames; a real jump is followed after 3 matching frames. Freewheels at the measured speed. |
+| **Limit** | 50 ms | 5–250 ms | The most correction can move a frame. Correction pauses when jitter is above it. |
+
+**Lock error** shows the last frame's error, jitter (RMS), peak, drift, missing frames, dropouts, jumps, ignored frames, and the error when a signal returned. It is measured against this computer's clock, so a steady delay (cable, interface, decode) does not show up. Correction also pauses on an FPS mismatch or when the source is more than 1% off speed; the panel says why. A source that stops on purpose looks like a lost signal, so the clock runs on for the freewheel time. A source that parks and repeats one frame holds instead. **Web:** settings can be edited, but readings and correction need the desktop app, and a followed source shows **Preview** instead of **Locked**. Tests: `npm run test:timecode-chase`.
 
 **LTC device picker:** Sync → LTC requests permission, enumerates `audioinput` devices, and probes each with `channelCount: { ideal: 64 }` plus `getCapabilities` / `getSettings` so high channel-count interfaces show as e.g. `Dante Virtual Soundcard (64 ch)`. Choose the channel that carries LTC (desk LTC out, console card, etc.). **↻** re-scans after hot-plug.
 

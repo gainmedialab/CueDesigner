@@ -133,6 +133,9 @@ export const HELP_SECTIONS: HelpSection[] = [
     bullets: [
       "Sync Internal — file clock; Play / Space / scrub work",
       "Sync LTC / MTC / Art-Net / sACN — chase-only; Play/Space disabled; Locked / Freewheel / FPS≠ on the chip",
+      "Freewheel — set how many seconds the clock keeps running after incoming timecode is lost (default 2, up to 3600, 0 = off). Cues keep firing while it runs. The transport strip shows the time left, and Stop Freewheel ends it. If you stop the source on purpose, the clock runs on for this time too",
+      "Lock error — the panel compares each incoming frame with a steady clock and shows error, jitter, peak, drift, missing frames, dropouts and jumps. Needs the desktop app",
+      "Correct incoming timecode — off by default. Smooths jitter, ignores stray frames and freewheels at the measured speed. It never moves a frame by more than Limit (default 50 ms), and pauses with a reason when the signal is too uneven, off speed, or at the wrong FPS. Needs the desktop app. All of these are saved on this computer, not in the show file",
       "Gen LTC out / MTC out / Art-Net out / sACN out — Arm / Disarm; emits only while Internal plays and Armed",
       "Prefer a dedicated TC path — never route LTC into FOH",
       "Mic / MIDI permissions required for device pickers",
