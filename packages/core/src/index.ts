@@ -28,6 +28,7 @@ export * from "./eosSync.js";
 export * from "./oscSend.js";
 export * from "./magicqFollow.js";
 export * from "./deskGo.js";
+export * from "./companionRemote.js";
 export * from "./oscTargetHealth.js";
 export * from "./oscLibraryImport.js";
 export * from "./oscDevicePack.js";

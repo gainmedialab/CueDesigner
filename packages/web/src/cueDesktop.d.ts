@@ -42,6 +42,7 @@ type CueDesktopFileAction =
   | "avolites-go"
   | "network-io"
   | "raw-io"
+  | "companion-remote"
   | "tempo-track"
   | "sections-track"
   | "osc-log"
@@ -100,6 +101,24 @@ type CueDesktopMediaReadResult =
       viaMediaFolder: boolean;
     }
   | { ok: false; reason?: string };
+
+type CueDesktopCompanionRemoteOptions = {
+  scope: "local" | "network";
+  port: number;
+  allowedIp: string;
+};
+
+type CueDesktopCompanionRemoteStatus = CueDesktopCompanionRemoteOptions & {
+  listening: boolean;
+  error: string | null;
+};
+
+type CueDesktopCompanionRemoteEvent = {
+  /** Absent when the sender is not allowed. */
+  packetBase64?: string;
+  fromAddress: string;
+  receivedAt: number;
+};
 
 interface CueDesktopBridge {
   /** True when running inside the Electron shell (prefer native File menu). */
@@ -168,6 +187,16 @@ interface CueDesktopBridge {
     port: number;
     payloadBase64: string;
   }): Promise<{ ok: true } | { ok: false; error: string }>;
+  /** Companion Remote listener (desktop only, off at every launch). */
+  getCompanionRemoteStatus?(): Promise<CueDesktopCompanionRemoteStatus>;
+  startCompanionRemote?(
+    opts: CueDesktopCompanionRemoteOptions,
+  ): Promise<CueDesktopCompanionRemoteStatus>;
+  stopCompanionRemote?(): Promise<CueDesktopCompanionRemoteStatus>;
+  onCompanionRemote?(
+    onEvent: (event: CueDesktopCompanionRemoteEvent) => void,
+    onStatus: (status: CueDesktopCompanionRemoteStatus) => void,
+  ): () => void;
   probeOscTarget?(opts: {
     host: string;
     port: number;

@@ -7,6 +7,11 @@
  */
 
 import { contextBridge, ipcRenderer, webUtils } from "electron";
+import type {
+  CompanionRemoteEvent,
+  CompanionRemoteOptions,
+  CompanionRemoteStatus,
+} from "./companionRemote";
 
 /** Modern action ids + legacy aliases the renderer still accepts. */
 export type CueDesktopShortcut =
@@ -56,6 +61,8 @@ export type CueDesktopFileAction =
   | "network-io"
   /** Window → Raw UDP / TCP… */
   | "raw-io"
+  /** Window → Companion Remote… */
+  | "companion-remote"
   /** Window → Tempo Track (show / hide tempo lane). */
   | "tempo-track"
   /** Window → Sections Track. */
@@ -127,6 +134,7 @@ const FILE_ACTIONS = new Set<CueDesktopFileAction>([
   "avolites-go",
   "network-io",
   "raw-io",
+  "companion-remote",
   "tempo-track",
   "sections-track",
   "osc-log",
@@ -282,6 +290,33 @@ contextBridge.exposeInMainWorld("cueDesktop", {
     payloadBase64: string;
   }): Promise<{ ok: true } | { ok: false; error: string }> {
     return ipcRenderer.invoke("cue:raw-send", opts);
+  },
+  /** Companion Remote listener. Off until startCompanionRemote is called. */
+  getCompanionRemoteStatus(): Promise<CompanionRemoteStatus> {
+    return ipcRenderer.invoke("cue:companion-remote-status");
+  },
+  startCompanionRemote(
+    opts: CompanionRemoteOptions,
+  ): Promise<CompanionRemoteStatus> {
+    return ipcRenderer.invoke("cue:companion-remote-start", opts);
+  },
+  stopCompanionRemote(): Promise<CompanionRemoteStatus> {
+    return ipcRenderer.invoke("cue:companion-remote-stop");
+  },
+  onCompanionRemote(
+    onEvent: (event: CompanionRemoteEvent) => void,
+    onStatus: (status: CompanionRemoteStatus) => void,
+  ): () => void {
+    const event = (_e: unknown, payload: CompanionRemoteEvent) =>
+      onEvent(payload);
+    const changed = (_e: unknown, payload: CompanionRemoteStatus) =>
+      onStatus(payload);
+    ipcRenderer.on("cue:companion-remote-event", event);
+    ipcRenderer.on("cue:companion-remote-changed", changed);
+    return () => {
+      ipcRenderer.removeListener("cue:companion-remote-event", event);
+      ipcRenderer.removeListener("cue:companion-remote-changed", changed);
+    };
   },
   /** UDP health probe for a project OSC target (desktop only). */
   probeOscTarget(opts: {

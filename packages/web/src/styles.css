@@ -4988,6 +4988,73 @@ button kbd {
   font-size: 0.78rem;
 }
 
+.companion-remote-state {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.companion-remote-state .osc-status {
+  max-width: none;
+}
+
+.companion-remote-settings {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem 0.9rem;
+}
+
+.companion-remote-settings select {
+  min-width: 0;
+}
+
+.companion-remote-settings input {
+  width: 8.5rem;
+}
+
+.companion-remote-port input {
+  width: 4.5rem;
+}
+
+.companion-remote-steps {
+  margin: 0;
+  padding-left: 1.2rem;
+  font-size: 0.8rem;
+  line-height: 1.5;
+}
+
+.companion-remote-commands {
+  margin: 0;
+  font-size: 0.78rem;
+}
+
+.companion-remote-commands div {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.2rem 0;
+}
+
+.companion-remote-commands dd {
+  margin: 0;
+}
+
+.companion-remote-steps code,
+.companion-remote-commands code {
+  user-select: text;
+}
+
+.footer-remote-on {
+  flex-shrink: 0;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: var(--accent);
+  font-size: inherit;
+  font-weight: 600;
+}
+
 @media (max-width: 720px) {
   .midi-io-ports {
     grid-template-columns: 1fr;
