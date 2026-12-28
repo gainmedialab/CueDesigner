@@ -6319,6 +6319,22 @@ export function App() {
   };
 
   // ── Render ─────────────────────────────────────────────────────────
+  const tcStripLine = tcStripText(
+    tcLive,
+    tcHold,
+    `${String(songLabel.slot).padStart(2, "0")} ${songLabel.title}`,
+    syncStatus.lock,
+  );
+  const tcStripBadge =
+    tcChaseView.freewheel != null || tcChaseView.report.correction === "on";
+  // The strip has no room for a badge and "Following…"; the song button shows the song.
+  const tcStripTextShown =
+    tcHold ||
+    tcLive.kind === "gap" ||
+    tcLive.kind === "pending" ||
+    tcLive.kind === "preroll" ||
+    !tcStripBadge;
+
   return (
     <div className={`app${editsLocked ? " show-mode" : ""}`}>
       {/* ── Top bar: brand, File/Window/Help ── */}
@@ -7031,7 +7047,7 @@ export function App() {
           <div
             className={`tc-auto-strip${
               !doc.settings.tcAutoSelect ? " off" : tcHold ? " held" : ` live-${tcLive.kind}`
-            }`}
+            }${tcStripBadge ? " with-badge" : ""}`}
             role="status"
             aria-live="polite"
             data-testid="tc-auto-strip"
@@ -7062,14 +7078,15 @@ export function App() {
             ) : null}
             {doc.settings.tcAutoSelect ? (
               <>
-                <span className="tc-auto-text" data-testid="tc-auto-text">
-                  {tcStripText(
-                    tcLive,
-                    tcHold,
-                    `${String(songLabel.slot).padStart(2, "0")} ${songLabel.title}`,
-                    syncStatus.lock,
-                  )}
-                </span>
+                {tcStripTextShown ? (
+                  <span
+                    className="tc-auto-text"
+                    data-testid="tc-auto-text"
+                    title={tcStripLine}
+                  >
+                    {tcStripLine}
+                  </span>
+                ) : null}
                 {tcHold ? (
                   <button
                     type="button"

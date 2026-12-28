@@ -97,14 +97,18 @@ function measurementStatus(report: TcLockReport, chasing: boolean): string {
   }
 }
 
-function correctionStatus(report: TcLockReport, chasing: boolean): string {
-  if (report.correction === "on") {
-    return `Correcting: ${formatSignedMs(report.appliedMs)} on the last frame.`;
+function correctionStatus(view: TcChaseView, chasing: boolean): string {
+  const { report, freewheel } = view;
+  if (report.correction === "off") {
+    return "Off. The clock follows each frame as received.";
   }
-  if (report.correction === "off" || !chasing) {
-    return report.correction === "off"
-      ? "Off. The clock follows each frame as received."
-      : "On. Starts once a source is measured.";
+  if (!chasing || report.source === "idle" || report.source === "lost") {
+    return "On. Starts once a source is measured.";
+  }
+  if (report.correction === "on") {
+    return freewheel
+      ? "Freewheeling from the corrected clock."
+      : `Correcting: ${formatSignedMs(report.appliedMs)} on the last frame.`;
   }
   return `Not correcting: ${report.correctionReason}. The clock follows each frame as received.`;
 }
@@ -285,7 +289,7 @@ export function TimecodeChaseSettings({
           className={`tc-chase-state tc-correction-${report.correction}`}
           data-testid="tc-correction-status"
         >
-          {correctionStatus(report, chasing)}
+          {correctionStatus(view, chasing)}
         </p>
       ) : null}
       <p className="tc-map-hint">

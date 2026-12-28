@@ -4545,6 +4545,12 @@ button kbd {
   color: #8db8ff;
 }
 
+/* Badges and the button do not shrink, so keep the strip from sliding under Play. */
+.tc-auto-strip.with-badge {
+  flex-shrink: 0;
+  max-width: 21rem;
+}
+
 .tc-auto-strip .tc-auto-badge.freewheel {
   background: #3d3112;
   color: #f1c453;
