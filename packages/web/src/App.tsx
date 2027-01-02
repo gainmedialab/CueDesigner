@@ -62,7 +62,13 @@ import {
   type AudioIoSlotId,
   createProject,
   draftCueFromLibraryEntry,
+  chaseAdvanceIsForwardJump,
+  chaseJumpSkipLogLine,
+  chaseJumpSlackSec,
+  chaseLandingWindowSec,
   cuesInSection,
+  frameRateInfo,
+  planChaseCrossing,
   COUNTDOWN_DEPT_SCOPES,
   deleteCue,
   deleteDepartment,
@@ -2239,25 +2245,57 @@ export function App() {
       followTransportActiveRef.current = false;
       suppressScrollFollowPauseRef.current = false;
     };
-    const noteConsoleCrossing = (t: number) => {
+    const noteConsoleCrossing = (t: number, chaseElapsedSec?: number) => {
       if (tcEntryRef.current) return;
       const prev = consoleFirePrevTRef.current;
       consoleFirePrevTRef.current = t;
-      if (prev != null && t > prev) {
-        fireConsoleCuesCrossingRef.current(prev, t);
+      if (prev == null || !(t > prev)) return;
+      if (chaseElapsedSec != null) {
+        const fps = frameRateInfo(projectRef.current.settings.fps).fps;
+        const prefs = tcChasePrefsRef.current;
+        const slack = chaseJumpSlackSec(
+          fps,
+          prefs.correctionLimitMs,
+          prefs.correctionEnabled,
+        );
+        if (chaseAdvanceIsForwardJump(prev, t, chaseElapsedSec, slack)) {
+          const plan = planChaseCrossing(
+            projectRef.current.cues,
+            prev,
+            t,
+            true,
+            chaseLandingWindowSec(fps),
+          );
+          const line = chaseJumpSkipLogLine(
+            prev,
+            t,
+            plan.skipped,
+            formatAbsoluteTime,
+          );
+          appendOscLog(line);
+          setStatus(line.replace(/^\[skip\] /, ""));
+          fireConsoleCuesCrossingRef.current(plan.firePrevT, plan.fireNextT);
+          return;
+        }
       }
+      fireConsoleCuesCrossingRef.current(prev, t);
     };
     const tick = () => {
       const sync = syncRef.current;
       const chase = external ? sync?.sampleChase() : null;
       if (chase) {
+        const nowMs = performance.now();
+        const lastWall = chaseJumpWallRef.current;
+        const chaseElapsedSec =
+          lastWall == null ? 0 : Math.max(0, (nowMs - lastWall) / 1000);
+        chaseJumpWallRef.current = nowMs;
         const t = applyInputLatencySec(
           chase.tAbs,
           audioIoLatencyRef.current.ltcInMs,
         );
         currentTimeRef.current = t;
         setCurrentTime(t);
-        noteConsoleCrossing(t);
+        noteConsoleCrossing(t, chaseElapsedSec);
         followTransportActiveRef.current = true;
         applyFollowScroll(t, durationRef.current || 0);
         const audio = audioRef.current;
@@ -2297,6 +2335,8 @@ export function App() {
         rafRef.current = requestAnimationFrame(tick);
       } else if (external) {
         // Waiting for lock — keep RAF alive without advancing from file clock.
+        // Next lock measures the step from the held playhead, not from wall time.
+        chaseJumpWallRef.current = null;
         stopFollowTransport();
         rafRef.current = requestAnimationFrame(tick);
       } else {
@@ -2306,11 +2346,13 @@ export function App() {
     if ((!external && playing) || external) {
       rafRef.current = requestAnimationFrame(tick);
     } else {
+      chaseJumpWallRef.current = null;
       stopFollowTransport();
     }
     return () => {
       if (rafRef.current != null) cancelAnimationFrame(rafRef.current);
       followTransportActiveRef.current = false;
+      chaseJumpWallRef.current = null;
     };
   }, [playing, syncSource, applyFollowScroll]);
 
@@ -2629,6 +2671,8 @@ export function App() {
   projectRef.current = project;
   /** Last playhead sample for console cue crossing (null = do not fire yet). */
   const consoleFirePrevTRef = useRef<number | null>(null);
+  /** Wall time of the last chased sample; null when the clock is not followed. */
+  const chaseJumpWallRef = useRef<number | null>(null);
   const fireConsoleCuesCrossingRef = useRef<(prevT: number, nextT: number) => void>(
     () => undefined,
   );
