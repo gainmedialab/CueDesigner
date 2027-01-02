@@ -39,8 +39,8 @@ export type SyncLockState = "unlocked" | "locking" | "locked" | "freewheel";
 export const SYNC_FREEWHEEL_FRAMES = 8;
 
 /**
- * Frame periods of silence before chase unlocks (signal lost).
- * ~40 frames ≈ 1.6 s @ 25 fps — venue-safe without hanging forever.
+ * Frame periods of silence before chase lets go of a parked source.
+ * ~40 frames ≈ 1.6 s @ 25 fps. A running source uses the freewheel length instead.
  */
 export const SYNC_UNLOCK_FRAMES = 40;
 
@@ -81,15 +81,19 @@ export interface SyncStatusSnapshot {
   lastFrameAtMs: number | null;
 }
 
-/** Compact Sync chip / status label (Internal / Locked / Freewheel / …). */
+/**
+ * Compact Sync chip / status label (Internal / Locked / Freewheel / …).
+ * @param liveLock false in a browser, which must not claim a live lock
+ */
 export function syncLockChipLabel(
   source: SyncClockSource,
   lock: SyncLockState,
+  liveLock = true,
 ): string {
   if (source === "internal") return "Internal";
   switch (lock) {
     case "locked":
-      return "Locked";
+      return liveLock ? "Locked" : "Preview";
     case "freewheel":
       return "Freewheel";
     case "locking":

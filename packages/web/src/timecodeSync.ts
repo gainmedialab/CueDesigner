@@ -9,18 +9,21 @@
 
 import {
   ARTNET_UDP_PORT,
+  AudioBlockClock,
+  DEFAULT_TC_CHASE_PREFS,
   MtcAssembler,
   NETWORK_TIMECODE_WEB,
   SACN_UDP_PORT,
+  TimecodeChaseClock,
   absoluteToSyncFrame,
   decodeArtNetTimecode,
   decodeLtcFrameBits,
   decodeSacnTimecode,
   emptySyncStatus,
+  formatFreewheelTime,
   formatSyncTimecode,
   fpsMatchForFrame,
   fpsMismatchDetail,
-  syncFrameToAbsolute,
   syncFrameToShowSeconds,
   syncFreewheelMs,
   syncUnlockMs,
@@ -30,6 +33,8 @@ import {
   type SyncLockState,
   type SyncStatusSnapshot,
   type SyncTimecodeFrame,
+  type TcChasePrefs,
+  type TcChaseView,
 } from "@cuedesigner/core";
 import { base64ToUint8, hasNetworkTimecodeUdp } from "./networkIo";
 
@@ -39,7 +44,10 @@ const FREEWHEEL_STATUS_INTERVAL_MS = 100;
 /** Seek HTMLMediaElement only when drift exceeds this (seconds). */
 export const TC_SEEK_DRIFT_SEC = 0.05;
 
-export type TimecodeSyncListener = (status: SyncStatusSnapshot) => void;
+export type TimecodeSyncListener = (
+  status: SyncStatusSnapshot,
+  view: TcChaseView,
+) => void;
 
 /** Audio input for LTC — includes high channel-count interfaces (Wing, Dante, SoundGrid…). */
 export interface LtcAudioDeviceInfo {
@@ -70,6 +78,10 @@ export interface TimecodeSyncOptions {
   getLtcChannelIndex?: () => number;
   /** Art-Net / sACN destinations and listen ports. */
   getNetworkBinding?: () => NetworkIoBinding;
+  /** Freewheel length and correction. Correction must be off outside the desktop app. */
+  getChasePrefs?: () => TcChasePrefs;
+  /** False in a browser: status copy must not claim a live lock. */
+  liveLock?: boolean;
 }
 
 export interface TimecodeFrameEvent {
@@ -102,12 +114,13 @@ export class TimecodeSync {
   private lockCount = 0;
   private lastFrame: SyncTimecodeFrame | null = null;
   private lastFrameAtMs: number | null = null;
-  private lastTAbs = 0;
-  private lastShowSec = 0;
-  private freewheelRate = 1; // show-sec per wall-sec
+  private clock = new TimecodeChaseClock();
+  private appliedPrefs: TcChasePrefs | null = null;
   private raf: number | null = null;
   private lastFreewheelStatusAtMs: number | null = null;
   private recoveringFromFreewheel = false;
+  /** Set when the input device itself went away, to explain the freewheel. */
+  private deviceGone: string | null = null;
 
   // MTC
   private midiAccess: MIDIAccess | null = null;
@@ -144,7 +157,10 @@ export class TimecodeSync {
     this.listener = fn;
   }
 
-  /** Called once per accepted timecode frame, after status is updated. */
+  /**
+   * Called once per accepted timecode frame, after status is updated, and at
+   * the status rate while freewheeling so songs still follow the clock.
+   */
   onFrame(fn: TimecodeFrameListener | null): void {
     this.frameListener = fn;
   }
@@ -158,16 +174,11 @@ export class TimecodeSync {
     const lock = this.status.lock;
     if (lock !== "locked" && lock !== "freewheel") return null;
 
-    if (lock === "freewheel" && this.lastFrameAtMs != null) {
-      const dt = (nowMs - this.lastFrameAtMs) / 1000;
-      const showSec = this.lastShowSec + dt * this.freewheelRate;
-      const tAbs = Math.max(
-        0,
-        showSec - (this.opts.getShowTcOffsetSec() || 0),
-      );
-      return { tAbs, showSec, status: this.status };
-    }
-    return { tAbs: this.lastTAbs, showSec: this.lastShowSec, status: this.status };
+    const chase = this.clock.sample(nowMs);
+    if (!chase) return null;
+    const { showSec } = chase;
+    const tAbs = Math.max(0, showSec - (this.opts.getShowTcOffsetSec() || 0));
+    return { tAbs, showSec, status: this.status };
   }
 
   async setSource(source: SyncClockSource): Promise<void> {
@@ -212,17 +223,36 @@ export class TimecodeSync {
     }
   }
 
+  /** End a freewheel early. A returning signal locks again as usual. */
+  stopFreewheel(): void {
+    if (this.status.lock !== "freewheel") return;
+    this.unlock("Freewheel stopped by the operator");
+  }
+
+  /** Zero the lock-error counters without touching the lock. */
+  resetLockCounters(): void {
+    this.clock.resetCounters();
+    this.emit(this.status);
+  }
+
+  /** Apply edited freewheel / correction settings now instead of on the next frame. */
+  refreshChasePrefs(): void {
+    this.syncClockSettings();
+    this.emit(this.status);
+  }
+
   /** Refresh FPS match when project FPS changes. */
   refreshProjectClock(): void {
-    if (!this.lastFrame) return;
     const fps = this.opts.getProjectFps();
+    this.clock.setProjectFps(fps);
+    if (!this.lastFrame) return;
     const fpsMatch = fpsMatchForFrame(this.lastFrame, fps);
     const mismatch = fpsMismatchDetail(this.lastFrame, fps);
     const baseDetail =
       this.status.lock === "locked"
         ? fpsMatch
-          ? `${this.source.toUpperCase()} locked`
-          : `${this.source.toUpperCase()} locked — ${mismatch}`
+          ? this.lockedDetail()
+          : `${this.lockedDetail()} — ${mismatch}`
         : this.status.detail;
     this.emit({
       ...this.status,
@@ -336,17 +366,56 @@ export class TimecodeSync {
     this.lockCount = 0;
     this.lastFrame = null;
     this.lastFrameAtMs = null;
-    this.lastTAbs = 0;
-    this.lastShowSec = 0;
     this.lastFreewheelStatusAtMs = null;
     this.recoveringFromFreewheel = false;
+    this.deviceGone = null;
+    this.clock.reset();
     this.mtc.reset();
     this.ltcDecoder?.reset();
   }
 
   private emit(next: SyncStatusSnapshot): void {
     this.status = next;
-    this.listener?.(next);
+    this.listener?.(next, this.view());
+  }
+
+  private view(): TcChaseView {
+    const freewheeling =
+      this.status.lock === "freewheel" &&
+      this.lastFrameAtMs != null &&
+      this.clock.isRunning();
+    return {
+      report: this.clock.report(),
+      freewheel: freewheeling
+        ? {
+            elapsedSec: (performance.now() - this.lastFrameAtMs!) / 1000,
+            totalSec: this.clock.unlockAfterMs() / 1000,
+          }
+        : null,
+    };
+  }
+
+  private syncClockSettings(): void {
+    this.clock.setProjectFps(this.opts.getProjectFps());
+    const prefs = this.opts.getChasePrefs?.() ?? DEFAULT_TC_CHASE_PREFS;
+    if (prefs === this.appliedPrefs) return;
+    this.appliedPrefs = prefs;
+    this.clock.setPrefs(prefs);
+  }
+
+  private lockedDetail(): string {
+    const name = this.source.toUpperCase();
+    return this.opts.liveLock === false
+      ? `${name} followed as a browser preview`
+      : `${name} locked`;
+  }
+
+  private unlock(detail: string): void {
+    this.lockCount = 0;
+    this.recoveringFromFreewheel = false;
+    this.lastFreewheelStatusAtMs = null;
+    this.clock.noteLost();
+    this.setLock("unlocked", detail);
   }
 
   private setLock(lock: SyncLockState, detail: string): void {
@@ -359,26 +428,32 @@ export class TimecodeSync {
     });
   }
 
-  private acceptFrame(tc: SyncTimecodeFrame, nowMs: number): void {
+  /**
+   * @param atMs when the frame arrived, which can be earlier than now
+   * @param locate one "go here" message rather than running timecode
+   */
+  private acceptFrame(
+    tc: SyncTimecodeFrame,
+    atMs: number,
+    locate = false,
+  ): void {
+    this.syncClockSettings();
     const fps = this.opts.getProjectFps();
-    const offset = this.opts.getShowTcOffsetSec();
-    const tAbs = syncFrameToAbsolute(tc, fps, offset);
     const showSec = syncFrameToShowSeconds(tc, fps);
     const wasFreewheel = this.status.lock === "freewheel";
-
-    if (this.lastFrameAtMs != null && nowMs > this.lastFrameAtMs) {
-      const dShow = showSec - this.lastShowSec;
-      const dWall = (nowMs - this.lastFrameAtMs) / 1000;
-      if (dWall > 0.001 && dShow > -0.5 && dShow < 2) {
-        this.freewheelRate = dShow / dWall;
-      }
+    const followed = this.clock.push(showSec, atMs, {
+      fpsMatch: fpsMatchForFrame(tc, fps),
+      locate,
+    });
+    if (followed === "ignored") {
+      this.emit(this.status);
+      return;
     }
 
     this.lastFrame = tc;
-    this.lastFrameAtMs = nowMs;
-    this.lastTAbs = tAbs;
-    this.lastShowSec = showSec;
+    this.lastFrameAtMs = atMs;
     this.lastFreewheelStatusAtMs = null;
+    this.deviceGone = null;
     this.lockCount += 1;
 
     const fpsMatch = fpsMatchForFrame(tc, fps);
@@ -389,13 +464,13 @@ export class TimecodeSync {
       lock = "locked";
       if (wasFreewheel || this.recoveringFromFreewheel) {
         detail = fpsMatch
-          ? `${this.source.toUpperCase()} re-locked after freewheel`
-          : `${this.source.toUpperCase()} re-locked — ${mismatch}`;
+          ? `${this.lockedDetail()} again after freewheel`
+          : `${this.lockedDetail()} again — ${mismatch}`;
         this.recoveringFromFreewheel = false;
       } else {
         detail = fpsMatch
-          ? `${this.source.toUpperCase()} locked`
-          : `${this.source.toUpperCase()} locked — ${mismatch}`;
+          ? this.lockedDetail()
+          : `${this.lockedDetail()} — ${mismatch}`;
       }
     }
 
@@ -406,7 +481,7 @@ export class TimecodeSync {
       tcDisplay: formatSyncTimecode(tc),
       fpsMatch,
       detail,
-      lastFrameAtMs: nowMs,
+      lastFrameAtMs: atMs,
     });
     this.frameListener?.({ showSec, lock, source: this.source });
   }
@@ -420,19 +495,25 @@ export class TimecodeSync {
       const now = performance.now();
       const age = now - this.lastFrameAtMs;
       const fps = this.opts.getProjectFps();
-      const freewheelMs = syncFreewheelMs(fps);
-      const unlockMs = syncUnlockMs(fps);
+      this.syncClockSettings();
+      const unlockMs =
+        this.status.lock === "locking"
+          ? syncUnlockMs(fps)
+          : this.clock.unlockAfterMs();
+      const running = this.clock.isRunning();
+      const why = this.deviceGone ?? "Signal lost";
       if (age > unlockMs) {
         if (this.status.lock !== "unlocked") {
-          this.lockCount = 0;
-          this.recoveringFromFreewheel = false;
-          this.lastFreewheelStatusAtMs = null;
-          this.setLock(
-            "unlocked",
-            "Signal lost — chase unlocked (switch Sync → Internal to drive transport)",
+          const ran = this.status.lock === "freewheel" && running;
+          this.unlock(
+            `${why} — ${
+              ran
+                ? `freewheel ended after ${formatFreewheelTime(unlockMs / 1000)}`
+                : "chase unlocked"
+            } (switch Sync → Internal to drive transport)`,
           );
         }
-      } else if (age > freewheelMs) {
+      } else if (age > syncFreewheelMs(fps)) {
         if (this.status.lock === "locked" || this.status.lock === "freewheel") {
           this.recoveringFromFreewheel = true;
           const shouldEmit =
@@ -441,11 +522,10 @@ export class TimecodeSync {
             now - this.lastFreewheelStatusAtMs >= FREEWHEEL_STATUS_INTERVAL_MS;
           if (!shouldEmit) return;
           this.lastFreewheelStatusAtMs = now;
-          const offset = this.opts.getShowTcOffsetSec();
-          const showSec = this.lastShowSec + (age / 1000) * this.freewheelRate;
-          const tAbs = Math.max(0, showSec - (offset || 0));
-          const tc = absoluteToSyncFrame(tAbs, fps, offset);
-          const remainSec = Math.max(0, (unlockMs - age) / 1000);
+          this.clock.noteFreewheel();
+          const chase = this.clock.sample(now);
+          if (!chase) return;
+          const tc = absoluteToSyncFrame(chase.showSec, fps, 0);
           this.emit({
             ...this.status,
             source: this.source,
@@ -455,9 +535,18 @@ export class TimecodeSync {
             fpsMatch: this.lastFrame
               ? fpsMatchForFrame(this.lastFrame, fps)
               : this.status.fpsMatch,
-            detail: `Freewheel ${(age / 1000).toFixed(1)}s — unlock in ${remainSec.toFixed(1)}s`,
+            detail: running
+              ? `${why} — freewheel ${formatFreewheelTime(age / 1000)} of ${formatFreewheelTime(unlockMs / 1000)}`
+              : "Source stopped — holding its last timecode",
             lastFrameAtMs: this.lastFrameAtMs,
           });
+          if (running) {
+            this.frameListener?.({
+              showSec: chase.showSec,
+              lock: "freewheel",
+              source: this.source,
+            });
+          }
         }
       }
     };
@@ -551,7 +640,10 @@ export class TimecodeSync {
     this.networkUnsub = desktop!.onNetworkPacket!((packet) => {
       if (this.source !== kind || packet.kind !== kind) return;
       const bytes = base64ToUint8(packet.packetBase64);
-      const now = performance.now();
+      // Main stamped the packet on arrival; take off the time it spent queued here.
+      const queuedMs =
+        packet.receivedAtMs == null ? 0 : Date.now() - packet.receivedAtMs;
+      const now = performance.now() - Math.min(250, Math.max(0, queuedMs));
       if (kind === "artnet") {
         const frame = decodeArtNetTimecode(bytes);
         if (frame) this.acceptFrame(frame, now);
@@ -630,8 +722,13 @@ export class TimecodeSync {
     access.onstatechange = () => {
       if (this.source !== "mtc") return;
       if (this.midiInput && this.midiInput.state === "disconnected") {
+        this.deviceGone = "MIDI input disconnected";
+        // A running clock freewheels through it, like any other lost signal.
+        if (this.status.lock === "locked" || this.status.lock === "freewheel") {
+          return;
+        }
         this.lockCount = 0;
-        this.setLock("unlocked", "MIDI input disconnected");
+        this.setLock("unlocked", this.deviceGone);
       }
     };
   }
@@ -640,16 +737,21 @@ export class TimecodeSync {
     const data = ev.data;
     if (!data || data.length < 1) return;
     const now = performance.now();
+    // Web MIDI stamps on receipt; this handler can run later.
+    const at =
+      ev.timeStamp > 0 && now - ev.timeStamp >= 0 && now - ev.timeStamp < 250
+        ? ev.timeStamp
+        : now;
 
     if (data[0] === 0xf1 && data.length >= 2) {
       const frame = this.mtc.pushQuarterFrame(data[1]!);
-      if (frame) this.acceptFrame(frame, now);
+      if (frame) this.acceptFrame(frame, at);
       return;
     }
 
     if (data[0] === 0xf0) {
       const frame = this.mtc.pushFullFrameSysEx(data);
-      if (frame) this.acceptFrame(frame, now);
+      if (frame) this.acceptFrame(frame, at, true);
     }
   }
 
@@ -878,11 +980,13 @@ export class TimecodeSync {
     this.processor = processor;
     const fps = frameRateApprox(this.opts.getProjectFps());
     this.ltcDecoder = new LtcAudioDecoder(ctx.sampleRate, fps);
+    const blockClock = new AudioBlockClock(ctx.sampleRate);
     processor.onaudioprocess = (e) => {
       const input = e.inputBuffer.getChannelData(0);
-      const frames = this.ltcDecoder!.pushSamples(input);
-      const now = performance.now();
-      for (const f of frames) this.acceptFrame(f, now);
+      const arrivedAt = blockClock.block(input.length, performance.now());
+      for (const f of this.ltcDecoder!.pushSamples(input)) {
+        this.acceptFrame(f.frame, arrivedAt(f.index));
+      }
       e.outputBuffer.getChannelData(0).fill(0);
     };
     tap.connect(processor);
@@ -990,6 +1094,11 @@ function frameRateApprox(label: FrameRateLabel): number {
   }
 }
 
+interface LtcDecodedFrame {
+  frame: SyncTimecodeFrame;
+  index: number;
+}
+
 /**
  * Soft real-time LTC decoder: zero-crossing → bi-phase mark bits → 80-bit frames.
  * Tuned for line-level LTC into the selected mic/input device.
@@ -1029,8 +1138,9 @@ class LtcAudioDecoder {
     this.samplesPerBit = this.sampleRate / (this.fps * 80);
   }
 
-  pushSamples(samples: Float32Array): SyncTimecodeFrame[] {
-    const out: SyncTimecodeFrame[] = [];
+  /** Frames completed in this block, with the sample index each one ended on. */
+  pushSamples(samples: Float32Array): LtcDecodedFrame[] {
+    const out: LtcDecodedFrame[] = [];
     const spb = this.calibratedSpb ?? this.samplesPerBit;
     const halfLo = spb * 0.28;
     const halfHi = spb * 0.72;
@@ -1051,7 +1161,7 @@ class LtcAudioDecoder {
           this.pendingHalf = false;
         } else if (gap >= halfLo && gap <= halfHi) {
           if (this.pendingHalf) {
-            this.pushBit(1, out);
+            this.pushBit(1, i, out);
             this.pendingHalf = false;
             this.calibratedSpb = lerp(this.calibratedSpb ?? spb, gap * 2, 0.08);
           } else {
@@ -1062,7 +1172,7 @@ class LtcAudioDecoder {
             // Desync — drop pending half
             this.pendingHalf = false;
           }
-          this.pushBit(0, out);
+          this.pushBit(0, i, out);
           this.calibratedSpb = lerp(this.calibratedSpb ?? spb, gap, 0.08);
         } else if (gap > bitHi * 1.6) {
           this.bits = [];
@@ -1075,7 +1185,7 @@ class LtcAudioDecoder {
     return out;
   }
 
-  private pushBit(bit: number, out: SyncTimecodeFrame[]): void {
+  private pushBit(bit: number, index: number, out: LtcDecodedFrame[]): void {
     this.bits.push(bit & 1);
     if (this.bits.length > 160) {
       this.bits.splice(0, this.bits.length - 120);
@@ -1092,7 +1202,7 @@ class LtcAudioDecoder {
       if (frame) {
         // Infer fps from frames field when DF flag unset — leave null;
         // project FPS drives show seconds.
-        out.push(frame);
+        out.push({ frame, index });
         this.bits = this.bits.slice(start + 80);
         break;
       }

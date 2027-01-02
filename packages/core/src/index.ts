@@ -11,6 +11,7 @@ export * from "./projectFiles.js";
 export * from "./sharePackage.js";
 export * from "./time.js";
 export * from "./timecodeIo.js";
+export * from "./timecodeChase.js";
 export * from "./networkTimecode.js";
 export * from "./grid.js";
 export * from "./tempoMap.js";

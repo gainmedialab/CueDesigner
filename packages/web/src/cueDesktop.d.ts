@@ -258,6 +258,7 @@ interface CueDesktopBridge {
     packetBase64: string;
     fromAddress: string;
     fromPort: number;
+    receivedAtMs?: number;
   }) => void): () => void;
 }
 

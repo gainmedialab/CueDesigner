@@ -13,6 +13,8 @@ export type NetworkPacketEvent = {
   packetBase64: string;
   fromAddress: string;
   fromPort: number;
+  /** Date.now() on arrival, so the renderer can discount its own delay. */
+  receivedAtMs: number;
 };
 
 export type NetworkListenState = {
@@ -143,6 +145,7 @@ function bindListen(opts: {
         packetBase64: Buffer.from(msg).toString("base64"),
         fromAddress: rinfo.address,
         fromPort: rinfo.port,
+        receivedAtMs: Date.now(),
       });
     });
 

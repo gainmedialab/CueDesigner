@@ -71,8 +71,11 @@ import {
   deserializeProject,
   duplicateCuesWithDelta,
   emptySyncStatus,
+  emptyTcChaseView,
   findNextCue,
   formatAbsoluteTime,
+  formatFreewheelTime,
+  normalizeTcChasePrefs,
   formatCountdownAbs,
   formatMusicalPosition,
   formatTime,
@@ -268,6 +271,8 @@ import {
   type ShowModeLockedAction,
   type SyncClockSource,
   type SyncStatusSnapshot,
+  type TcChasePrefs,
+  type TcChaseView,
   type TimeDisplayMode,
   generatePhaseLabel,
   PYRO_SAFETY_COPY,
@@ -402,6 +407,8 @@ import {
   saveAudioIoPrefs,
 } from "./audioIoPrefs";
 import SetlistPanel from "./SetlistPanel";
+import { TimecodeChaseSettings } from "./TimecodeChaseSettings";
+import { loadTcChasePrefs, saveTcChasePrefs } from "./tcChasePrefs";
 import {
   base64ToUint8Array,
   loadOscPrefs,
@@ -674,6 +681,10 @@ export function App() {
   const [syncStatus, setSyncStatus] = useState<SyncStatusSnapshot>(() =>
     emptySyncStatus("internal"),
   );
+  /** Freewheel countdown and lock-error readings for the same status. */
+  const [tcChaseView, setTcChaseView] = useState<TcChaseView>(emptyTcChaseView);
+  /** Freewheel length and correction — this computer only, never in the project. */
+  const [tcChasePrefs, setTcChasePrefs] = useState(loadTcChasePrefs);
   /** LTC input route — session only (devices are ephemeral). */
   const [ltcDevices, setLtcDevices] = useState<LtcAudioDeviceInfo[]>([]);
   const [ltcDeviceId, setLtcDeviceId] = useState<string>("");
@@ -1325,6 +1336,22 @@ export function App() {
   };
   const ltcRouteRef = useRef({ deviceId: "", channelIndex: 0 });
   ltcRouteRef.current = { deviceId: ltcDeviceId, channelIndex: ltcChannelIndex };
+  const effectiveTcChasePrefs = useMemo(
+    () =>
+      isDesktopShell
+        ? tcChasePrefs
+        : { ...tcChasePrefs, correctionEnabled: false },
+    [isDesktopShell, tcChasePrefs],
+  );
+  const tcChasePrefsRef = useRef(effectiveTcChasePrefs);
+  tcChasePrefsRef.current = effectiveTcChasePrefs;
+  const patchTcChasePrefs = useCallback((patch: Partial<TcChasePrefs>) => {
+    setTcChasePrefs((prev) => normalizeTcChasePrefs({ ...prev, ...patch }));
+  }, []);
+  useEffect(() => {
+    saveTcChasePrefs(tcChasePrefs);
+    syncRef.current?.refreshChasePrefs();
+  }, [tcChasePrefs]);
   const midiRouteRef = useRef({ inputId: "" });
   midiRouteRef.current = { inputId: midiInputId };
   const ltcOutRouteRef = useRef({ deviceId: "", channelIndex: 0 });
@@ -1536,9 +1563,14 @@ export function App() {
       getLtcDeviceId: () => ltcRouteRef.current.deviceId || null,
       getLtcChannelIndex: () => ltcRouteRef.current.channelIndex,
       getNetworkBinding: () => networkIoBindingRef.current,
+      getChasePrefs: () => tcChasePrefsRef.current,
+      liveLock: isDesktopShell,
     });
     syncRef.current = sync;
-    sync.onStatus((s) => setSyncStatus(s));
+    sync.onStatus((s, view) => {
+      setSyncStatus(s);
+      setTcChaseView(view);
+    });
     sync.onFrame((ev) => tcFrameHandlerRef.current(ev));
 
     const generate = new GenerateController({
@@ -3840,7 +3872,7 @@ export function App() {
       tcSelectorRef.current.reset();
       return;
     }
-    if (ev.lock !== "locked") {
+    if (ev.lock !== "locked" && ev.lock !== "freewheel") {
       tcSelectorRef.current.reset();
       return;
     }
@@ -6287,6 +6319,22 @@ export function App() {
   };
 
   // ── Render ─────────────────────────────────────────────────────────
+  const tcStripLine = tcStripText(
+    tcLive,
+    tcHold,
+    `${String(songLabel.slot).padStart(2, "0")} ${songLabel.title}`,
+    syncStatus.lock,
+  );
+  const tcStripBadge =
+    tcChaseView.freewheel != null || tcChaseView.report.correction === "on";
+  // The strip has no room for a badge and "Following…"; the song button shows the song.
+  const tcStripTextShown =
+    tcHold ||
+    tcLive.kind === "gap" ||
+    tcLive.kind === "pending" ||
+    tcLive.kind === "preroll" ||
+    !tcStripBadge;
+
   return (
     <div className={`app${editsLocked ? " show-mode" : ""}`}>
       {/* ── Top bar: brand, File/Window/Help ── */}
@@ -6999,7 +7047,7 @@ export function App() {
           <div
             className={`tc-auto-strip${
               !doc.settings.tcAutoSelect ? " off" : tcHold ? " held" : ` live-${tcLive.kind}`
-            }`}
+            }${tcStripBadge ? " with-badge" : ""}`}
             role="status"
             aria-live="polite"
             data-testid="tc-auto-strip"
@@ -7007,16 +7055,38 @@ export function App() {
             <span className="tc-auto-badge">
               {!doc.settings.tcAutoSelect ? "TC AUTO OFF" : tcHold ? "TC HELD" : "TC AUTO"}
             </span>
+            {tcChaseView.freewheel ? (
+              <span className="tc-auto-badge freewheel" data-testid="tc-strip-freewheel">
+                FREEWHEEL{" "}
+                <span aria-hidden>
+                  {formatFreewheelTime(
+                    Math.ceil(
+                      tcChaseView.freewheel.totalSec -
+                        tcChaseView.freewheel.elapsedSec,
+                    ),
+                  ).replace(".0", "")}
+                </span>
+              </span>
+            ) : tcChaseView.report.correction === "on" ? (
+              <span
+                className="tc-auto-badge corrected"
+                data-testid="tc-strip-corrected"
+                title="Incoming timecode is being corrected — Window → Timecode…"
+              >
+                CORRECTED
+              </span>
+            ) : null}
             {doc.settings.tcAutoSelect ? (
               <>
-                <span className="tc-auto-text" data-testid="tc-auto-text">
-                  {tcStripText(
-                    tcLive,
-                    tcHold,
-                    `${String(songLabel.slot).padStart(2, "0")} ${songLabel.title}`,
-                    syncStatus.lock,
-                  )}
-                </span>
+                {tcStripTextShown ? (
+                  <span
+                    className="tc-auto-text"
+                    data-testid="tc-auto-text"
+                    title={tcStripLine}
+                  >
+                    {tcStripLine}
+                  </span>
+                ) : null}
                 {tcHold ? (
                   <button
                     type="button"
@@ -7598,7 +7668,7 @@ export function App() {
           >
             <span className="sync-lock-dot" aria-hidden />
             <span className="sync-lock-label">
-              {syncLockChipLabel(syncSource, syncStatus.lock)}
+              {syncLockChipLabel(syncSource, syncStatus.lock, isDesktopShell)}
             </span>
             {syncStatus.tcDisplay ? (
               <span className="sync-tc">{syncStatus.tcDisplay}</span>
@@ -7638,6 +7708,16 @@ export function App() {
             </span>
           ) : null}
           </div>
+
+          <TimecodeChaseSettings
+            desktop={isDesktopShell}
+            chasing={chaseOnly}
+            prefs={tcChasePrefs}
+            view={tcChaseView}
+            onChange={patchTcChasePrefs}
+            onStopFreewheel={() => syncRef.current?.stopFreewheel()}
+            onResetCounters={() => syncRef.current?.resetLockCounters()}
+          />
 
           <div
             id="timecode-songs"

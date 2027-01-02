@@ -186,6 +186,7 @@ export type CueDesktopNetworkPacket = {
   packetBase64: string;
   fromAddress: string;
   fromPort: number;
+  receivedAtMs?: number;
 };
 
 contextBridge.exposeInMainWorld("cueDesktop", {
@@ -406,6 +407,7 @@ contextBridge.exposeInMainWorld("cueDesktop", {
         packetBase64?: unknown;
         fromAddress?: unknown;
         fromPort?: unknown;
+        receivedAtMs?: unknown;
       };
       if (
         (obj.kind !== "artnet" && obj.kind !== "sacn") ||
@@ -420,6 +422,8 @@ contextBridge.exposeInMainWorld("cueDesktop", {
         packetBase64: obj.packetBase64,
         fromAddress: obj.fromAddress,
         fromPort: obj.fromPort,
+        receivedAtMs:
+          typeof obj.receivedAtMs === "number" ? obj.receivedAtMs : undefined,
       });
     };
     ipcRenderer.on("cue:network-packet", listener);
