@@ -51,5 +51,12 @@ assert.match(app, /planChaseCrossing/);
 assert.match(app, /chaseLandingWindowSec/);
 assert.match(app, /chaseJumpSkipLogLine/);
 assert.match(app, /chaseJumpWallRef/);
+assert.match(help, /while chase is locked or freewheeling/);
+assert.match(app, /generateOutputRunning/);
+assert.match(app, /followedGenerateMediaSecRef/);
+assert.doesNotMatch(app, /Emits only while Internal Sync is playing/);
+const generateSrc = read("packages/web/src/timecodeGenerate.ts");
+assert.match(generateSrc, /chase lock \/ freewheel/);
+assert.doesNotMatch(generateSrc, /press Play \(Internal Sync\)/);
 
 console.log("test-timecode-chase-ui: ok");

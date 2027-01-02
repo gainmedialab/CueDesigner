@@ -280,6 +280,7 @@ import {
   type TcChasePrefs,
   type TcChaseView,
   type TimeDisplayMode,
+  generateOutputRunning,
   generatePhaseLabel,
   PYRO_SAFETY_COPY,
   PYRO_SAFETY_FOOTER,
@@ -1332,6 +1333,33 @@ export function App() {
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const syncRef = useRef<TimecodeSync | null>(null);
   const generateRef = useRef<GenerateController | null>(null);
+  /** Last show-clock running flag pushed to generate, so status ticks do not restart it. */
+  const generateRunningRef = useRef(false);
+  const playingRef = useRef(false);
+  /** File-relative time generate should emit: chase clock when following, else the file. */
+  const followedGenerateMediaSecRef = useRef((): number => 0);
+  followedGenerateMediaSecRef.current = () => {
+    const chase = syncRef.current?.sampleChase();
+    if (chase) {
+      return applyInputLatencySec(
+        chase.tAbs,
+        audioIoLatencyRef.current.ltcInMs,
+      );
+    }
+    return audioRef.current?.currentTime ?? 0;
+  };
+  const syncGenerateOutputRef = useRef((): void => undefined);
+  syncGenerateOutputRef.current = () => {
+    const sync = syncRef.current;
+    const running = generateOutputRunning(
+      sync?.getSource() ?? "internal",
+      playingRef.current,
+      sync?.getStatus().lock ?? "unlocked",
+    );
+    if (generateRunningRef.current === running) return;
+    generateRunningRef.current = running;
+    generateRef.current?.setPlaying(running);
+  };
   const projectClockRef = useRef({
     fps: project.settings.fps,
     showTcOffsetSec: project.settings.showTcOffsetSec,
@@ -1393,6 +1421,7 @@ export function App() {
   /** Latest media/chase time — RAF follow + zoom-around-playhead read this. */
   const currentTimeRef = useRef(0);
   currentTimeRef.current = currentTime;
+  playingRef.current = playing;
   const durationRef = useRef(0);
   /** Where the current Internal play take started (for Pause → loop). */
   const playStartSecRef = useRef(0);
@@ -1576,6 +1605,7 @@ export function App() {
     sync.onStatus((s, view) => {
       setSyncStatus(s);
       setTcChaseView(view);
+      syncGenerateOutputRef.current();
     });
     sync.onFrame((ev) => tcFrameHandlerRef.current(ev));
 
@@ -1585,7 +1615,7 @@ export function App() {
         getShowTcOffsetSec: () => projectClockRef.current.showTcOffsetSec,
         getMediaTime: () =>
           applyGenerateLatencySec(
-            audioRef.current?.currentTime ?? 0,
+            followedGenerateMediaSecRef.current(),
             audioIoLatencyRef.current.ltcOutMs,
           ),
         getOutputDeviceId: () => ltcOutRouteRef.current.deviceId || null,
@@ -1594,13 +1624,13 @@ export function App() {
       mtc: {
         getProjectFps: () => projectClockRef.current.fps,
         getShowTcOffsetSec: () => projectClockRef.current.showTcOffsetSec,
-        getMediaTime: () => audioRef.current?.currentTime ?? 0,
+        getMediaTime: () => followedGenerateMediaSecRef.current(),
         getMidiOutputId: () => midiOutRouteRef.current.outputId || null,
       },
       network: {
         getProjectFps: () => projectClockRef.current.fps,
         getShowTcOffsetSec: () => projectClockRef.current.showTcOffsetSec,
-        getMediaTime: () => audioRef.current?.currentTime ?? 0,
+        getMediaTime: () => followedGenerateMediaSecRef.current(),
         getBinding: () => networkIoBindingRef.current,
       },
     });
@@ -2105,7 +2135,13 @@ export function App() {
       if (audio) audio.pause();
       setPlaying(false);
       metronomeRef.current?.setPlaying(false);
-      generateRef.current?.setPlaying(false);
+      // setSource is async; stop Internal output until the chase clock locks.
+      if (generateRunningRef.current) {
+        generateRunningRef.current = false;
+        generateRef.current?.setPlaying(false);
+      }
+    } else {
+      syncGenerateOutputRef.current();
     }
     let cancelled = false;
     void (async () => {
@@ -2118,6 +2154,7 @@ export function App() {
       }
       if (cancelled) return;
       await sync.setSource(syncSource);
+      if (!cancelled) syncGenerateOutputRef.current();
     })();
     return () => {
       cancelled = true;
@@ -2199,7 +2236,7 @@ export function App() {
 
   useEffect(() => {
     metronomeRef.current?.setPlaying(playing);
-    generateRef.current?.setPlaying(playing);
+    syncGenerateOutputRef.current();
   }, [playing]);
 
   useEffect(() => {
@@ -8162,7 +8199,7 @@ export function App() {
                 title={
                   generateArmed
                     ? "Disarm LTC out (closes audio graph). Does not affect Sync chase."
-                    : "Arm LTC out. Emits only while Internal Sync is playing. Does not affect Sync chase."
+                    : "Arm LTC out. Emits while Internal plays, or while chase is locked or freewheeling. Does not affect Sync chase."
                 }
                 aria-pressed={generateArmed}
                 onClick={() => {
@@ -8172,9 +8209,10 @@ export function App() {
                     try {
                       if (on) await refreshLtcOutDevices();
                       await generateRef.current?.setArmed(on);
-                      if (on && playing) {
+                      if (on) {
                         generateRef.current?.primeFromGesture();
-                        generateRef.current?.setPlaying(true);
+                        generateRunningRef.current = false;
+                        syncGenerateOutputRef.current();
                       }
                     } catch (err) {
                       setGenerateArmed(false);
@@ -8246,7 +8284,7 @@ export function App() {
                 title={
                   generateArmed
                     ? "Disarm MTC out (stops MIDI). Does not affect Sync chase."
-                    : "Arm MTC out. Emits only while Internal Sync is playing. Does not affect Sync chase."
+                    : "Arm MTC out. Emits while Internal plays, or while chase is locked or freewheeling. Does not affect Sync chase."
                 }
                 aria-pressed={generateArmed}
                 onClick={() => {
@@ -8256,9 +8294,10 @@ export function App() {
                     try {
                       if (on) await refreshMidiOutputs();
                       await generateRef.current?.setArmed(on);
-                      if (on && playing) {
+                      if (on) {
                         generateRef.current?.primeFromGesture();
-                        generateRef.current?.setPlaying(true);
+                        generateRunningRef.current = false;
+                        syncGenerateOutputRef.current();
                       }
                     } catch (err) {
                       setGenerateArmed(false);
@@ -8298,7 +8337,7 @@ export function App() {
                 title={
                   generateArmed
                     ? "Disarm network timecode out. Does not affect Sync chase."
-                    : "Arm network timecode out. Emits only while Internal Sync is playing."
+                    : "Arm network timecode out. Emits while Internal plays, or while chase is locked or freewheeling."
                 }
                 aria-pressed={generateArmed}
                 data-testid="generate-network-arm"
@@ -8308,8 +8347,9 @@ export function App() {
                   void (async () => {
                     try {
                       await generateRef.current?.setArmed(on);
-                      if (on && playing) {
-                        generateRef.current?.setPlaying(true);
+                      if (on) {
+                        generateRunningRef.current = false;
+                        syncGenerateOutputRef.current();
                       }
                     } catch (err) {
                       setGenerateArmed(false);

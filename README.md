@@ -253,14 +253,14 @@ Open the **Gen** drawer (chip shows Disarmed / Armed / Generating). **Generate**
 
 | Flavour | Path | Notes |
 |---------|------|--------|
-| **LTC out** | Dedicated Web Audio `AudioContext` + `setSinkId` + `ChannelMerger` | Transport-locked: emits only while **Internal** transport is **playing** and **Arm** is on. Pick **Out** device + **Ch**. Uses project **FPS** + **TC offset**. |
+| **LTC out** | Dedicated Web Audio `AudioContext` + `setSinkId` + `ChannelMerger` | Transport-locked: emits only while **Arm** is on and the show clock is running — **Internal** play, or chase **Locked** / **Freewheel**. Pick **Out** device + **Ch**. Uses project **FPS** + **TC offset**. |
 | **MTC out** | Web MIDI `MIDIOutput.send` quarter-frames (`0xF1`) | Same transport-locked arm model. Pick **MIDI** output port (IAC / USB / desk). Switching flavour disarms the previous backend so only one outgoing clock is live. Status notes when project FPS has no exact MTC rate (23.976→24, 29.97 NDF→30). |
 | **Art-Net out** | ArtTimeCode UDP to the Art-Net / sACN host | Same transport-locked arm model. Desktop only. |
 | **sACN out** | ETC 0xD5 sACN timecode to the configured universe | Same transport-locked arm model. Desktop only. Empty unicast host uses multicast. |
 
-**Arm / status:** **Window → Timecode…** (or Sync/Gen chips) opens the Timecode panel — Gen **Arm** / **Disarm** toggle (not a silent checkbox). Status chips: **Armed** / **Generating** while Internal plays; pause keeps Armed without emitting. Sync chip mirrors **Locked** / **Freewheel** / **Locking** / **Unlocked** and appends **FPS≠** on mismatch.
+**Arm / status:** **Window → Timecode…** (or Sync/Gen chips) opens the Timecode panel — Gen **Arm** / **Disarm** toggle (not a silent checkbox). Output stays off until **Arm**. Status chips: **Armed** / **Generating** while Internal plays, or while chase is **Locked** or **Freewheel**; pause, unlock, and the end of freewheel keep Armed without emitting. While chasing, the outgoing time is the clock the show is following, including freewheel. Sync chip mirrors **Locked** / **Freewheel** / **Locking** / **Unlocked** and appends **FPS≠** on mismatch.
 
-**Safety:** Generate stays **disarmed** by default. LTC uses its own AudioContext (not the show-media path) — prefer a dedicated TC feed (BlackHole, Dante, interface card) and **never** route LTC into FOH or cue monitors (**LTC ≠ FOH**). MTC targets only the selected MIDI out (**MTC → MIDI**). When Sync is LTC/MTC chase, file Play is disabled so generate is silent (still transport-locked).
+**Safety:** Generate stays **disarmed** by default. LTC uses its own AudioContext (not the show-media path) — prefer a dedicated TC feed (BlackHole, Dante, interface card) and **never** route LTC into FOH or cue monitors (**LTC ≠ FOH**). MTC targets only the selected MIDI out (**MTC → MIDI**). When Sync is LTC/MTC chase, file Play stays disabled; armed generate follows the chase clock instead of the paused file.
 
 **Mac / Windows:** Chromium Web Audio + Web MIDI cover both desktop builds. Mac is the certified TC host; Windows shares the same chase/generate code paths — see Mac/Win parity notes in the LTC/MTC polish internal doc for known gaps (`setSinkId` / MIDI device naming).
 

@@ -137,7 +137,7 @@ export const HELP_SECTIONS: HelpSection[] = [
       "Forward jump — if incoming LTC, MTC, Art-Net or sACN jumps ahead inside a song, cues between the old time and the new time are skipped and never fire. The cue at the landing time fires if the clock lands on it. A normal one-frame advance still fires every cue it passes. The same skip applies when the signal returns from freewheel at a new position. The status line and OSC log name the skipped cues",
       "Lock error — the panel compares each incoming frame with a steady clock and shows error, jitter, peak, drift, missing frames, dropouts and jumps. Needs the desktop app",
       "Correct incoming timecode — off by default. Smooths jitter, ignores stray frames and freewheels at the measured speed. It never moves a frame by more than Limit (default 50 ms), and pauses with a reason when the signal is too uneven, off speed, or at the wrong FPS. Needs the desktop app. All of these are saved on this computer, not in the show file",
-      "Gen LTC out / MTC out / Art-Net out / sACN out — Arm / Disarm; emits only while Internal plays and Armed",
+      "Gen LTC out / MTC out / Art-Net out / sACN out — Arm / Disarm. Output stays off until Arm. While Internal plays, or while chase is locked or freewheeling, armed output sends the show clock. When freewheel ends, output stops",
       "Prefer a dedicated TC path — never route LTC into FOH",
       "Mic / MIDI permissions required for device pickers",
       "Song Timecode Map — per song Start TC (e.g. 02:00:00:00), derived or explicit End, optional pre-roll; overlaps are flagged. Auto-space 1 h lays slots out at 01:00:00:00, 02:00:00:00…",
