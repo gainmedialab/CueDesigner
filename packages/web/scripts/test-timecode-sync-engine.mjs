@@ -11,11 +11,16 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { build } from "vite";
 import {
   absoluteToSyncFrame,
+  chaseAdvanceIsForwardJump,
+  chaseJumpSlackSec,
+  chaseLandingWindowSec,
+  cuesCrossedForward,
   encodeArtNetTimecode,
   encodeLtcFrameBits,
   encodeMtcQuarterFrameData,
   encodeSacnTimecode,
   ltcBitsToBiphasePcm,
+  planChaseCrossing,
 } from "@cuedesigner/core";
 
 const web = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -288,6 +293,113 @@ for (const source of Object.keys(sources)) {
   play(sources.ltc(0, 50, now), now + 2000);
   assert.match(state.status.detail, /browser preview/);
   assert.doesNotMatch(state.status.detail, /locked/i);
+  await sync.setSource("internal");
+}
+
+// ── Forward jump on each chase source fires only the landing cue ─────
+{
+  const cues = [];
+  for (let s = 31; s <= 40; s++) {
+    cues.push({ id: `c${s}`, tAbs: s, label: `Cue ${s}` });
+  }
+  const slack = chaseJumpSlackSec(25, 50, false);
+  // Frame index 750 at 25 fps is song time 30.0 s (show offset BASE).
+  const at30 = 750;
+  const at40 = 1000;
+
+  for (const source of Object.keys(sources)) {
+    now = 1000;
+    const { sync, state } = await open(source, prefs());
+    play(sources[source](0, at30 + 10, now), now + (at30 + 10) * FRAME + 80);
+    assert.equal(state.status.lock, "locked", `${source} locked before jump`);
+    const before = sync.sampleChase(now);
+    assert.ok(before, `${source} chase sample`);
+    assert.ok(
+      before.tAbs > 29 && before.tAbs < 32,
+      `${source} near 0:30, got ${before.tAbs}`,
+    );
+
+    // Continuous frames around 0:30 are not a jump.
+    const runFrom = before.tAbs;
+    const runAt = now;
+    play(sources[source](at30 + 10, 8, now), now + 8 * FRAME + 80);
+    const runTo = sync.sampleChase(now);
+    assert.ok(runTo, source);
+    assert.equal(
+      chaseAdvanceIsForwardJump(
+        runFrom,
+        runTo.tAbs,
+        (now - runAt) / 1000,
+        slack,
+      ),
+      false,
+      `${source} continuous run is not a jump`,
+    );
+
+    const jumpFrom = runTo.tAbs;
+    const jumpAt = now;
+    play(sources[source](at40, 12, now), now + 12 * FRAME + 200);
+    const landed = sync.sampleChase(now);
+    assert.ok(landed, source);
+    assert.ok(
+      landed.tAbs > 39.5 && landed.tAbs < 41.2,
+      `${source} landed near 0:40, got ${landed.tAbs}`,
+    );
+    assert.equal(
+      chaseAdvanceIsForwardJump(
+        jumpFrom,
+        landed.tAbs,
+        (now - jumpAt) / 1000,
+        slack,
+      ),
+      true,
+      `${source} 0:30 → 0:40 is a jump (from ${jumpFrom} to ${landed.tAbs})`,
+    );
+    const land = chaseLandingWindowSec(25);
+    const plan = planChaseCrossing(cues, jumpFrom, landed.tAbs, true, land);
+    const fired = cuesCrossedForward(cues, plan.firePrevT, plan.fireNextT);
+    assert.ok(
+      fired.every((c) => c.tAbs > landed.tAbs - land && c.tAbs <= landed.tAbs),
+      `${source} fires only cues at the landing`,
+    );
+    assert.ok(
+      plan.skipped.every((c) => c.tAbs <= plan.firePrevT),
+      `${source} skipped cues sit before the landing window`,
+    );
+    assert.ok(
+      plan.skipped.some((c) => c.id === "c31") &&
+        plan.skipped.some((c) => c.id === "c39"),
+      `${source} skipped cues 31–39`,
+    );
+    assert.ok(
+      !fired.some((c) => Number(c.id.slice(1)) < 40),
+      `${source} did not fire cues before the landing`,
+    );
+    await sync.setSource("internal");
+  }
+
+  // Freewheel, then the source returns at a new position.
+  now = 1000;
+  const { sync, state } = await open("artnet", prefs({ freewheelSec: 3 }));
+  play(sources.artnet(0, at30 + 10, now), now + (at30 + 10) * FRAME + 80);
+  assert.equal(state.status.lock, "locked");
+  play([], state.status.lastFrameAtMs + 400);
+  assert.equal(state.status.lock, "freewheel");
+  const held = sync.sampleChase(now).tAbs;
+  const backAt = now;
+  play(sources.artnet(at40, 12, now), now + 12 * FRAME + 80);
+  assert.equal(state.status.lock, "locked");
+  const returned = sync.sampleChase(now);
+  assert.equal(
+    chaseAdvanceIsForwardJump(
+      held,
+      returned.tAbs,
+      (now - backAt) / 1000,
+      slack,
+    ),
+    true,
+    "freewheel return at a new position is a jump",
+  );
   await sync.setSource("internal");
 }
 

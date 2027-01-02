@@ -7,10 +7,16 @@ import {
   AudioBlockClock,
   DEFAULT_TC_CHASE_PREFS,
   TimecodeChaseClock,
+  chaseAdvanceIsForwardJump,
+  chaseJumpSkipLogLine,
+  chaseJumpSlackSec,
+  chaseLandingWindowSec,
+  cuesCrossedForward,
   formatDrift,
   formatFreewheelTime,
   formatSignedMs,
   normalizeTcChasePrefs,
+  planChaseCrossing,
 } from "../dist/index.js";
 
 const FRAME = 40; // ms at 25 fps
@@ -325,6 +331,78 @@ for (const freewheelSec of [1, 2, 10, 600]) {
   // Audio stops for 5 s and comes back: new frames are not dated in the past.
   const resumed = 1000 + ((201 * len) / sr) * 1000 + 5000;
   close(blocks.block(len, resumed)(len), resumed, 0.01, "after a gap");
+}
+
+// ── Forward jump skips cues; a normal advance fires every cue ────────
+{
+  const cues = [];
+  for (let s = 31; s <= 40; s++) {
+    cues.push({
+      id: `c${s}`,
+      tAbs: s,
+      departmentId: "d",
+      cueNoDept: String(s),
+      ordinalGlobal: s,
+      label: `Cue ${s}`,
+    });
+  }
+  const fps = 25;
+  const slack = chaseJumpSlackSec(fps, 50, false);
+  const land = chaseLandingWindowSec(fps);
+  const frame = 1 / fps;
+
+  // Jump from 0:30 to 0:40 in one RAF: only the cue at 0:40 fires.
+  assert.equal(chaseAdvanceIsForwardJump(30, 40, 0.016, slack), true);
+  const jumped = planChaseCrossing(cues, 30, 40, true, land);
+  assert.deepEqual(
+    cuesCrossedForward(cues, jumped.firePrevT, jumped.fireNextT).map((c) => c.id),
+    ["c40"],
+  );
+  assert.deepEqual(
+    jumped.skipped.map((c) => c.id),
+    ["c31", "c32", "c33", "c34", "c35", "c36", "c37", "c38", "c39"],
+  );
+  assert.match(
+    chaseJumpSkipLogLine(30, 40, jumped.skipped, (t) => t.toFixed(0)),
+    /skipped 9 cues/,
+  );
+
+  // Jump that lands between cues, past the landing window, fires nothing.
+  const between = planChaseCrossing(cues, 30, 40.5, true, land);
+  assert.deepEqual(
+    cuesCrossedForward(cues, between.firePrevT, between.fireNextT),
+    [],
+  );
+  assert.equal(between.skipped.length, 10);
+
+  // A locate to 0:40 that is sampled a few frames later still fires cue 40.
+  const late = planChaseCrossing(cues, 30, 40.16, true, land);
+  assert.deepEqual(
+    cuesCrossedForward(cues, late.firePrevT, late.fireNextT).map((c) => c.id),
+    ["c40"],
+  );
+
+  // A normal one-frame advance still fires every cue it passes.
+  assert.equal(chaseAdvanceIsForwardJump(30, 30 + frame, 0.016, slack), false);
+  const stepped = planChaseCrossing(cues, 30.5, 31, false);
+  assert.deepEqual(
+    cuesCrossedForward(cues, stepped.firePrevT, stepped.fireNextT).map((c) => c.id),
+    ["c31"],
+  );
+  assert.deepEqual(stepped.skipped, []);
+
+  // Several cues on a continuous run still all fire.
+  assert.equal(chaseAdvanceIsForwardJump(30, 40, 10, slack), false);
+  const caughtUp = planChaseCrossing(cues, 30, 40, false);
+  assert.equal(
+    cuesCrossedForward(cues, caughtUp.firePrevT, caughtUp.fireNextT).length,
+    10,
+  );
+
+  // Return after unlock (elapsed 0) at a new position is a jump.
+  assert.equal(chaseAdvanceIsForwardJump(32, 40, 0, slack), true);
+  // Return at the held position is not.
+  assert.equal(chaseAdvanceIsForwardJump(32, 32.02, 0, slack), false);
 }
 
 console.log("test-timecode-chase: ok");

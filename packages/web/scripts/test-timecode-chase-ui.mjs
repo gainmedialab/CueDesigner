@@ -45,5 +45,11 @@ const help = read("packages/web/src/helpContent.ts");
 assert.match(help, /Freewheel —/);
 assert.match(help, /Lock error —/);
 assert.match(help, /Correct incoming timecode —/);
+assert.match(help, /Forward jump —/);
+assert.match(app, /chaseAdvanceIsForwardJump/);
+assert.match(app, /planChaseCrossing/);
+assert.match(app, /chaseLandingWindowSec/);
+assert.match(app, /chaseJumpSkipLogLine/);
+assert.match(app, /chaseJumpWallRef/);
 
 console.log("test-timecode-chase-ui: ok");
