@@ -114,6 +114,20 @@ export function generatePhaseLabel(armed: boolean, emitting: boolean): string {
   return "Disarmed";
 }
 
+/**
+ * Armed generate emits while Internal is playing, and while a chase source
+ * is locked or freewheeling. Unlock, including the end of freewheel, stops it.
+ * Arming itself is separate: output stays off until the operator arms.
+ */
+export function generateOutputRunning(
+  source: SyncClockSource,
+  internalPlaying: boolean,
+  lock: SyncLockState,
+): boolean {
+  if (!isChaseClockSource(source)) return internalPlaying;
+  return lock === "locked" || lock === "freewheel";
+}
+
 export function emptySyncStatus(
   source: SyncClockSource = "internal",
 ): SyncStatusSnapshot {

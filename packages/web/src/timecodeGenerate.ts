@@ -2,12 +2,14 @@
  * Outgoing timecode generate — LTC (Web Audio) + MTC (Web MIDI)
  * + Art-Net TimeCode + ETC sACN timecode (desktop UDP).
  *
- * Transport-locked: emits only while Internal transport is playing and Generate
- * is armed. LTC uses a dedicated AudioContext (never the show-media element path)
- * with optional setSinkId + ChannelMerger for device/channel. MTC sends
- * quarter-frame messages (0xF1) on a selected MIDIOutput.
+ * Transport-locked: emits only while Generate is armed and the show clock is
+ * running — Internal play, or chase lock / freewheel. LTC uses a dedicated
+ * AudioContext (never the show-media element path) with optional setSinkId +
+ * ChannelMerger for device/channel. MTC sends quarter-frame messages (0xF1)
+ * on a selected MIDIOutput.
  *
- * Independent of Sync chase — arm/disarm does not tear down LTC/MTC input.
+ * Arm/disarm does not tear down LTC/MTC input. While chasing, outgoing time is
+ * the clock the show is following, including freewheel.
  */
 
 import {
@@ -123,7 +125,7 @@ type AudioContextWithSink = AudioContext & {
 
 // ── LTC out (Web Audio + optional setSinkId / channel merge) ─────────
 /**
- * Schedules continuous LTC frames locked to Internal media time + TC offset.
+ * Schedules continuous LTC frames locked to the show clock + TC offset.
  * Safe in Chromium / Electron (macOS first). Does not touch TimecodeSync chase.
  */
 export class LtcGenerator implements TimecodeOutControls {
@@ -183,7 +185,7 @@ export class LtcGenerator implements TimecodeOutControls {
         emitting: false,
         tc: null,
         tcDisplay: null,
-        detail: this.routeDetail("Armed — press Play (Internal Sync)"),
+        detail: this.routeDetail("Armed — waiting for the show clock"),
       });
       if (this.playing) this.startScheduler();
     } catch (err) {
@@ -202,7 +204,7 @@ export class LtcGenerator implements TimecodeOutControls {
     }
   }
 
-  /** Call when Internal transport play/pause changes. */
+  /** Call when the show clock starts or stops (Internal play, chase, freewheel). */
   setPlaying(playing: boolean): void {
     this.playing = playing;
     if (playing) {
@@ -228,7 +230,7 @@ export class LtcGenerator implements TimecodeOutControls {
           emitting: false,
           tc: this.lastTc,
           tcDisplay: this.lastTc ? formatSyncTimecode(this.lastTc) : null,
-          detail: this.routeDetail("Armed — paused (Play to emit)"),
+          detail: this.routeDetail("Armed — show clock stopped"),
         });
       }
     }
@@ -255,7 +257,7 @@ export class LtcGenerator implements TimecodeOutControls {
       tcDisplay: null,
       detail: this.playing
         ? this.routeDetail("Route updated — generating")
-        : this.routeDetail("Armed — press Play (Internal Sync)"),
+        : this.routeDetail("Armed — waiting for the show clock"),
     });
     if (this.playing) this.startScheduler();
   }
@@ -715,7 +717,7 @@ export interface MtcGeneratorOptions {
 }
 
 /**
- * Sends continuous MTC quarter-frames locked to Internal media time + TC offset.
+ * Sends continuous MTC quarter-frames locked to the show clock + TC offset.
  * Safe in Chromium / Electron (macOS first). Does not touch TimecodeSync chase.
  *
  * Spec: 8 QF messages (0xF1) span two video frames at 4× frame rate. Each
@@ -773,7 +775,7 @@ export class MtcGenerator implements TimecodeOutControls {
         emitting: false,
         tc: null,
         tcDisplay: null,
-        detail: this.routeDetail("Armed — press Play (Internal Sync)"),
+        detail: this.routeDetail("Armed — waiting for the show clock"),
       });
       if (this.playing) this.startScheduler();
     } catch (err) {
@@ -817,7 +819,7 @@ export class MtcGenerator implements TimecodeOutControls {
           emitting: false,
           tc: this.lastTc,
           tcDisplay: this.lastTc ? formatSyncTimecode(this.lastTc) : null,
-          detail: this.routeDetail("Armed — paused (Play to emit)"),
+          detail: this.routeDetail("Armed — show clock stopped"),
         });
       }
     }
@@ -841,7 +843,7 @@ export class MtcGenerator implements TimecodeOutControls {
       tcDisplay: null,
       detail: this.playing
         ? this.routeDetail("Route updated — generating")
-        : this.routeDetail("Armed — press Play (Internal Sync)"),
+        : this.routeDetail("Armed — waiting for the show clock"),
     });
     if (this.playing) this.startScheduler();
   }
@@ -1137,7 +1139,7 @@ export interface NetworkTimecodeGeneratorOptions {
 }
 
 /**
- * Sends Art-Net TimeCode or ETC sACN 0xD5 packets locked to Internal media time.
+ * Sends Art-Net TimeCode or ETC sACN 0xD5 packets locked to the show clock.
  * Desktop UDP only. Does not touch LTC/MTC generate backends.
  */
 export class NetworkTimecodeGenerator implements TimecodeOutControls {
@@ -1198,7 +1200,7 @@ export class NetworkTimecodeGenerator implements TimecodeOutControls {
       emitting: false,
       tc: null,
       tcDisplay: null,
-      detail: "Armed — press Play (Internal Sync)",
+      detail: "Armed — waiting for the show clock",
     });
     if (this.playing) this.startScheduler();
   }
@@ -1216,7 +1218,7 @@ export class NetworkTimecodeGenerator implements TimecodeOutControls {
           emitting: false,
           tc: this.lastTc,
           tcDisplay: this.lastTc ? formatSyncTimecode(this.lastTc) : null,
-          detail: "Armed — paused (Play to emit)",
+          detail: "Armed — show clock stopped",
         });
       }
     }

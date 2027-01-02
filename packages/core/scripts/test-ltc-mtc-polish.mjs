@@ -14,6 +14,7 @@ import {
   fpsMismatchDetail,
   frameRateInfo,
   frameRateLabelToMtcRateBits,
+  generateOutputRunning,
   generatePhaseLabel,
   mtcRateCaveat,
   syncFrameToAbsolute,
@@ -154,6 +155,13 @@ assert(generatePhaseLabel(false, false) === "Disarmed", "disarmed");
 assert(generatePhaseLabel(true, false) === "Armed", "armed");
 assert(generatePhaseLabel(true, true) === "Generating", "generating");
 assert(generatePhaseLabel(false, true) === "Generating", "emitting wins");
+
+assert(generateOutputRunning("internal", true, "unlocked") === true, "internal play emits");
+assert(generateOutputRunning("internal", false, "locked") === false, "internal pause stops");
+assert(generateOutputRunning("artnet", false, "locked") === true, "chase lock emits");
+assert(generateOutputRunning("sacn", false, "freewheel") === true, "freewheel emits");
+assert(generateOutputRunning("ltc", true, "unlocked") === false, "chase unlock stops");
+assert(generateOutputRunning("mtc", false, "locking") === false, "locking does not emit");
 
 // --- Absolute ↔ frame round-trip for all FPS (generate / chase) --------------
 for (const label of FRAME_RATE_LABELS) {
